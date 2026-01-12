@@ -1,0 +1,55 @@
+version: '3.8'
+
+services:
+  web:
+    build: .
+    ports:
+      - "5000:5000"
+    environment:
+      - PORT=5000
+      - HOST=0.0.0.0
+      - BASE_URL=${BASE_URL:-http://localhost:5000}
+      - AUDIO_DIR=/app/audio
+      - DATABASE_PATH=/app/data/listen_later.db
+      - CLEANUP_DAYS=${CLEANUP_DAYS:-30}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    volumes:
+      - audio_data:/app/audio
+      - db_data:/app/data
+    restart: unless-stopped
+    command: gunicorn --bind 0.0.0.0:5000 --workers 2 --timeout 120 app:app
+
+  worker:
+    build: .
+    environment:
+      - AUDIO_DIR=/app/audio
+      - DATABASE_PATH=/app/data/listen_later.db
+      - WORKER_INTERVAL=${WORKER_INTERVAL:-5}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    volumes:
+      - audio_data:/app/audio
+      - db_data:/app/data
+    restart: unless-stopped
+    command: python worker.py
+    depends_on:
+      - web
+
+  cleanup:
+    build: .
+    environment:
+      - AUDIO_DIR=/app/audio
+      - DATABASE_PATH=/app/data/listen_later.db
+      - CLEANUP_DAYS=${CLEANUP_DAYS:-30}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    volumes:
+      - audio_data:/app/audio
+      - db_data:/app/data
+    command: python cleanup.py
+    depends_on:
+      - web
+    # Run cleanup once per day
+    restart: "no"
+
+volumes:
+  audio_data:
+  db_data:

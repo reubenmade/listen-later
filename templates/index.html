@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Listen Later</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: #f5f5f5;
+            padding: 20px;
+            line-height: 1.6;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+        }
+
+        .subtitle {
+            color: #666;
+            margin-bottom: 30px;
+        }
+
+        .add-section {
+            background: #f9f9f9;
+            padding: 20px;
+            border-radius: 5px;
+            margin-bottom: 30px;
+        }
+
+        .form-group {
+            margin-bottom: 15px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: 500;
+            color: #333;
+        }
+
+        input[type="url"],
+        input[type="text"] {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 14px;
+        }
+
+        button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        button:hover {
+            background: #0056b3;
+        }
+
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+
+        .rss-info {
+            background: #e7f3ff;
+            padding: 15px;
+            border-radius: 5px;
+            margin-bottom: 30px;
+            border-left: 4px solid #007bff;
+        }
+
+        .rss-url {
+            font-family: monospace;
+            background: white;
+            padding: 8px;
+            border-radius: 3px;
+            margin-top: 10px;
+            word-break: break-all;
+        }
+
+        .bookmarklet-section {
+            background: #fff3cd;
+            padding: 15px;
+            border-radius: 5px;
+            margin-bottom: 30px;
+            border-left: 4px solid #ffc107;
+        }
+
+        .bookmarklet {
+            display: inline-block;
+            background: #007bff;
+            color: white;
+            padding: 10px 15px;
+            border-radius: 4px;
+            text-decoration: none;
+            margin-top: 10px;
+            font-weight: 500;
+        }
+
+        .bookmarklet:hover {
+            background: #0056b3;
+        }
+
+        .items-section {
+            margin-top: 30px;
+        }
+
+        .items-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .items-list {
+            list-style: none;
+        }
+
+        .item {
+            background: #f9f9f9;
+            padding: 15px;
+            margin-bottom: 10px;
+            border-radius: 5px;
+            border-left: 4px solid #ddd;
+        }
+
+        .item.queued {
+            border-left-color: #ffc107;
+        }
+
+        .item.downloading {
+            border-left-color: #17a2b8;
+        }
+
+        .item.completed {
+            border-left-color: #28a745;
+        }
+
+        .item.failed {
+            border-left-color: #dc3545;
+        }
+
+        .item-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: start;
+            margin-bottom: 10px;
+        }
+
+        .item-title {
+            font-weight: 600;
+            color: #333;
+            flex: 1;
+            word-break: break-word;
+        }
+
+        .item-status {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: 500;
+            margin-left: 10px;
+            text-transform: uppercase;
+        }
+
+        .status-queued {
+            background: #fff3cd;
+            color: #856404;
+        }
+
+        .status-downloading {
+            background: #d1ecf1;
+            color: #0c5460;
+        }
+
+        .status-completed {
+            background: #d4edda;
+            color: #155724;
+        }
+
+        .status-failed {
+            background: #f8d7da;
+            color: #721c24;
+        }
+
+        .item-url {
+            color: #666;
+            font-size: 14px;
+            margin-bottom: 10px;
+            word-break: break-all;
+        }
+
+        .item-url a {
+            color: #007bff;
+            text-decoration: none;
+        }
+
+        .item-url a:hover {
+            text-decoration: underline;
+        }
+
+        .item-meta {
+            display: flex;
+            gap: 15px;
+            font-size: 13px;
+            color: #666;
+            margin-bottom: 10px;
+        }
+
+        .item-error {
+            background: #fff;
+            padding: 10px;
+            border-radius: 3px;
+            margin-top: 10px;
+            font-size: 13px;
+            color: #721c24;
+        }
+
+        .item-actions {
+            display: flex;
+            gap: 10px;
+            margin-top: 10px;
+        }
+
+        .btn-small {
+            padding: 6px 12px;
+            font-size: 13px;
+        }
+
+        .btn-danger {
+            background: #dc3545;
+        }
+
+        .btn-danger:hover {
+            background: #c82333;
+        }
+
+        .btn-warning {
+            background: #ffc107;
+            color: #333;
+        }
+
+        .btn-warning:hover {
+            background: #e0a800;
+        }
+
+        .manual-url-form {
+            margin-top: 10px;
+            display: none;
+        }
+
+        .manual-url-form.visible {
+            display: block;
+        }
+
+        .manual-url-form input {
+            margin-bottom: 10px;
+        }
+
+        .message {
+            padding: 15px;
+            border-radius: 5px;
+            margin-bottom: 20px;
+        }
+
+        .message.success {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+
+        .message.error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 40px;
+            color: #666;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 20px;
+            color: #666;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Listen Later</h1>
+        <p class="subtitle">Save and listen to audio content from anywhere</p>
+
+        <div class="rss-info">
+            <strong>Podcast Feed URL:</strong>
+            <div class="rss-url" id="feed-url">{{ base_url }}/feed.xml</div>
+            <p style="margin-top: 10px; font-size: 14px;">Add this URL to your podcast app to subscribe to your listen later queue.</p>
+        </div>
+
+        <div class="bookmarklet-section">
+            <strong>Bookmarklet:</strong>
+            <p style="margin-top: 10px; font-size: 14px;">Drag this button to your bookmarks bar for one-click saving:</p>
+            <a href="javascript:(function(){var url='{{ base_url }}/api/save';fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:window.location.href})}).then(r=>r.json()).then(d=>alert(d.success?'Saved!':'Error: '+d.error)).catch(e=>alert('Error: '+e))})();" class="bookmarklet">Save to Listen Later</a>
+        </div>
+
+        <div class="add-section">
+            <h2 style="margin-bottom: 15px;">Add URL</h2>
+            <form id="add-form">
+                <div class="form-group">
+                    <label for="url-input">URL (YouTube, podcast episode, or any web audio)</label>
+                    <input type="url" id="url-input" placeholder="https://example.com/podcast-episode" required>
+                </div>
+                <button type="submit">Add to Queue</button>
+            </form>
+        </div>
+
+        <div id="message-container"></div>
+
+        <div class="items-section">
+            <div class="items-header">
+                <h2>Queue</h2>
+                <button onclick="loadItems()" class="btn-small">Refresh</button>
+            </div>
+            <div id="items-container" class="loading">Loading...</div>
+        </div>
+    </div>
+
+    <script>
+        let items = [];
+
+        // Load items on page load
+        loadItems();
+
+        // Auto-refresh every 5 seconds
+        setInterval(loadItems, 5000);
+
+        // Add form submission
+        document.getElementById('add-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const url = document.getElementById('url-input').value.trim();
+
+            if (!url) return;
+
+            try {
+                const response = await fetch('/api/save', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({url})
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    showMessage('URL added to queue!', 'success');
+                    document.getElementById('url-input').value = '';
+                    loadItems();
+                } else {
+                    showMessage('Error: ' + data.error, 'error');
+                }
+            } catch (error) {
+                showMessage('Error: ' + error.message, 'error');
+            }
+        });
+
+        async function loadItems() {
+            try {
+                const response = await fetch('/api/items');
+                const data = await response.json();
+
+                if (data.success) {
+                    items = data.items;
+                    renderItems();
+                }
+            } catch (error) {
+                console.error('Error loading items:', error);
+            }
+        }
+
+        function renderItems() {
+            const container = document.getElementById('items-container');
+
+            if (items.length === 0) {
+                container.innerHTML = '<div class="empty-state">No items in queue. Add a URL above to get started!</div>';
+                return;
+            }
+
+            const html = '<ul class="items-list">' + items.map(item => `
+                <li class="item ${item.status}">
+                    <div class="item-header">
+                        <div class="item-title">${escapeHtml(item.title || 'Untitled')}</div>
+                        <span class="item-status status-${item.status}">${item.status}</span>
+                    </div>
+                    <div class="item-url">
+                        <a href="${escapeHtml(item.url)}" target="_blank">${escapeHtml(item.url)}</a>
+                    </div>
+                    ${item.status === 'completed' ? `
+                        <div class="item-meta">
+                            ${item.duration ? `<span>Duration: ${formatDuration(item.duration)}</span>` : ''}
+                            ${item.file_size ? `<span>Size: ${formatBytes(item.file_size)}</span>` : ''}
+                            ${item.downloaded_at ? `<span>Downloaded: ${formatDate(item.downloaded_at)}</span>` : ''}
+                        </div>
+                    ` : ''}
+                    ${item.status === 'failed' && item.error_message ? `
+                        <div class="item-error">
+                            <strong>Error:</strong> ${escapeHtml(item.error_message)}
+                        </div>
+                        <div class="manual-url-form" id="manual-form-${item.id}">
+                            <input type="url" id="manual-url-${item.id}" placeholder="Enter direct audio URL (e.g., https://example.com/audio.mp3)">
+                            <button class="btn-small btn-warning" onclick="submitManualUrl(${item.id})">Try Manual URL</button>
+                            <button class="btn-small" onclick="hideManualForm(${item.id})">Cancel</button>
+                        </div>
+                    ` : ''}
+                    <div class="item-actions">
+                        ${item.status === 'completed' ? `
+                            <a href="/audio/${encodeURIComponent(item.file_path)}" class="btn-small" style="background: #28a745; text-decoration: none; color: white;" download>Download</a>
+                        ` : ''}
+                        ${item.status === 'failed' ? `
+                            <button class="btn-small btn-warning" onclick="showManualForm(${item.id})">Add Manual URL</button>
+                        ` : ''}
+                        <button class="btn-small btn-danger" onclick="deleteItem(${item.id})">Delete</button>
+                    </div>
+                </li>
+            `).join('') + '</ul>';
+
+            container.innerHTML = html;
+        }
+
+        async function deleteItem(itemId) {
+            if (!confirm('Are you sure you want to delete this item?')) return;
+
+            try {
+                const response = await fetch(`/api/items/${itemId}`, {
+                    method: 'DELETE'
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    showMessage('Item deleted', 'success');
+                    loadItems();
+                } else {
+                    showMessage('Error: ' + data.error, 'error');
+                }
+            } catch (error) {
+                showMessage('Error: ' + error.message, 'error');
+            }
+        }
+
+        function showManualForm(itemId) {
+            document.getElementById(`manual-form-${itemId}`).classList.add('visible');
+        }
+
+        function hideManualForm(itemId) {
+            document.getElementById(`manual-form-${itemId}`).classList.remove('visible');
+        }
+
+        async function submitManualUrl(itemId) {
+            const manualUrl = document.getElementById(`manual-url-${itemId}`).value.trim();
+
+            if (!manualUrl) {
+                alert('Please enter a URL');
+                return;
+            }
+
+            try {
+                const response = await fetch(`/api/items/${itemId}/manual-url`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({manual_url: manualUrl})
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    showMessage('Manual URL added, requeued for download', 'success');
+                    hideManualForm(itemId);
+                    loadItems();
+                } else {
+                    showMessage('Error: ' + data.error, 'error');
+                }
+            } catch (error) {
+                showMessage('Error: ' + error.message, 'error');
+            }
+        }
+
+        function showMessage(message, type) {
+            const container = document.getElementById('message-container');
+            const div = document.createElement('div');
+            div.className = `message ${type}`;
+            div.textContent = message;
+            container.appendChild(div);
+
+            setTimeout(() => {
+                div.remove();
+            }, 5000);
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function formatDuration(seconds) {
+            const h = Math.floor(seconds / 3600);
+            const m = Math.floor((seconds % 3600) / 60);
+            const s = Math.floor(seconds % 60);
+
+            if (h > 0) {
+                return `${h}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+            }
+            return `${m}:${s.toString().padStart(2, '0')}`;
+        }
+
+        function formatBytes(bytes) {
+            if (bytes === 0) return '0 Bytes';
+
+            const k = 1024;
+            const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+
+            return Math.round(bytes / Math.pow(k, i) * 100) / 100 + ' ' + sizes[i];
+        }
+
+        function formatDate(dateStr) {
+            const date = new Date(dateStr);
+            return date.toLocaleDateString() + ' ' + date.toLocaleTimeString();
+        }
+    </script>
+</body>
+</html>
