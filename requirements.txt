@@ -1,5 +1,7 @@
 Flask==3.0.0
-yt-dlp==2024.12.13
+Flask-HTTPAuth==4.8.0
+Flask-Limiter==3.5.0
+yt-dlp>=2025.1.7
 feedgen==1.0.0
 mutagen==1.47.0
 gunicorn==21.2.0
