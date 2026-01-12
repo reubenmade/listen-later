@@ -304,12 +304,25 @@ BASE_URL=https://listen-later.example.com docker-compose up -d
 
 ## Security Best Practices
 
+### HTTPS (Automatic with Caddy)
+
+The service includes **Caddy** as a reverse proxy with automatic HTTPS:
+
+- **Automatic Let's Encrypt certificates** - Just set your domain name
+- **HTTP/2 and HTTP/3 support** - Modern protocol support
+- **Automatic certificate renewal** - No manual intervention needed
+- **Zero-configuration HTTPS** - Works out of the box with a real domain
+
+Simply set `DOMAIN=your-domain.com` in your `.env` file and Caddy handles the rest!
+
 ### Authentication & Authorization
 
 The service implements a layered security approach:
 
-1. **Admin UI (Basic Auth)**
-   - Web interface at `/` requires username/password
+1. **Admin UI (Session-based Login)**
+   - Beautiful login page at `/login`
+   - Session-based authentication with secure cookies
+   - Automatic redirect to login for protected pages
    - Queue management and manual URL input protected
    - Use strong, randomly generated passwords
 
@@ -341,12 +354,13 @@ All responses include security headers:
 
 ### Recommendations for Public Deployment
 
-1. **Use HTTPS**: Always put behind a reverse proxy with SSL/TLS
+1. **Use HTTPS**: Included! Just set your `DOMAIN` and Caddy handles automatic HTTPS
 2. **Strong Credentials**: Use the credential generator, never use default passwords
-3. **Firewall**: Restrict access to port 5000 (only allow reverse proxy)
+3. **Firewall**: Only expose ports 80 and 443 (Caddy handles SSL termination)
 4. **Updates**: Regularly pull latest images for security patches
 5. **Monitoring**: Check logs regularly for suspicious activity
 6. **Backups**: Backup the database and audio files regularly
+7. **Domain Setup**: Point your domain's A/AAAA record to your server's IP
 
 ### Generate Secure Credentials
 
@@ -356,6 +370,7 @@ python -c "from config import Config; import json; print(json.dumps(Config.gener
 
 # Example output:
 # {
+#   "secret_key": "random-session-key",
 #   "admin_password": "super-long-random-string",
 #   "api_key": "another-long-random-string"
 # }

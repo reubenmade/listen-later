@@ -74,10 +74,10 @@ class DownloadWorker:
         # yt-dlp command with enhanced options to bypass 403 and other restrictions
         cmd = [
             'yt-dlp',
-            # Audio extraction
+            # Audio extraction - force MP3 for maximum compatibility
             '--extract-audio',
-            '--audio-format', 'best',
-            '--audio-quality', '0',  # best quality
+            '--audio-format', 'mp3',  # force MP3 format (most compatible with podcast apps)
+            '--audio-quality', '192K',  # good quality, not too large
 
             # Output and metadata
             '--output', output_template,
@@ -97,7 +97,6 @@ class DownloadWorker:
             '--no-warnings',
             '--no-progress',
             '--no-check-certificates',  # bypass certificate errors
-            '--prefer-free-formats',  # prefer free formats when possible
             '--format', 'bestaudio/best',  # prefer audio-only formats
 
             # Retry options

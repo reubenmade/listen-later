@@ -2,8 +2,8 @@ import os
 import logging
 from pathlib import Path
 from functools import wraps
-from flask import Flask, request, jsonify, render_template, send_from_directory, Response
-from flask_httpauth import HTTPBasicAuth
+from flask import Flask, request, jsonify, render_template, send_from_directory, Response, redirect, url_for, flash, session
+from flask_login import LoginManager, UserMixin, login_user, logout_user, login_required, current_user
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -30,9 +30,13 @@ if config_errors:
 # Initialize Flask app
 app = Flask(__name__)
 app.config['AUDIO_DIR'] = Config.AUDIO_DIR
+app.config['SECRET_KEY'] = Config.SECRET_KEY
 
-# Initialize HTTP Basic Auth
-auth = HTTPBasicAuth()
+# Initialize Flask-Login
+login_manager = LoginManager()
+login_manager.init_app(app)
+login_manager.login_view = 'login'
+login_manager.login_message = 'Please log in to access this page.'
 
 # Initialize rate limiter
 limiter = Limiter(
@@ -55,15 +59,17 @@ Path(Config.AUDIO_DIR).mkdir(exist_ok=True)
 _admin_password_hash = generate_password_hash(Config.ADMIN_PASSWORD) if Config.ADMIN_PASSWORD else None
 
 
-@auth.verify_password
-def verify_password(username, password):
-    """Verify username and password for Basic Auth"""
-    if not _admin_password_hash:
-        logger.error("Admin password not configured")
-        return False
+# User class for Flask-Login
+class User(UserMixin):
+    def __init__(self, id):
+        self.id = id
 
-    if username == Config.ADMIN_USERNAME and check_password_hash(_admin_password_hash, password):
-        return username
+
+@login_manager.user_loader
+def load_user(user_id):
+    """Load user for Flask-Login"""
+    if user_id == Config.ADMIN_USERNAME:
+        return User(user_id)
     return None
 
 
@@ -107,15 +113,53 @@ def add_security_headers(response):
     return response
 
 
+@app.route('/login', methods=['GET', 'POST'])
+def login():
+    """Login page"""
+    if current_user.is_authenticated:
+        return redirect(url_for('index'))
+
+    if request.method == 'POST':
+        username = request.form.get('username', '').strip()
+        password = request.form.get('password', '')
+
+        if not _admin_password_hash:
+            flash('Authentication not configured. Please set ADMIN_PASSWORD.', 'error')
+            return render_template('login.html')
+
+        if username == Config.ADMIN_USERNAME and check_password_hash(_admin_password_hash, password):
+            user = User(username)
+            login_user(user, remember=True)
+            logger.info(f"User {username} logged in from {get_remote_address()}")
+
+            next_page = request.args.get('next')
+            return redirect(next_page if next_page else url_for('index'))
+        else:
+            logger.warning(f"Failed login attempt for user '{username}' from {get_remote_address()}")
+            flash('Invalid username or password', 'error')
+
+    return render_template('login.html')
+
+
+@app.route('/logout')
+@login_required
+def logout():
+    """Logout"""
+    logger.info(f"User {current_user.id} logged out")
+    logout_user()
+    flash('You have been logged out successfully.', 'success')
+    return redirect(url_for('login'))
+
+
 @app.route('/')
-@auth.login_required
+@login_required
 def index():
     """Main web interface (requires authentication)"""
     return render_template('index.html', base_url=Config.BASE_URL, api_key=Config.API_KEY)
 
 
 @app.route('/api/items', methods=['GET'])
-@auth.login_required
+@login_required
 def get_items():
     """Get all items (requires authentication)"""
     try:
@@ -157,7 +201,7 @@ def save_url():
 
 
 @app.route('/api/items/<int:item_id>', methods=['DELETE'])
-@auth.login_required
+@login_required
 def delete_item(item_id):
     """Delete an item (requires authentication)"""
     try:
@@ -188,7 +232,7 @@ def delete_item(item_id):
 
 
 @app.route('/api/items/<int:item_id>/manual-url', methods=['POST'])
-@auth.login_required
+@login_required
 def set_manual_url(item_id):
     """Set manual audio URL for failed downloads (requires authentication)"""
     try:
