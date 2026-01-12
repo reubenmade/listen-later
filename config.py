@@ -1,4 +1,5 @@
 import os
+import secrets
 
 class Config:
     # Server configuration
@@ -20,3 +21,37 @@ class Config:
 
     # Logging
     LOG_LEVEL = os.environ.get('LOG_LEVEL', 'INFO')
+
+    # Security configuration
+    # Admin credentials for web UI (Basic Auth)
+    ADMIN_USERNAME = os.environ.get('ADMIN_USERNAME', 'admin')
+    ADMIN_PASSWORD = os.environ.get('ADMIN_PASSWORD')  # REQUIRED in production
+
+    # API key for /api/save endpoint (allows bookmarklet access)
+    API_KEY = os.environ.get('API_KEY')  # REQUIRED in production
+
+    # Rate limiting
+    RATE_LIMIT_ENABLED = os.environ.get('RATE_LIMIT_ENABLED', 'true').lower() == 'true'
+    RATE_LIMIT_SAVE = os.environ.get('RATE_LIMIT_SAVE', '10 per minute')  # /api/save rate limit
+    RATE_LIMIT_GENERAL = os.environ.get('RATE_LIMIT_GENERAL', '100 per minute')  # General rate limit
+
+    @staticmethod
+    def validate_required_config():
+        """Validate required security configuration in production"""
+        errors = []
+
+        if not Config.ADMIN_PASSWORD:
+            errors.append("ADMIN_PASSWORD environment variable is required")
+
+        if not Config.API_KEY:
+            errors.append("API_KEY environment variable is required")
+
+        return errors
+
+    @staticmethod
+    def generate_secure_credentials():
+        """Generate secure random credentials for initial setup"""
+        return {
+            'admin_password': secrets.token_urlsafe(32),
+            'api_key': secrets.token_urlsafe(32)
+        }

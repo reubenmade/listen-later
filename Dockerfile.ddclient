@@ -1,0 +1,19 @@
+FROM alpine:3.19
+
+# Install ddclient and dependencies
+RUN apk add --no-cache \
+    ddclient \
+    perl-io-socket-ssl \
+    perl-net-ssleay \
+    ca-certificates \
+    tzdata
+
+# Create config directory
+RUN mkdir -p /etc/ddclient
+
+# Copy entrypoint script
+COPY ddclient-entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN chmod +x /usr/local/bin/entrypoint.sh
+
+# Run entrypoint script
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]

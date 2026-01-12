@@ -71,17 +71,39 @@ class DownloadWorker:
         # Output template for downloaded files
         output_template = str(self.audio_dir / f"{item_id}_%(title)s.%(ext)s")
 
-        # yt-dlp command with options
+        # yt-dlp command with enhanced options to bypass 403 and other restrictions
         cmd = [
             'yt-dlp',
+            # Audio extraction
             '--extract-audio',
             '--audio-format', 'best',
             '--audio-quality', '0',  # best quality
+
+            # Output and metadata
             '--output', output_template,
+            '--write-info-json',  # save metadata for better extraction
+            '--write-thumbnail',  # save thumbnail for podcast feed
+
+            # Bypass restrictions
+            '--user-agent', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+            '--referer', url,  # Use source URL as referer
+            '--add-header', 'Accept-Language:en-US,en;q=0.9',
+            '--add-header', 'Accept:text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+            '--add-header', 'Accept-Encoding:gzip, deflate',
+            '--add-header', 'DNT:1',
+
+            # Additional options
             '--no-playlist',  # only download single video, not playlist
-            '--write-info-json',  # save metadata
-            '--no-progress',  # less verbose output
             '--no-warnings',
+            '--no-progress',
+            '--no-check-certificates',  # bypass certificate errors
+            '--prefer-free-formats',  # prefer free formats when possible
+            '--format', 'bestaudio/best',  # prefer audio-only formats
+
+            # Retry options
+            '--retries', '10',
+            '--fragment-retries', '10',
+
             url
         ]
 

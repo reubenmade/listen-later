@@ -326,7 +326,7 @@
         <div class="bookmarklet-section">
             <strong>Bookmarklet:</strong>
             <p style="margin-top: 10px; font-size: 14px;">Drag this button to your bookmarks bar for one-click saving:</p>
-            <a href="javascript:(function(){var url='{{ base_url }}/api/save';fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:window.location.href})}).then(r=>r.json()).then(d=>alert(d.success?'Saved!':'Error: '+d.error)).catch(e=>alert('Error: '+e))})();" class="bookmarklet">Save to Listen Later</a>
+            <a href="javascript:(function(){var url='{{ base_url }}/api/save';var apiKey='{{ api_key }}';fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:window.location.href,api_key:apiKey})}).then(r=>r.json()).then(d=>alert(d.success?'Saved!':'Error: '+d.error)).catch(e=>alert('Error: '+e))})();" class="bookmarklet">Save to Listen Later</a>
         </div>
 
         <div class="add-section">
@@ -353,6 +353,7 @@
 
     <script>
         let items = [];
+        const API_KEY = '{{ api_key }}';
 
         // Load items on page load
         loadItems();
@@ -371,7 +372,7 @@
                 const response = await fetch('/api/save', {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({url})
+                    body: JSON.stringify({url, api_key: API_KEY})
                 });
 
                 const data = await response.json();

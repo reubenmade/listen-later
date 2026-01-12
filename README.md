@@ -13,6 +13,9 @@ A self-hosted "listen later" service for podcasts and web audio. Save URLs from 
 - **Auto-cleanup** of files older than 30 days (configurable)
 - **Health check** endpoint for monitoring
 - **Docker support** for easy deployment
+- **🔒 Security**: Basic Auth for admin UI, API key for bookmarklet, rate limiting
+- **🌐 IPv6 DDNS**: Built-in support for dynamic DNS providers (DuckDNS, Cloudflare, etc.)
+- **📦 CI/CD**: Auto-builds and pushes to GitHub Container Registry
 
 ## Quick Start
 
@@ -24,26 +27,40 @@ git clone <repository-url>
 cd listen-later
 ```
 
-2. Create a `.env` file (optional):
+2. **Generate secure credentials**:
 ```bash
-# Set your public URL
+python -c "from config import Config; import json; print(json.dumps(Config.generate_secure_credentials(), indent=2))"
+```
+
+Save the output - you'll need these credentials.
+
+3. Create a `.env` file:
+```bash
+# REQUIRED: Set your public URL
 BASE_URL=https://your-domain.com
 
-# Customize cleanup days (default: 30)
-CLEANUP_DAYS=30
+# REQUIRED: Security credentials (from step 2)
+ADMIN_USERNAME=admin
+ADMIN_PASSWORD=<your-generated-password>
+API_KEY=<your-generated-api-key>
 
-# Log level (default: INFO)
+# Optional: Customize settings
+CLEANUP_DAYS=30
 LOG_LEVEL=INFO
 ```
 
-3. Start the service:
+4. Start the service:
 ```bash
 docker-compose up -d
 ```
 
-4. Access the web interface at `http://localhost:5000`
+5. Access the web interface at `http://localhost:5000`:
+   - **Username**: `admin` (or your ADMIN_USERNAME)
+   - **Password**: (your ADMIN_PASSWORD from .env)
 
-5. Subscribe to the RSS feed in your podcast app: `http://localhost:5000/feed.xml`
+6. Subscribe to the RSS feed in your podcast app: `http://localhost:5000/feed.xml`
+   - ✅ RSS feed and audio files are **publicly accessible** (no auth required)
+   - 🔒 Admin UI requires login
 
 ### Running Locally
 
@@ -112,24 +129,32 @@ The feed automatically updates as new items are downloaded.
 
 ### API Endpoints
 
+#### 🔓 Public Endpoints (No Authentication)
+- `GET /feed.xml` - RSS podcast feed
+- `GET /audio/:filename` - Serve audio file
+- `GET /health` - Health check
+
+#### 🔐 Authenticated Endpoints (Basic Auth Required)
 - `GET /` - Web interface
 - `GET /api/items` - List all items
-- `POST /api/save` - Add URL to queue
-  ```json
-  {"url": "https://example.com/video"}
-  ```
 - `DELETE /api/items/:id` - Delete item
 - `POST /api/items/:id/manual-url` - Add manual audio URL for failed downloads
   ```json
   {"manual_url": "https://example.com/audio.mp3"}
   ```
-- `GET /feed.xml` - RSS podcast feed
-- `GET /audio/:filename` - Serve audio file
-- `GET /health` - Health check
+
+#### 🔑 API Key Required
+- `POST /api/save` - Add URL to queue
+  ```json
+  {
+    "url": "https://example.com/video",
+    "api_key": "your-api-key"
+  }
+  ```
 
 ## Configuration
 
-Environment variables:
+### Basic Configuration
 
 | Variable | Default | Description |
 |----------|---------|-------------|
@@ -142,18 +167,114 @@ Environment variables:
 | `WORKER_INTERVAL` | 5 | Seconds between worker checks |
 | `LOG_LEVEL` | INFO | Logging level |
 
+### 🔒 Security Configuration (Required)
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `ADMIN_USERNAME` | admin | Admin username for web UI |
+| `ADMIN_PASSWORD` | *none* | **REQUIRED**: Admin password |
+| `API_KEY` | *none* | **REQUIRED**: API key for /api/save |
+| `RATE_LIMIT_ENABLED` | true | Enable rate limiting |
+| `RATE_LIMIT_SAVE` | 10 per minute | Rate limit for /api/save |
+| `RATE_LIMIT_GENERAL` | 100 per minute | General rate limit |
+
+Generate secure credentials:
+```bash
+python -c "from config import Config; import json; print(json.dumps(Config.generate_secure_credentials(), indent=2))"
+```
+
+### 🌐 IPv6 Dynamic DNS Configuration (Optional)
+
+If you're behind CGNAT without a static IPv4 address but have IPv6, use DDNS to keep your IPv6 address updated.
+
+| Variable | Description |
+|----------|-------------|
+| `DDNS_ENABLED` | Set to `true` to enable DDNS updates |
+| `DDNS_PROVIDER` | DNS provider: `duckdns`, `cloudflare`, `he`, `noip`, `dyndns`, `namecheap` |
+| `DDNS_HOSTNAME` | Your hostname/subdomain |
+| `DDNS_TOKEN` | API token/password (required for most providers) |
+| `DDNS_USERNAME` | Username (required for: noip, dyndns) |
+| `DDNS_PASSWORD` | Password (required for: noip, dyndns, namecheap) |
+| `DDNS_ZONE` | Zone name (required for: cloudflare) |
+| `DDNS_DOMAIN` | Domain name (required for: namecheap) |
+
+#### Quick Setup with DuckDNS (Recommended)
+
+DuckDNS is free, supports IPv6, and takes 2 minutes to set up:
+
+1. **Get a free subdomain**:
+   - Go to https://www.duckdns.org
+   - Sign in with any social account (GitHub, Google, etc.)
+   - Create a subdomain (e.g., `myname.duckdns.org`)
+   - Copy your token
+
+2. **Configure Listen Later**:
+   ```bash
+   # Add to your .env file
+   DDNS_ENABLED=true
+   DDNS_PROVIDER=duckdns
+   DDNS_HOSTNAME=myname  # Just the subdomain part
+   DDNS_TOKEN=your-duckdns-token
+
+   BASE_URL=https://myname.duckdns.org  # Update this too
+   ```
+
+3. **Start with DDNS enabled**:
+   ```bash
+   docker-compose --profile ddns up -d
+   ```
+
+The DDNS updater will automatically keep your IPv6 address updated every 5 minutes.
+
+#### Other Supported Providers
+
+**Cloudflare** (requires API token with Zone:DNS:Edit permissions):
+```bash
+DDNS_PROVIDER=cloudflare
+DDNS_HOSTNAME=subdomain.example.com
+DDNS_TOKEN=your-api-token
+DDNS_ZONE=example.com
+```
+
+**Hurricane Electric** (free DNS service):
+```bash
+DDNS_PROVIDER=he
+DDNS_HOSTNAME=your.hostname.he.net
+DDNS_TOKEN=your-password
+```
+
+See `.env.example` for more provider configurations.
+
 ## Deployment
 
 ### Docker Compose
 
-The included `docker-compose.yml` runs three services:
+The included `docker-compose.yml` runs multiple services:
 - **web**: Flask app serving the web interface and API
 - **worker**: Background worker processing downloads
 - **cleanup**: Periodic cleanup of old files
+- **ddns** (optional): IPv6 Dynamic DNS updater
 
 Data is persisted in Docker volumes:
 - `audio_data`: Downloaded audio files
 - `db_data`: SQLite database
+
+### Using Pre-built Images
+
+Every push to main automatically builds and publishes Docker images to GitHub Container Registry:
+
+```bash
+# Pull the latest image
+docker pull ghcr.io/iamareuben/listen-later:latest
+
+# Or use in docker-compose.yml (already configured)
+# The image is automatically pulled when you run docker-compose up
+```
+
+Available tags:
+- `latest` - Latest build from main branch
+- `<commit-sha>` - Specific commit
+- `v*` - Version tags
 
 ### Behind a Reverse Proxy
 
@@ -180,6 +301,67 @@ Remember to set `BASE_URL` to your public URL:
 ```bash
 BASE_URL=https://listen-later.example.com docker-compose up -d
 ```
+
+## Security Best Practices
+
+### Authentication & Authorization
+
+The service implements a layered security approach:
+
+1. **Admin UI (Basic Auth)**
+   - Web interface at `/` requires username/password
+   - Queue management and manual URL input protected
+   - Use strong, randomly generated passwords
+
+2. **Bookmarklet (API Key)**
+   - `/api/save` requires API key in request body
+   - Allows one-click saving without re-entering credentials
+   - Keep API key secret - it's like a password
+
+3. **Public Endpoints**
+   - RSS feed (`/feed.xml`) and audio files (`/audio/*`) are public
+   - Required for podcast apps to work
+   - No sensitive data exposed in these endpoints
+
+### Rate Limiting
+
+Built-in rate limiting protects against abuse:
+- `/api/save`: 10 requests per minute (configurable)
+- Other endpoints: 100 requests per minute (configurable)
+- Adjust limits in `.env` based on your needs
+
+### Security Headers
+
+All responses include security headers:
+- `X-Frame-Options: DENY` - Prevents clickjacking
+- `X-Content-Type-Options: nosniff` - Prevents MIME sniffing
+- `X-XSS-Protection: 1; mode=block` - XSS protection
+- `Content-Security-Policy` - Restricts resource loading
+- `Referrer-Policy` - Controls referrer information
+
+### Recommendations for Public Deployment
+
+1. **Use HTTPS**: Always put behind a reverse proxy with SSL/TLS
+2. **Strong Credentials**: Use the credential generator, never use default passwords
+3. **Firewall**: Restrict access to port 5000 (only allow reverse proxy)
+4. **Updates**: Regularly pull latest images for security patches
+5. **Monitoring**: Check logs regularly for suspicious activity
+6. **Backups**: Backup the database and audio files regularly
+
+### Generate Secure Credentials
+
+```bash
+# Generate random secure credentials
+python -c "from config import Config; import json; print(json.dumps(Config.generate_secure_credentials(), indent=2))"
+
+# Example output:
+# {
+#   "admin_password": "super-long-random-string",
+#   "api_key": "another-long-random-string"
+# }
+```
+
+Add these to your `.env` file before deploying.
 
 ## Cleanup
 
