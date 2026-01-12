@@ -1,0 +1,5 @@
+Flask==3.0.0
+yt-dlp==2024.12.13
+feedgen==1.0.0
+mutagen==1.47.0
+gunicorn==21.2.0

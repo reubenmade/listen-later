@@ -1,0 +1,261 @@
+import os
+import sys
+import time
+import logging
+import subprocess
+import json
+from pathlib import Path
+from typing import Optional, Dict, Any
+from mutagen.mp3 import MP3
+from mutagen.mp4 import MP4
+from mutagen.oggvorbis import OggVorbis
+from models import Database
+from config import Config
+
+logging.basicConfig(
+    level=getattr(logging, Config.LOG_LEVEL),
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
+logger = logging.getLogger(__name__)
+
+
+class DownloadWorker:
+    def __init__(self):
+        self.db = Database()
+        self.audio_dir = Path(Config.AUDIO_DIR)
+        self.audio_dir.mkdir(exist_ok=True)
+        logger.info(f"Download worker initialized. Audio directory: {self.audio_dir}")
+
+    def run(self):
+        """Main worker loop"""
+        logger.info("Worker started")
+        while True:
+            try:
+                item = self.db.get_next_queued_item()
+                if item:
+                    logger.info(f"Processing item {item['id']}: {item['url']}")
+                    self.process_item(item)
+                else:
+                    time.sleep(Config.WORKER_INTERVAL)
+            except KeyboardInterrupt:
+                logger.info("Worker stopped by user")
+                break
+            except Exception as e:
+                logger.error(f"Worker error: {e}", exc_info=True)
+                time.sleep(Config.WORKER_INTERVAL)
+
+    def process_item(self, item: Dict[str, Any]):
+        """Process a single download item"""
+        item_id = item['id']
+
+        try:
+            # Update status to downloading
+            self.db.update_item_status(item_id, 'downloading')
+
+            # Check if manual audio URL is provided
+            if item.get('manual_audio_url'):
+                self.download_manual_url(item)
+            else:
+                self.download_with_ytdlp(item)
+
+        except Exception as e:
+            error_msg = str(e)
+            logger.error(f"Failed to process item {item_id}: {error_msg}")
+            self.db.update_item_status(item_id, 'failed', error_msg)
+
+    def download_with_ytdlp(self, item: Dict[str, Any]):
+        """Download audio using yt-dlp"""
+        item_id = item['id']
+        url = item['url']
+
+        # Output template for downloaded files
+        output_template = str(self.audio_dir / f"{item_id}_%(title)s.%(ext)s")
+
+        # yt-dlp command with options
+        cmd = [
+            'yt-dlp',
+            '--extract-audio',
+            '--audio-format', 'best',
+            '--audio-quality', '0',  # best quality
+            '--output', output_template,
+            '--no-playlist',  # only download single video, not playlist
+            '--write-info-json',  # save metadata
+            '--no-progress',  # less verbose output
+            '--no-warnings',
+            url
+        ]
+
+        logger.info(f"Running yt-dlp for item {item_id}")
+        result = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=600  # 10 minute timeout
+        )
+
+        if result.returncode != 0:
+            error_msg = result.stderr or result.stdout or "Unknown yt-dlp error"
+            logger.error(f"yt-dlp failed for item {item_id}: {error_msg}")
+            raise Exception(f"yt-dlp error: {error_msg[:500]}")  # Limit error message length
+
+        # Find the downloaded file
+        downloaded_file = self.find_downloaded_file(item_id)
+        if not downloaded_file:
+            raise Exception("Download completed but file not found")
+
+        # Extract metadata
+        metadata = self.extract_metadata(item_id, downloaded_file)
+
+        # Update database
+        file_size = os.path.getsize(downloaded_file)
+        self.db.update_item_download_info(
+            item_id,
+            metadata['title'],
+            metadata.get('description'),
+            metadata.get('duration'),
+            os.path.basename(downloaded_file),
+            file_size
+        )
+
+        logger.info(f"Successfully downloaded item {item_id}: {metadata['title']}")
+
+    def download_manual_url(self, item: Dict[str, Any]):
+        """Download from manual audio URL"""
+        item_id = item['id']
+        url = item['manual_audio_url']
+
+        # Determine file extension from URL
+        ext = 'mp3'  # default
+        if '.mp4' in url.lower() or '.m4a' in url.lower():
+            ext = 'm4a'
+        elif '.ogg' in url.lower():
+            ext = 'ogg'
+
+        output_file = self.audio_dir / f"{item_id}_manual.{ext}"
+
+        logger.info(f"Downloading manual URL for item {item_id}")
+
+        # Use yt-dlp to download the direct URL (handles various edge cases better than wget/curl)
+        cmd = [
+            'yt-dlp',
+            '--output', str(output_file),
+            '--no-playlist',
+            '--no-progress',
+            url
+        ]
+
+        result = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=600
+        )
+
+        if result.returncode != 0:
+            error_msg = result.stderr or result.stdout or "Failed to download manual URL"
+            raise Exception(f"Manual download error: {error_msg[:500]}")
+
+        if not output_file.exists():
+            raise Exception("Manual download completed but file not found")
+
+        # Extract basic metadata
+        duration = self.get_audio_duration(output_file)
+        file_size = os.path.getsize(output_file)
+
+        # Use URL as title if no metadata available
+        title = f"Manual Upload {item_id}"
+
+        self.db.update_item_download_info(
+            item_id,
+            title,
+            None,
+            duration,
+            output_file.name,
+            file_size
+        )
+
+        logger.info(f"Successfully downloaded manual URL for item {item_id}")
+
+    def find_downloaded_file(self, item_id: int) -> Optional[Path]:
+        """Find the downloaded audio file for an item"""
+        # Look for files starting with item_id
+        for file in self.audio_dir.glob(f"{item_id}_*"):
+            if file.suffix.lower() in ['.mp3', '.m4a', '.ogg', '.opus', '.webm']:
+                return file
+        return None
+
+    def extract_metadata(self, item_id: int, audio_file: Path) -> Dict[str, Any]:
+        """Extract metadata from downloaded file and info.json"""
+        metadata = {
+            'title': audio_file.stem.replace(f"{item_id}_", "", 1),
+            'description': None,
+            'duration': None
+        }
+
+        # Try to load info.json
+        info_json_path = audio_file.with_suffix('.info.json')
+        if info_json_path.exists():
+            try:
+                with open(info_json_path, 'r', encoding='utf-8') as f:
+                    info = json.load(f)
+                    metadata['title'] = info.get('title', metadata['title'])
+                    metadata['description'] = info.get('description', '')
+                    metadata['duration'] = info.get('duration')
+            except Exception as e:
+                logger.warning(f"Could not parse info.json for item {item_id}: {e}")
+
+        # Get duration from audio file if not in metadata
+        if not metadata['duration']:
+            metadata['duration'] = self.get_audio_duration(audio_file)
+
+        return metadata
+
+    def get_audio_duration(self, audio_file: Path) -> Optional[int]:
+        """Get duration of audio file in seconds"""
+        try:
+            if audio_file.suffix.lower() in ['.mp3']:
+                audio = MP3(audio_file)
+                return int(audio.info.length) if audio.info.length else None
+            elif audio_file.suffix.lower() in ['.m4a', '.mp4']:
+                audio = MP4(audio_file)
+                return int(audio.info.length) if audio.info.length else None
+            elif audio_file.suffix.lower() in ['.ogg', '.opus']:
+                audio = OggVorbis(audio_file)
+                return int(audio.info.length) if audio.info.length else None
+        except Exception as e:
+            logger.warning(f"Could not extract duration from {audio_file}: {e}")
+        return None
+
+
+def cleanup_old_files(db: Database, days: int):
+    """Cleanup files older than specified days"""
+    logger.info(f"Running cleanup for files older than {days} days")
+
+    audio_dir = Path(Config.AUDIO_DIR)
+    old_items = db.get_old_items(days)
+
+    for item in old_items:
+        try:
+            # Delete audio file
+            if item['file_path']:
+                audio_file = audio_dir / item['file_path']
+                if audio_file.exists():
+                    audio_file.unlink()
+                    logger.info(f"Deleted old file: {audio_file}")
+
+                # Delete associated info.json
+                info_json = audio_file.with_suffix('.info.json')
+                if info_json.exists():
+                    info_json.unlink()
+
+            # Delete database record
+            db.delete_item(item['id'])
+            logger.info(f"Deleted old item {item['id']}")
+
+        except Exception as e:
+            logger.error(f"Error cleaning up item {item['id']}: {e}")
+
+
+if __name__ == '__main__':
+    worker = DownloadWorker()
+    worker.run()
