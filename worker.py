@@ -64,20 +64,19 @@ class DownloadWorker:
             self.db.update_item_status(item_id, 'failed', error_msg)
 
     def download_with_ytdlp(self, item: Dict[str, Any]):
-        """Download audio using yt-dlp"""
+        """Download audio using yt-dlp, then convert to MP3"""
         item_id = item['id']
         url = item['url']
 
         # Output template for downloaded files
         output_template = str(self.audio_dir / f"{item_id}_%(title)s.%(ext)s")
 
-        # yt-dlp command with enhanced options to bypass 403 and other restrictions
+        # yt-dlp command - download audio in whatever format works (no conversion)
         cmd = [
             'yt-dlp',
-            # Audio extraction - force MP3 for maximum compatibility
+            # Audio extraction - accept any format
             '--extract-audio',
-            '--audio-format', 'mp3',  # force MP3 format (most compatible with podcast apps)
-            '--audio-quality', '192K',  # good quality, not too large
+            '--audio-format', 'best',  # Don't convert, just extract whatever audio exists
 
             # Output and metadata
             '--output', output_template,
@@ -114,34 +113,106 @@ class DownloadWorker:
             timeout=600  # 10 minute timeout
         )
 
-        # Check if file was downloaded successfully (even if there were warnings)
+        # Check if file was downloaded successfully
         downloaded_file = self.find_downloaded_file(item_id)
 
         if not downloaded_file:
             # Only fail if no file was created
             error_msg = result.stderr or result.stdout or "Unknown yt-dlp error"
             logger.error(f"yt-dlp failed for item {item_id}: {error_msg}")
-            raise Exception(f"yt-dlp error: {error_msg[:500]}")  # Limit error message length
+            raise Exception(f"yt-dlp error: {error_msg[:500]}")
 
         # Log warnings but don't fail if file exists
         if result.returncode != 0:
             logger.warning(f"yt-dlp completed with warnings for item {item_id}: {result.stderr[:200]}")
 
+        logger.info(f"Downloaded {downloaded_file.name}, converting to MP3...")
+
+        # Convert to MP3 using ffmpeg (separate process after download)
+        final_file = self.convert_to_mp3(item_id, downloaded_file)
+
         # Extract metadata
-        metadata = self.extract_metadata(item_id, downloaded_file)
+        metadata = self.extract_metadata(item_id, final_file)
 
         # Update database
-        file_size = os.path.getsize(downloaded_file)
+        file_size = os.path.getsize(final_file)
         self.db.update_item_download_info(
             item_id,
             metadata['title'],
             metadata.get('description'),
             metadata.get('duration'),
-            os.path.basename(downloaded_file),
+            os.path.basename(final_file),
             file_size
         )
 
         logger.info(f"Successfully downloaded item {item_id}: {metadata['title']}")
+
+    def convert_to_mp3(self, item_id: int, source_file: Path) -> Path:
+        """Convert audio file to MP3 using ffmpeg"""
+        # If already MP3, return as-is
+        if source_file.suffix.lower() == '.mp3':
+            logger.info(f"File {source_file.name} is already MP3")
+            return source_file
+
+        # Target MP3 file
+        mp3_file = source_file.with_suffix('.mp3')
+
+        logger.info(f"Converting {source_file.name} to MP3...")
+
+        # Use ffmpeg to convert to MP3 with good quality
+        cmd = [
+            'ffmpeg',
+            '-i', str(source_file),
+            '-vn',  # no video
+            '-ar', '44100',  # sample rate
+            '-ac', '2',  # stereo
+            '-b:a', '192k',  # bitrate
+            '-y',  # overwrite if exists
+            str(mp3_file)
+        ]
+
+        try:
+            result = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                timeout=300  # 5 minute timeout for conversion
+            )
+
+            if result.returncode != 0:
+                logger.warning(f"MP3 conversion failed for {source_file.name}: {result.stderr[:200]}")
+                logger.warning(f"Keeping original file: {source_file.name}")
+                return source_file  # Keep original if conversion fails
+
+            # Conversion successful, delete original
+            logger.info(f"MP3 conversion successful: {mp3_file.name}")
+            if source_file.exists() and mp3_file.exists():
+                source_file.unlink()  # Delete original
+
+                # Also clean up .info.json and thumbnail if they exist
+                info_json = source_file.with_suffix('.info.json')
+                if info_json.exists():
+                    # Rename to match new MP3 filename
+                    info_json.rename(mp3_file.with_suffix('.info.json'))
+
+                thumbnail = source_file.with_suffix('.jpg')
+                if thumbnail.exists():
+                    thumbnail.rename(mp3_file.with_suffix('.jpg'))
+                thumbnail = source_file.with_suffix('.png')
+                if thumbnail.exists():
+                    thumbnail.rename(mp3_file.with_suffix('.png'))
+                thumbnail = source_file.with_suffix('.webp')
+                if thumbnail.exists():
+                    thumbnail.rename(mp3_file.with_suffix('.webp'))
+
+            return mp3_file
+
+        except subprocess.TimeoutExpired:
+            logger.error(f"MP3 conversion timeout for {source_file.name}")
+            return source_file  # Keep original on timeout
+        except Exception as e:
+            logger.error(f"MP3 conversion error for {source_file.name}: {e}")
+            return source_file  # Keep original on error
 
     def download_manual_url(self, item: Dict[str, Any]):
         """Download from manual audio URL"""
