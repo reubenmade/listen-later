@@ -1,6 +1,7 @@
 FROM python:3.11-alpine
 
 # Install system dependencies (Alpine packages are much smaller and faster)
+# ffmpeg includes ffprobe needed for audio codec detection
 RUN apk add --no-cache \
     ffmpeg \
     libxml2 \

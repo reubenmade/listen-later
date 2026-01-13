@@ -1,0 +1,113 @@
+version: '3.8'
+
+services:
+  # Caddy reverse proxy with automatic HTTPS
+  caddy:
+    image: caddy:2-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"  # HTTP/3
+    environment:
+      - DOMAIN=${DOMAIN:-localhost}
+      - CADDY_EMAIL=${CADDY_EMAIL:-admin@example.com}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile
+      - caddy_data:/data
+      - caddy_config:/config
+    restart: unless-stopped
+    depends_on:
+      - web
+
+  web:
+    build: .
+    image: ghcr.io/iamareuben/listen-later:latest
+    expose:
+      - "5000"  # Only expose internally (Caddy will proxy)
+    environment:
+      - PORT=5000
+      - HOST=0.0.0.0
+      - BASE_URL=${BASE_URL:-http://localhost:5000}
+      - AUDIO_DIR=/app/audio
+      - DATABASE_PATH=/app/data/listen_later.db
+      - CLEANUP_DAYS=${CLEANUP_DAYS:-30}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      # Security configuration (REQUIRED)
+      - SECRET_KEY=${SECRET_KEY}
+      - ADMIN_USERNAME=${ADMIN_USERNAME:-admin}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD}
+      - API_KEY=${API_KEY}
+      - RATE_LIMIT_ENABLED=${RATE_LIMIT_ENABLED:-true}
+      - RATE_LIMIT_SAVE=${RATE_LIMIT_SAVE:-10 per minute}
+      - RATE_LIMIT_GENERAL=${RATE_LIMIT_GENERAL:-100 per minute}
+    volumes:
+      - audio_data:/app/audio
+      - db_data:/app/data
+    restart: unless-stopped
+    command: gunicorn --bind 0.0.0.0:5000 --workers 2 --timeout 120 app:app
+
+  worker:
+    build: .
+    image: ghcr.io/iamareuben/listen-later:latest
+    environment:
+      - AUDIO_DIR=/app/audio
+      - DATABASE_PATH=/app/data/listen_later.db
+      - WORKER_INTERVAL=${WORKER_INTERVAL:-5}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    volumes:
+      - audio_data:/app/audio
+      - db_data:/app/data
+    restart: unless-stopped
+    command: python worker.py
+    depends_on:
+      - web
+
+  cleanup:
+    build: .
+    image: ghcr.io/iamareuben/listen-later:latest
+    environment:
+      - AUDIO_DIR=/app/audio
+      - DATABASE_PATH=/app/data/listen_later.db
+      - CLEANUP_DAYS=${CLEANUP_DAYS:-30}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    volumes:
+      - audio_data:/app/audio
+      - db_data:/app/data
+    command: python cleanup.py
+    depends_on:
+      - web
+    # Run cleanup once per day
+    restart: "no"
+
+  # IPv6 Dynamic DNS updater (optional)
+  # Keeps your IPv6 address updated with a DNS provider
+  ddns:
+    build:
+      context: .
+      dockerfile: Dockerfile.ddclient
+    environment:
+      # Enable DDNS updates
+      - DDNS_ENABLED=${DDNS_ENABLED:-false}
+
+      # DNS Provider (duckdns, cloudflare, he, noip, dyndns, namecheap)
+      - DDNS_PROVIDER=${DDNS_PROVIDER:-duckdns}
+
+      # Common settings (required for most providers)
+      - DDNS_HOSTNAME=${DDNS_HOSTNAME}   # Your hostname/subdomain
+      - DDNS_TOKEN=${DDNS_TOKEN}         # API token/password
+
+      # Additional settings for specific providers
+      - DDNS_USERNAME=${DDNS_USERNAME}   # Required for: noip, dyndns
+      - DDNS_PASSWORD=${DDNS_PASSWORD}   # Required for: noip, dyndns, namecheap
+      - DDNS_ZONE=${DDNS_ZONE}           # Required for: cloudflare
+      - DDNS_DOMAIN=${DDNS_DOMAIN}       # Required for: namecheap
+    network_mode: host  # Required for IPv6 detection
+    restart: unless-stopped
+    profiles:
+      - ddns  # Only start with: docker-compose --profile ddns up
+
+volumes:
+  audio_data:
+  db_data:
+  caddy_data:  # Caddy's persistent data (certificates, etc.)
+  caddy_config:  # Caddy's configuration
