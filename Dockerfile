@@ -1,16 +1,24 @@
-FROM python:3.11-slim
+FROM python:3.11-alpine
 
-# Install system dependencies
-RUN apt-get update && apt-get install -y \
+# Install system dependencies (Alpine packages are much smaller and faster)
+RUN apk add --no-cache \
     ffmpeg \
-    && rm -rf /var/lib/apt/lists/*
+    libxml2 \
+    libxslt \
+    && apk add --no-cache --virtual .build-deps \
+    gcc \
+    musl-dev \
+    libxml2-dev \
+    libxslt-dev \
+    && pip install --no-cache-dir --upgrade pip
 
 # Set working directory
 WORKDIR /app
 
 # Copy requirements first for better caching
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt \
+    && apk del .build-deps
 
 # Copy application code
 COPY . .
