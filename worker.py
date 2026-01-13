@@ -114,15 +114,18 @@ class DownloadWorker:
             timeout=600  # 10 minute timeout
         )
 
-        if result.returncode != 0:
+        # Check if file was downloaded successfully (even if there were warnings)
+        downloaded_file = self.find_downloaded_file(item_id)
+
+        if not downloaded_file:
+            # Only fail if no file was created
             error_msg = result.stderr or result.stdout or "Unknown yt-dlp error"
             logger.error(f"yt-dlp failed for item {item_id}: {error_msg}")
             raise Exception(f"yt-dlp error: {error_msg[:500]}")  # Limit error message length
 
-        # Find the downloaded file
-        downloaded_file = self.find_downloaded_file(item_id)
-        if not downloaded_file:
-            raise Exception("Download completed but file not found")
+        # Log warnings but don't fail if file exists
+        if result.returncode != 0:
+            logger.warning(f"yt-dlp completed with warnings for item {item_id}: {result.stderr[:200]}")
 
         # Extract metadata
         metadata = self.extract_metadata(item_id, downloaded_file)

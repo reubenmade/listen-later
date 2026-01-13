@@ -1,5 +1,8 @@
 version: '3.8'
 
+# Production docker-compose using pre-built images from GitHub Container Registry
+# For development with local builds, use: docker-compose -f docker-compose.dev.yml up
+
 services:
   # Caddy reverse proxy with automatic HTTPS
   caddy:
@@ -20,8 +23,8 @@ services:
       - web
 
   web:
-    build: .
     image: ghcr.io/iamareuben/listen-later:latest
+    pull_policy: always  # Always pull latest image
     expose:
       - "5000"  # Only expose internally (Caddy will proxy)
     environment:
@@ -47,8 +50,8 @@ services:
     command: gunicorn --bind 0.0.0.0:5000 --workers 2 --timeout 120 app:app
 
   worker:
-    build: .
     image: ghcr.io/iamareuben/listen-later:latest
+    pull_policy: always
     environment:
       - AUDIO_DIR=/app/audio
       - DATABASE_PATH=/app/data/listen_later.db
@@ -63,8 +66,8 @@ services:
       - web
 
   cleanup:
-    build: .
     image: ghcr.io/iamareuben/listen-later:latest
+    pull_policy: always
     environment:
       - AUDIO_DIR=/app/audio
       - DATABASE_PATH=/app/data/listen_later.db
