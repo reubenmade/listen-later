@@ -23,7 +23,10 @@ class Config:
     LOG_LEVEL = os.environ.get('LOG_LEVEL', 'INFO')
 
     # Security configuration
-    # Admin credentials for web UI (Basic Auth)
+    # Session secret key (for Flask sessions)
+    SECRET_KEY = os.environ.get('SECRET_KEY')  # REQUIRED in production
+
+    # Admin credentials for web UI login
     ADMIN_USERNAME = os.environ.get('ADMIN_USERNAME', 'admin')
     ADMIN_PASSWORD = os.environ.get('ADMIN_PASSWORD')  # REQUIRED in production
 
@@ -40,6 +43,9 @@ class Config:
         """Validate required security configuration in production"""
         errors = []
 
+        if not Config.SECRET_KEY:
+            errors.append("SECRET_KEY environment variable is required")
+
         if not Config.ADMIN_PASSWORD:
             errors.append("ADMIN_PASSWORD environment variable is required")
 
@@ -52,6 +58,7 @@ class Config:
     def generate_secure_credentials():
         """Generate secure random credentials for initial setup"""
         return {
+            'secret_key': secrets.token_urlsafe(32),
             'admin_password': secrets.token_urlsafe(32),
             'api_key': secrets.token_urlsafe(32)
         }
