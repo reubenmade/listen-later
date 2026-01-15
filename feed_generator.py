@@ -2,6 +2,7 @@ from feedgen.feed import FeedGenerator
 from datetime import datetime
 from typing import List, Dict, Any
 from config import Config
+from pathlib import Path
 import logging
 
 logger = logging.getLogger(__name__)
@@ -24,15 +25,25 @@ class PodcastFeedGenerator:
         fg.link(href=self.base_url, rel='alternate')
         fg.link(href=f"{self.base_url}/feed.xml", rel='self')
         fg.language('en')
-        fg.description('Your personal listen later queue for podcasts and web audio')
-        fg.subtitle('Save and listen to audio content from anywhere')
+
+        # Better description (must be descriptive enough for Apple Podcasts)
+        description = ('Listen Later is your personal audio queue. Save podcasts, YouTube videos, '
+                      'and web audio content to listen to later. All content is automatically converted '
+                      'and delivered as a podcast feed for easy listening on any podcast app.')
+        fg.description(description)
+        fg.subtitle('Your personal audio queue')
 
         # iTunes podcast tags
         fg.podcast.itunes_author('Listen Later Service')
         fg.podcast.itunes_category('Technology')
         fg.podcast.itunes_explicit('no')
         fg.podcast.itunes_owner(name='Listen Later', email='noreply@example.com')
-        fg.podcast.itunes_summary('Your personal listen later queue for podcasts and web audio')
+        fg.podcast.itunes_summary(description)
+
+        # Podcast cover art
+        cover_art_url = f"{self.base_url}/static/podcast-cover.jpg"
+        fg.podcast.itunes_image(cover_art_url)
+        fg.image(url=cover_art_url, title='Listen Later', link=self.base_url)
 
         # Add episodes
         for item in items:
@@ -47,12 +58,20 @@ class PodcastFeedGenerator:
 
         # Required fields
         episode_url = f"{self.base_url}/audio/{item['file_path']}"
-        fe.id(episode_url)
+
+        # Use database ID for stable, unique GUID (prevents duplicate issues)
+        # This ensures each episode has a permanent identifier that never changes
+        guid = f"{self.base_url}/episode/{item['id']}"
+        fe.id(guid)
+        fe.guid(guid, permalink=False)  # Mark as non-permalink since it's not a web page
+
         fe.title(item['title'] or f"Episode {item['id']}")
         fe.link(href=item['url'])
 
-        # Description
-        description = item.get('description') or f"From: {item['url']}"
+        # Description - ensure it's descriptive enough
+        description = item.get('description') or f"Audio content from: {item['url']}"
+        if len(description) < 50:
+            description = f"{description}\n\nSaved from: {item['url']}\nAdded to Listen Later queue."
         fe.description(description)
         fe.summary(description[:500])  # Limit summary length
 
@@ -75,8 +94,28 @@ class PodcastFeedGenerator:
         )
 
         # iTunes episode tags
+        fe.podcast.itunes_explicit('no')  # Required by PSP-1
         if item.get('duration'):
             fe.podcast.itunes_duration(item['duration'])
+
+        # Episode thumbnail/artwork (if available)
+        thumbnail_url = self.find_episode_thumbnail(item['file_path'])
+        if thumbnail_url:
+            fe.podcast.itunes_image(thumbnail_url)
+
+    def find_episode_thumbnail(self, file_path: str) -> str:
+        """Find thumbnail for episode if it exists"""
+        audio_file = Path(Config.AUDIO_DIR) / file_path
+        base_path = audio_file.with_suffix('')
+
+        # Check for various image formats
+        for ext in ['.jpg', '.jpeg', '.png', '.webp']:
+            thumbnail = base_path.with_suffix(ext)
+            if thumbnail.exists():
+                # Return URL to serve the thumbnail
+                return f"{self.base_url}/audio/{thumbnail.name}"
+
+        return None
 
     def get_mime_type(self, filename: str) -> str:
         """Get MIME type based on file extension"""

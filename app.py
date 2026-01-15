@@ -281,11 +281,22 @@ def rss_feed():
 
 @app.route('/audio/<path:filename>')
 def serve_audio(filename):
-    """Serve audio files"""
+    """Serve audio files and thumbnails"""
     try:
         return send_from_directory(Config.AUDIO_DIR, filename)
     except Exception as e:
         logger.error(f"Error serving audio file {filename}: {e}")
+        return "File not found", 404
+
+
+@app.route('/static/<path:filename>')
+def serve_static(filename):
+    """Serve static files (cover art, etc)"""
+    try:
+        static_dir = Path(__file__).parent / 'static'
+        return send_from_directory(static_dir, filename)
+    except Exception as e:
+        logger.error(f"Error serving static file {filename}: {e}")
         return "File not found", 404
 
 
