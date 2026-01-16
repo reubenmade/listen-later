@@ -97,26 +97,24 @@ class PodcastFeedGenerator:
         if item.get('duration'):
             fe.podcast.itunes_duration(item['duration'])
 
-        # Note: Episode-level iTunes images commented out due to feedgen validation issues
-        # The thumbnails are still downloaded by yt-dlp and available in the audio directory
-        # Channel-level artwork is sufficient for podcast apps
-        # thumbnail_url = self.find_episode_thumbnail(item['file_path'])
-        # if thumbnail_url:
-        #     fe.podcast.itunes_image(thumbnail_url)
+        # Episode thumbnail/artwork - only use jpg/png (webp converted by worker)
+        thumbnail_url = self.find_episode_thumbnail(item['file_path'])
+        fe.podcast.itunes_image(thumbnail_url)
 
     def find_episode_thumbnail(self, file_path: str) -> str:
-        """Find thumbnail for episode if it exists"""
+        """Find thumbnail for episode if it exists, with fallback"""
         audio_file = Path(Config.AUDIO_DIR) / file_path
         base_path = audio_file.with_suffix('')
 
-        # Check for various image formats
-        for ext in ['.jpg', '.jpeg', '.png', '.webp']:
+        # Check for jpg/png only (webp is converted by worker)
+        for ext in ['.jpg', '.jpeg', '.png']:
             thumbnail = base_path.with_suffix(ext)
             if thumbnail.exists():
                 # Return URL to serve the thumbnail
                 return f"{self.base_url}/audio/{thumbnail.name}"
 
-        return None
+        # Fallback to default episode artwork
+        return f"{self.base_url}/static/episode-fallback.jpg"
 
     def get_mime_type(self, filename: str) -> str:
         """Get MIME type based on file extension"""

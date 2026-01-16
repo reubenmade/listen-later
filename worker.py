@@ -9,6 +9,7 @@ from typing import Optional, Dict, Any
 from mutagen.mp3 import MP3
 from mutagen.mp4 import MP4
 from mutagen.oggvorbis import OggVorbis
+from PIL import Image
 from models import Database
 from config import Config
 
@@ -195,15 +196,16 @@ class DownloadWorker:
                     # Rename to match new MP3 filename
                     info_json.rename(mp3_file.with_suffix('.info.json'))
 
-                thumbnail = source_file.with_suffix('.jpg')
-                if thumbnail.exists():
-                    thumbnail.rename(mp3_file.with_suffix('.jpg'))
-                thumbnail = source_file.with_suffix('.png')
-                if thumbnail.exists():
-                    thumbnail.rename(mp3_file.with_suffix('.png'))
-                thumbnail = source_file.with_suffix('.webp')
-                if thumbnail.exists():
-                    thumbnail.rename(mp3_file.with_suffix('.webp'))
+                # Handle thumbnails - rename to match MP3 and convert webp to jpg
+                for ext in ['.jpg', '.png', '.webp']:
+                    thumbnail = source_file.with_suffix(ext)
+                    if thumbnail.exists():
+                        new_thumbnail = mp3_file.with_suffix(ext)
+                        thumbnail.rename(new_thumbnail)
+
+                        # Convert webp to jpg for feed compatibility
+                        if ext == '.webp':
+                            self.convert_webp_to_jpg(new_thumbnail)
 
             return mp3_file
 
@@ -320,6 +322,33 @@ class DownloadWorker:
         except Exception as e:
             logger.warning(f"Could not extract duration from {audio_file}: {e}")
         return None
+
+    def convert_webp_to_jpg(self, webp_file: Path):
+        """Convert webp thumbnail to jpg for podcast feed compatibility"""
+        try:
+            jpg_file = webp_file.with_suffix('.jpg')
+
+            # Open webp and convert to RGB (removes alpha channel if present)
+            img = Image.open(webp_file)
+            if img.mode in ('RGBA', 'LA', 'P'):
+                # Create white background for transparency
+                background = Image.new('RGB', img.size, (255, 255, 255))
+                if img.mode == 'P':
+                    img = img.convert('RGBA')
+                background.paste(img, mask=img.split()[-1] if img.mode in ('RGBA', 'LA') else None)
+                img = background
+            elif img.mode != 'RGB':
+                img = img.convert('RGB')
+
+            # Save as JPG with high quality
+            img.save(jpg_file, 'JPEG', quality=90, optimize=True)
+            logger.info(f"Converted {webp_file.name} to {jpg_file.name}")
+
+            # Delete the webp file
+            webp_file.unlink()
+
+        except Exception as e:
+            logger.warning(f"Could not convert webp to jpg for {webp_file}: {e}")
 
 
 def cleanup_old_files(db: Database, days: int):
