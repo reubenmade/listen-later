@@ -40,10 +40,9 @@ class PodcastFeedGenerator:
         fg.podcast.itunes_owner(name='Listen Later', email='noreply@example.com')
         fg.podcast.itunes_summary(description)
 
-        # Podcast cover art
+        # Podcast cover art - only use iTunes image tag to avoid validation issues
         cover_art_url = f"{self.base_url}/static/podcast-cover.jpg"
         fg.podcast.itunes_image(cover_art_url)
-        fg.image(url=cover_art_url, title='Listen Later', link=self.base_url)
 
         # Add episodes
         for item in items:
