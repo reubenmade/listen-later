@@ -97,10 +97,12 @@ class PodcastFeedGenerator:
         if item.get('duration'):
             fe.podcast.itunes_duration(item['duration'])
 
-        # Episode thumbnail/artwork (if available)
-        thumbnail_url = self.find_episode_thumbnail(item['file_path'])
-        if thumbnail_url:
-            fe.podcast.itunes_image(thumbnail_url)
+        # Note: Episode-level iTunes images commented out due to feedgen validation issues
+        # The thumbnails are still downloaded by yt-dlp and available in the audio directory
+        # Channel-level artwork is sufficient for podcast apps
+        # thumbnail_url = self.find_episode_thumbnail(item['file_path'])
+        # if thumbnail_url:
+        #     fe.podcast.itunes_image(thumbnail_url)
 
     def find_episode_thumbnail(self, file_path: str) -> str:
         """Find thumbnail for episode if it exists"""
