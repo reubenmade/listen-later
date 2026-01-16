@@ -1,5 +1,5 @@
 from feedgen.feed import FeedGenerator
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List, Dict, Any
 from config import Config
 from pathlib import Path
@@ -44,6 +44,9 @@ class PodcastFeedGenerator:
         cover_art_url = f"{self.base_url}/static/podcast-cover.jpg"
         fg.podcast.itunes_image(cover_art_url)
 
+        # Set last build date (when feed was generated)
+        fg.lastBuildDate(datetime.now(timezone.utc))
+
         # Add episodes
         for item in items:
             self.add_episode(fg, item)
@@ -74,15 +77,32 @@ class PodcastFeedGenerator:
         fe.description(description)
         fe.summary(description[:500])  # Limit summary length
 
-        # Publication date
-        pub_date = item.get('downloaded_at')
+        # Publication date - make timezone-aware for proper RSS formatting
+        # Try downloaded_at first, then created_at, then current time
+        pub_date = item.get('downloaded_at') or item.get('created_at')
+        published_set = False
+
         if pub_date:
             try:
-                # Parse SQLite datetime format
-                dt = datetime.strptime(pub_date, '%Y-%m-%d %H:%M:%S')
-                fe.published(dt)
-            except ValueError:
-                pass
+                # Parse SQLite datetime format (stored as UTC)
+                # Try different formats since SQLite might include milliseconds
+                for fmt in ['%Y-%m-%d %H:%M:%S.%f', '%Y-%m-%d %H:%M:%S']:
+                    try:
+                        dt = datetime.strptime(pub_date, fmt)
+                        # Make timezone-aware as UTC (SQLite CURRENT_TIMESTAMP is UTC)
+                        dt = dt.replace(tzinfo=timezone.utc)
+                        fe.published(dt)
+                        published_set = True
+                        break
+                    except ValueError:
+                        continue
+            except Exception as e:
+                logger.warning(f"Failed to parse date '{pub_date}' for item {item['id']}: {e}")
+
+        # Always ensure a pubDate is set (required for podcast apps)
+        if not published_set:
+            logger.warning(f"No valid date for item {item['id']}, using current time")
+            fe.published(datetime.now(timezone.utc))
 
         # Enclosure (audio file)
         mime_type = self.get_mime_type(item['file_path'])
