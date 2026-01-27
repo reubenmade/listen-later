@@ -251,6 +251,53 @@ class Database:
 
         return dict(row) if row else None
 
+    def get_article_admin(self, article_id: str) -> Optional[Dict[str, Any]]:
+        """Get an article by ID for admin view (regardless of expiration)"""
+        conn = self.get_connection()
+        cursor = conn.cursor()
+
+        cursor.execute('SELECT * FROM articles WHERE id = ?', (article_id,))
+        row = cursor.fetchone()
+        conn.close()
+
+        return dict(row) if row else None
+
+    def get_all_articles(self) -> List[Dict[str, Any]]:
+        """Get all articles for admin view, ordered by creation date (newest first)"""
+        conn = self.get_connection()
+        cursor = conn.cursor()
+
+        cursor.execute('SELECT * FROM articles ORDER BY created_at DESC')
+        rows = cursor.fetchall()
+        conn.close()
+
+        return [dict(row) for row in rows]
+
+    def republish_article(self, article_id: str, ttl_days: int = 14) -> Optional[Dict[str, Any]]:
+        """Republish an article by extending its expiration date"""
+        conn = self.get_connection()
+        cursor = conn.cursor()
+
+        new_expires_at = datetime.utcnow() + timedelta(days=ttl_days)
+
+        cursor.execute('''
+            UPDATE articles
+            SET expires_at = ?
+            WHERE id = ?
+        ''', (new_expires_at.isoformat(), article_id))
+
+        if cursor.rowcount == 0:
+            conn.close()
+            return None
+
+        conn.commit()
+        conn.close()
+
+        return {
+            'id': article_id,
+            'expires_at': new_expires_at.isoformat() + 'Z'
+        }
+
     def delete_expired_articles(self) -> int:
         """Delete expired articles, returns count of deleted articles"""
         conn = self.get_connection()
