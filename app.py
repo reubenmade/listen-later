@@ -366,6 +366,57 @@ def create_article():
         return jsonify({'success': False, 'error': str(e)}), 500
 
 
+@app.route('/api/articles', methods=['GET'])
+@login_required
+def list_articles():
+    """List all articles for admin view (requires authentication)"""
+    try:
+        articles = db.get_all_articles()
+        # Add computed fields for the frontend
+        from datetime import datetime
+        now = datetime.utcnow()
+        for article in articles:
+            expires_at = datetime.fromisoformat(article['expires_at'].replace('Z', ''))
+            article['is_published'] = expires_at > now
+            article['url'] = f"{Config.BASE_URL}/articles/{article['id']}"
+        return jsonify({'success': True, 'articles': articles})
+    except Exception as e:
+        logger.error(f"Error fetching articles: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@app.route('/api/articles/<article_id>/republish', methods=['POST'])
+@login_required
+def republish_article(article_id):
+    """Republish an article for another 14 days (requires authentication)"""
+    try:
+        result = db.republish_article(article_id, ttl_days=14)
+
+        if not result:
+            return jsonify({'success': False, 'error': 'Article not found'}), 404
+
+        article_url = f"{Config.BASE_URL}/articles/{result['id']}"
+        logger.info(f"Republished article {article_id}")
+
+        return jsonify({
+            'success': True,
+            'id': result['id'],
+            'url': article_url,
+            'expires_at': result['expires_at']
+        })
+
+    except Exception as e:
+        logger.error(f"Error republishing article {article_id}: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@app.route('/articles-admin')
+@login_required
+def articles_admin():
+    """Admin page for managing articles (requires authentication)"""
+    return render_template('articles.html', base_url=Config.BASE_URL)
+
+
 @app.route('/articles/<article_id>')
 def get_article(article_id):
     """Serve article HTML content (public, no auth required)"""
