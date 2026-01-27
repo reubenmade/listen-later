@@ -1,6 +1,7 @@
 import sqlite3
 import os
-from datetime import datetime
+import uuid
+from datetime import datetime, timedelta
 from typing import List, Optional, Dict, Any
 from config import Config
 
@@ -45,6 +46,22 @@ class Database:
         # Create index on created_at for cleanup queries
         cursor.execute('''
             CREATE INDEX IF NOT EXISTS idx_created_at ON items(created_at)
+        ''')
+
+        # Create articles table for temporary HTML hosting
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS articles (
+                id TEXT PRIMARY KEY,
+                title TEXT NOT NULL,
+                html TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                expires_at TIMESTAMP NOT NULL
+            )
+        ''')
+
+        # Create index on expires_at for cleanup queries
+        cursor.execute('''
+            CREATE INDEX IF NOT EXISTS idx_articles_expires_at ON articles(expires_at)
         ''')
 
         conn.commit()
@@ -196,3 +213,56 @@ class Database:
         conn.close()
 
         return [dict(row) for row in rows]
+
+    # Article methods for temporary HTML hosting
+
+    def add_article(self, title: str, html: str, ttl_days: int = 7) -> Dict[str, Any]:
+        """Add a new article with temporary HTML content"""
+        conn = self.get_connection()
+        cursor = conn.cursor()
+
+        article_id = str(uuid.uuid4())
+        expires_at = datetime.utcnow() + timedelta(days=ttl_days)
+
+        cursor.execute('''
+            INSERT INTO articles (id, title, html, expires_at)
+            VALUES (?, ?, ?, ?)
+        ''', (article_id, title, html, expires_at.isoformat()))
+
+        conn.commit()
+        conn.close()
+
+        return {
+            'id': article_id,
+            'expires_at': expires_at.isoformat() + 'Z'
+        }
+
+    def get_article(self, article_id: str) -> Optional[Dict[str, Any]]:
+        """Get an article by ID if it exists and hasn't expired"""
+        conn = self.get_connection()
+        cursor = conn.cursor()
+
+        cursor.execute('''
+            SELECT * FROM articles
+            WHERE id = ? AND datetime(expires_at) > datetime('now')
+        ''', (article_id,))
+        row = cursor.fetchone()
+        conn.close()
+
+        return dict(row) if row else None
+
+    def delete_expired_articles(self) -> int:
+        """Delete expired articles, returns count of deleted articles"""
+        conn = self.get_connection()
+        cursor = conn.cursor()
+
+        cursor.execute('''
+            DELETE FROM articles
+            WHERE datetime(expires_at) <= datetime('now')
+        ''')
+        deleted_count = cursor.rowcount
+
+        conn.commit()
+        conn.close()
+
+        return deleted_count
