@@ -350,6 +350,14 @@ def cleanup_old_files(db: Database, days: int):
         except Exception as e:
             logger.error(f"Error cleaning up item {item['id']}: {e}")
 
+    # Cleanup expired articles
+    try:
+        deleted_articles = db.delete_expired_articles()
+        if deleted_articles > 0:
+            logger.info(f"Deleted {deleted_articles} expired article(s)")
+    except Exception as e:
+        logger.error(f"Error cleaning up expired articles: {e}")
+
 
 if __name__ == '__main__':
     worker = DownloadWorker()

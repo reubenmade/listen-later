@@ -329,6 +329,63 @@ def health():
         }), 500
 
 
+@app.route('/api/articles', methods=['POST'])
+@require_api_key
+@limiter.limit(Config.RATE_LIMIT_SAVE)
+def create_article():
+    """Create a new temporary HTML article (requires API key)"""
+    try:
+        data = request.get_json() or {}
+        title = data.get('title', '').strip()
+        html = data.get('html', '')
+        ttl_days = data.get('ttl_days', 7)
+
+        if not title:
+            return jsonify({'success': False, 'error': 'Title is required'}), 400
+
+        if not html:
+            return jsonify({'success': False, 'error': 'HTML content is required'}), 400
+
+        # Validate ttl_days
+        if not isinstance(ttl_days, int) or ttl_days < 1 or ttl_days > 365:
+            return jsonify({'success': False, 'error': 'ttl_days must be between 1 and 365'}), 400
+
+        result = db.add_article(title, html, ttl_days)
+        article_url = f"{Config.BASE_URL}/articles/{result['id']}"
+
+        logger.info(f"Created article {result['id']}: {title}")
+
+        return jsonify({
+            'id': result['id'],
+            'url': article_url,
+            'expires_at': result['expires_at']
+        })
+
+    except Exception as e:
+        logger.error(f"Error creating article: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@app.route('/articles/<article_id>')
+def get_article(article_id):
+    """Serve article HTML content (public, no auth required)"""
+    try:
+        article = db.get_article(article_id)
+
+        if not article:
+            return "Article not found or has expired", 404
+
+        # Return HTML with proper content-type
+        response = Response(article['html'], mimetype='text/html')
+        # Override security headers for article pages to allow inline styles/scripts in content
+        response.headers['Content-Security-Policy'] = "default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob: https:; img-src * data: blob:;"
+        return response
+
+    except Exception as e:
+        logger.error(f"Error serving article {article_id}: {e}")
+        return "Internal server error", 500
+
+
 if __name__ == '__main__':
     logger.info(f"Starting Listen Later service on {Config.HOST}:{Config.PORT}")
     logger.info(f"Base URL: {Config.BASE_URL}")
