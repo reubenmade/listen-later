@@ -2,6 +2,7 @@ import os
 import sys
 import time
 import logging
+from logging.handlers import RotatingFileHandler
 import subprocess
 import json
 from pathlib import Path
@@ -12,11 +13,28 @@ from mutagen.oggvorbis import OggVorbis
 from models import Database
 from config import Config
 
+log_format = '%(asctime)s - %(name)s - %(levelname)s - %(message)s'
 logging.basicConfig(
     level=getattr(logging, Config.LOG_LEVEL),
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+    format=log_format
 )
 logger = logging.getLogger(__name__)
+
+# Add file handler for log persistence (shared across services via volume)
+if Config.LOG_FILE_PATH:
+    try:
+        log_dir = Path(Config.LOG_FILE_PATH).parent
+        log_dir.mkdir(parents=True, exist_ok=True)
+        file_handler = RotatingFileHandler(
+            Config.LOG_FILE_PATH,
+            maxBytes=5*1024*1024,  # 5MB per file
+            backupCount=3
+        )
+        file_handler.setFormatter(logging.Formatter(log_format))
+        file_handler.setLevel(getattr(logging, Config.LOG_LEVEL))
+        logging.getLogger().addHandler(file_handler)
+    except Exception as e:
+        logger.warning(f"Could not set up file logging: {e}")
 
 
 class DownloadWorker:
@@ -295,7 +313,10 @@ class DownloadWorker:
                     info = json.load(f)
                     metadata['title'] = info.get('title', metadata['title'])
                     metadata['description'] = info.get('description', '')
-                    metadata['duration'] = info.get('duration')
+                    # Ensure duration is stored as integer (yt-dlp returns float)
+                    raw_duration = info.get('duration')
+                    if raw_duration is not None:
+                        metadata['duration'] = int(raw_duration)
             except Exception as e:
                 logger.warning(f"Could not parse info.json for item {item_id}: {e}")
 

@@ -6,6 +6,10 @@ class Config:
     PORT = int(os.environ.get('PORT', 5000))
     HOST = os.environ.get('HOST', '0.0.0.0')
 
+    # Logs access token (UUID for security by obscurity)
+    LOGS_ACCESS_TOKEN = os.environ.get('LOGS_ACCESS_TOKEN')
+    LOG_FILE_PATH = os.environ.get('LOG_FILE_PATH', '/app/data/listen_later.log')
+
     # Base URL for the service (used in RSS feed)
     BASE_URL = os.environ.get('BASE_URL', 'http://localhost:5000')
 

@@ -115,7 +115,13 @@ class PodcastFeedGenerator:
         # iTunes episode tags
         fe.podcast.itunes_explicit('no')  # Required by PSP-1
         if item.get('duration'):
-            fe.podcast.itunes_duration(item['duration'])
+            # Ensure duration is an integer (yt-dlp may return float)
+            try:
+                duration = int(item['duration'])
+                if duration > 0:
+                    fe.podcast.itunes_duration(duration)
+            except (ValueError, TypeError):
+                logger.warning(f"Invalid duration for item {item['id']}: {item['duration']}")
 
         # Note: Episode-level iTunes images commented out due to feedgen validation issues
         # The thumbnails are still downloaded by yt-dlp and available in the audio directory

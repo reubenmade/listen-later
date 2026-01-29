@@ -6,7 +6,10 @@ version: '3.8'
 services:
   # Caddy reverse proxy with automatic HTTPS
   caddy:
-    image: caddy:2-alpine
+    # Use caddy with dns.providers.duckdns plugin
+    build:
+      context: .
+      dockerfile: Dockerfile.caddy
     ports:
       - "80:80"
       - "443:443"
@@ -14,6 +17,7 @@ services:
     environment:
       - DOMAIN=${DOMAIN:-localhost}
       - CADDY_EMAIL=${CADDY_EMAIL:-admin@example.com}
+      - DUCKDNS_TOKEN=${DDNS_TOKEN}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile
       - caddy_data:/data
@@ -25,8 +29,10 @@ services:
   web:
     image: ghcr.io/iamareuben/listen-later:latest
     pull_policy: always  # Always pull latest image
+    ports:
+      - "5000:5000"  # Expose for direct access (useful for debugging)
     expose:
-      - "5000"  # Only expose internally (Caddy will proxy)
+      - "5000"  # Internal access for Caddy
     environment:
       - PORT=5000
       - HOST=0.0.0.0
@@ -35,6 +41,8 @@ services:
       - DATABASE_PATH=/app/data/listen_later.db
       - CLEANUP_DAYS=${CLEANUP_DAYS:-30}
       - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      - LOG_FILE_PATH=/app/data/listen_later.log
+      - LOGS_ACCESS_TOKEN=${LOGS_ACCESS_TOKEN}
       # Security configuration (REQUIRED)
       - SECRET_KEY=${SECRET_KEY}
       - ADMIN_USERNAME=${ADMIN_USERNAME:-admin}
@@ -55,6 +63,7 @@ services:
     environment:
       - AUDIO_DIR=/app/audio
       - DATABASE_PATH=/app/data/listen_later.db
+      - LOG_FILE_PATH=/app/data/listen_later.log
       - WORKER_INTERVAL=${WORKER_INTERVAL:-5}
       - LOG_LEVEL=${LOG_LEVEL:-INFO}
     volumes:
@@ -71,6 +80,7 @@ services:
     environment:
       - AUDIO_DIR=/app/audio
       - DATABASE_PATH=/app/data/listen_later.db
+      - LOG_FILE_PATH=/app/data/listen_later.log
       - CLEANUP_DAYS=${CLEANUP_DAYS:-30}
       - LOG_LEVEL=${LOG_LEVEL:-INFO}
     volumes:
@@ -82,32 +92,32 @@ services:
     # Run cleanup once per day
     restart: "no"
 
+  # Cloudflare Tunnel for external access
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    command: tunnel run
+    environment:
+      - TUNNEL_TOKEN=${CLOUDFLARE_TUNNEL_TOKEN}
+    restart: unless-stopped
+    depends_on:
+      - web
+
   # IPv6 Dynamic DNS updater (optional)
   # Keeps your IPv6 address updated with a DNS provider
-  ddns:
-    build:
-      context: .
-      dockerfile: Dockerfile.ddclient
-    environment:
-      # Enable DDNS updates
-      - DDNS_ENABLED=${DDNS_ENABLED:-false}
-
-      # DNS Provider (duckdns, cloudflare, he, noip, dyndns, namecheap)
-      - DDNS_PROVIDER=${DDNS_PROVIDER:-duckdns}
-
-      # Common settings (required for most providers)
-      - DDNS_HOSTNAME=${DDNS_HOSTNAME}   # Your hostname/subdomain
-      - DDNS_TOKEN=${DDNS_TOKEN}         # API token/password
-
-      # Additional settings for specific providers
-      - DDNS_USERNAME=${DDNS_USERNAME}   # Required for: noip, dyndns
-      - DDNS_PASSWORD=${DDNS_PASSWORD}   # Required for: noip, dyndns, namecheap
-      - DDNS_ZONE=${DDNS_ZONE}           # Required for: cloudflare
-      - DDNS_DOMAIN=${DDNS_DOMAIN}       # Required for: namecheap
-    network_mode: host  # Required for IPv6 detection
-    restart: unless-stopped
-    profiles:
-      - ddns  # Only start with: docker-compose --profile ddns up
+  # Uncomment and configure as needed
+  # ddns:
+  #   build:
+  #     context: .
+  #     dockerfile: Dockerfile.ddclient
+  #   environment:
+  #     - DDNS_ENABLED=${DDNS_ENABLED:-false}
+  #     - DDNS_PROVIDER=${DDNS_PROVIDER:-duckdns}
+  #     - DDNS_HOSTNAME=${DDNS_HOSTNAME}
+  #     - DDNS_TOKEN=${DDNS_TOKEN}
+  #   network_mode: host  # Required for IPv6 detection
+  #   restart: unless-stopped
+  #   profiles:
+  #     - ddns  # Only start with: docker compose --profile ddns up
 
 volumes:
   audio_data:

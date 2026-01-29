@@ -1,5 +1,6 @@
 import os
 import logging
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from functools import wraps
 from flask import Flask, request, jsonify, render_template, send_from_directory, Response, redirect, url_for, flash, session
@@ -12,11 +13,29 @@ from feed_generator import PodcastFeedGenerator
 from config import Config
 
 # Configure logging
+log_format = '%(asctime)s - %(name)s - %(levelname)s - %(message)s'
 logging.basicConfig(
     level=getattr(logging, Config.LOG_LEVEL),
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+    format=log_format
 )
 logger = logging.getLogger(__name__)
+
+# Add file handler for log persistence (shared across services via volume)
+if Config.LOG_FILE_PATH:
+    try:
+        log_dir = Path(Config.LOG_FILE_PATH).parent
+        log_dir.mkdir(parents=True, exist_ok=True)
+        file_handler = RotatingFileHandler(
+            Config.LOG_FILE_PATH,
+            maxBytes=5*1024*1024,  # 5MB per file
+            backupCount=3
+        )
+        file_handler.setFormatter(logging.Formatter(log_format))
+        file_handler.setLevel(getattr(logging, Config.LOG_LEVEL))
+        logging.getLogger().addHandler(file_handler)
+        logger.info(f"File logging enabled: {Config.LOG_FILE_PATH}")
+    except Exception as e:
+        logger.warning(f"Could not set up file logging: {e}")
 
 # Validate configuration
 config_errors = Config.validate_required_config()
@@ -435,6 +454,39 @@ def get_article(article_id):
     except Exception as e:
         logger.error(f"Error serving article {article_id}: {e}")
         return "Internal server error", 500
+
+
+@app.route('/logs/<token>')
+def get_logs(token):
+    """Serve application logs (protected by token)"""
+    # Check if logs access is configured
+    if not Config.LOGS_ACCESS_TOKEN:
+        return "Logs access not configured", 404
+
+    # Validate token
+    if token != Config.LOGS_ACCESS_TOKEN:
+        return "Not found", 404
+
+    # Get optional query parameters
+    lines = request.args.get('lines', default=500, type=int)
+    lines = min(lines, 5000)  # Cap at 5000 lines
+
+    try:
+        log_path = Path(Config.LOG_FILE_PATH)
+        if not log_path.exists():
+            return Response("No logs available yet\n", mimetype='text/plain')
+
+        # Read last N lines from log file
+        with open(log_path, 'r') as f:
+            all_lines = f.readlines()
+            recent_lines = all_lines[-lines:] if len(all_lines) > lines else all_lines
+
+        log_content = ''.join(recent_lines)
+        return Response(log_content, mimetype='text/plain')
+
+    except Exception as e:
+        logger.error(f"Error serving logs: {e}")
+        return "Error reading logs", 500
 
 
 if __name__ == '__main__':
