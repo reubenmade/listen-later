@@ -1,5 +1,3 @@
-version: '3.8'
-
 # Production docker-compose using pre-built images from GitHub Container Registry
 # For development with local builds, use: docker-compose -f docker-compose.dev.yml up
 
