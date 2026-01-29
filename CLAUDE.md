@@ -14,11 +14,11 @@ Listen Later is a self-hosted "listen later" service that downloads audio from v
 
 ## Logs Access
 
-**Production logs URL**: `https://<YOUR_DOMAIN>/logs/<LOGS_ACCESS_TOKEN>?lines=500`
+**Production logs URL**: `https://listen.iamareuben.xyz/logs/e62f9c10-c8a7-4809-9b60-b951ef11c54d?lines=500`
 
 The logs endpoint serves the last N lines from the combined application log. Set `LOGS_ACCESS_TOKEN` in your `.env` file to enable this feature.
 
-Example: `curl https://example.com/logs/your-uuid-token-here?lines=1000`
+Example: `curl https://listen.iamareuben.xyz/logs/e62f9c10-c8a7-4809-9b60-b951ef11c54d?lines=500`
 
 ## Key Files
 
