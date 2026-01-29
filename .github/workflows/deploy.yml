@@ -57,7 +57,11 @@ jobs:
         run: |
           cd ~/listen-later
 
-          # Check that web service is healthy (using wget since Alpine doesn't have curl)
-          timeout 30 bash -c 'until docker compose exec -T web wget -qO- http://localhost:5000/health; do sleep 2; done'
+          # Check that web service is healthy (hit port 5000 directly from host)
+          timeout 60 bash -c 'until wget -qO- http://localhost:5000/health 2>/dev/null; do sleep 3; done' || {
+            echo "Health check failed, checking container logs..."
+            docker compose logs --tail=50 web
+            exit 1
+          }
 
           echo "Deployment successful!"
