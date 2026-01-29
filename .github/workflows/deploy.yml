@@ -1,0 +1,63 @@
+name: Deploy to Server
+
+on:
+  workflow_run:
+    workflows: ["Build and Push Docker Images"]
+    types:
+      - completed
+    branches:
+      - main
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, reuben-homeserver]
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Sync configuration files
+        run: |
+          cd ~/listen-later
+
+          # Backup current config (just in case)
+          cp docker-compose.yml docker-compose.yml.bak 2>/dev/null || true
+          cp Caddyfile Caddyfile.bak 2>/dev/null || true
+
+          # Copy config files from repo to deployment directory
+          cp ${{ github.workspace }}/docker-compose.yml ./docker-compose.yml
+          cp ${{ github.workspace }}/Caddyfile ./Caddyfile
+          cp ${{ github.workspace }}/Dockerfile.caddy ./Dockerfile.caddy
+
+          echo "Configuration files synced"
+
+      - name: Pull latest images
+        run: |
+          cd ~/listen-later
+          docker compose pull
+
+      - name: Restart services
+        run: |
+          cd ~/listen-later
+          docker compose up -d --remove-orphans
+
+          # Wait for services to start
+          sleep 10
+
+          # Check service health
+          docker compose ps
+
+      - name: Cleanup old images
+        run: |
+          # Remove dangling images to save disk space
+          docker image prune -f
+
+      - name: Verify deployment
+        run: |
+          cd ~/listen-later
+
+          # Check that web service is healthy
+          timeout 30 bash -c 'until docker compose exec -T web curl -sf http://localhost:5000/health; do sleep 2; done'
+
+          echo "Deployment successful!"

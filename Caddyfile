@@ -1,41 +1,16 @@
-# Caddyfile for Listen Later
-# Provides automatic HTTPS with Let's Encrypt
-
 {
-    # Global options
     admin off
-    email {$CADDY_EMAIL}
+    auto_https off
 }
 
-# Main site configuration
-{$DOMAIN:localhost} {
-    # Automatic HTTPS (Let's Encrypt)
-    # Caddy automatically handles certificates when DOMAIN is a real domain
-
-    # Reverse proxy to Flask app
+:80 {
     reverse_proxy web:5000 {
-        # Forward real client IP
-        header_up X-Real-IP {remote_host}
-        header_up X-Forwarded-For {remote_host}
-        header_up X-Forwarded-Proto {scheme}
+        header_up X-Forwarded-Proto http
     }
 
-    # Enable compression
-    encode gzip zstd
-
-    # Logging
     log {
         output stdout
         format console
         level INFO
-    }
-
-    # Security headers (additional to Flask's headers)
-    header {
-        # HSTS
-        Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
-
-        # Additional security
-        X-Robots-Tag "noindex, nofollow"
     }
 }
