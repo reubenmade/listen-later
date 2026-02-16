@@ -81,6 +81,26 @@ class DownloadWorker:
             logger.error(f"Failed to process item {item_id}: {error_msg}")
             self.db.update_item_status(item_id, 'failed', error_msg)
 
+    # Transient error patterns that warrant a retry
+    TRANSIENT_ERRORS = [
+        'Try again',           # DNS resolution failure (Errno -3)
+        'Name or service not known',  # DNS lookup failure
+        'Temporary failure in name resolution',
+        'Connection reset by peer',
+        'Connection timed out',
+        'Connection refused',
+        'Network is unreachable',
+        'urlopen error',
+        'timed out',
+        'HTTP Error 429',      # Rate limiting
+        'HTTP Error 503',      # Service unavailable
+        'HTTP Error 502',      # Bad gateway
+    ]
+
+    def _is_transient_error(self, error_msg: str) -> bool:
+        """Check if the error is transient and worth retrying"""
+        return any(pattern.lower() in error_msg.lower() for pattern in self.TRANSIENT_ERRORS)
+
     def download_with_ytdlp(self, item: Dict[str, Any]):
         """Download audio using yt-dlp, then convert to MP3"""
         item_id = item['id']
@@ -123,26 +143,47 @@ class DownloadWorker:
             url
         ]
 
-        logger.info(f"Running yt-dlp for item {item_id}")
-        result = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            timeout=600  # 10 minute timeout
-        )
+        # Retry with exponential backoff for transient network errors
+        max_retries = 3
+        last_error = None
 
-        # Check if file was downloaded successfully
-        downloaded_file = self.find_downloaded_file(item_id)
+        for attempt in range(max_retries + 1):
+            if attempt > 0:
+                wait_time = 2 ** attempt * 5  # 10s, 20s, 40s
+                logger.info(f"Retry {attempt}/{max_retries} for item {item_id} after {wait_time}s wait...")
+                time.sleep(wait_time)
+
+            logger.info(f"Running yt-dlp for item {item_id}" + (f" (attempt {attempt + 1})" if attempt > 0 else ""))
+            result = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                timeout=600  # 10 minute timeout
+            )
+
+            # Check if file was downloaded successfully
+            downloaded_file = self.find_downloaded_file(item_id)
+
+            if downloaded_file:
+                # Log warnings but don't fail if file exists
+                if result.returncode != 0:
+                    logger.warning(f"yt-dlp completed with warnings for item {item_id}: {result.stderr[:200]}")
+                break
+
+            # No file downloaded - check if error is transient
+            last_error = result.stderr or result.stdout or "Unknown yt-dlp error"
+
+            if attempt < max_retries and self._is_transient_error(last_error):
+                logger.warning(f"Transient error for item {item_id} (attempt {attempt + 1}): {last_error[:200]}")
+                continue
+
+            # Non-transient error or exhausted retries
+            logger.error(f"yt-dlp failed for item {item_id}: {last_error}")
+            raise Exception(f"yt-dlp error: {last_error[:500]}")
 
         if not downloaded_file:
-            # Only fail if no file was created
-            error_msg = result.stderr or result.stdout or "Unknown yt-dlp error"
-            logger.error(f"yt-dlp failed for item {item_id}: {error_msg}")
-            raise Exception(f"yt-dlp error: {error_msg[:500]}")
-
-        # Log warnings but don't fail if file exists
-        if result.returncode != 0:
-            logger.warning(f"yt-dlp completed with warnings for item {item_id}: {result.stderr[:200]}")
+            logger.error(f"yt-dlp failed for item {item_id} after {max_retries} retries: {last_error}")
+            raise Exception(f"yt-dlp error after {max_retries} retries: {last_error[:500]}")
 
         logger.info(f"Downloaded {downloaded_file.name}, converting to MP3...")
 
@@ -246,8 +287,6 @@ class DownloadWorker:
 
         output_file = self.audio_dir / f"{item_id}_manual.{ext}"
 
-        logger.info(f"Downloading manual URL for item {item_id}")
-
         # Use yt-dlp to download the direct URL (handles various edge cases better than wget/curl)
         cmd = [
             'yt-dlp',
@@ -257,16 +296,35 @@ class DownloadWorker:
             url
         ]
 
-        result = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            timeout=600
-        )
+        # Retry with exponential backoff for transient network errors
+        max_retries = 3
+        last_error = None
 
-        if result.returncode != 0:
-            error_msg = result.stderr or result.stdout or "Failed to download manual URL"
-            raise Exception(f"Manual download error: {error_msg[:500]}")
+        for attempt in range(max_retries + 1):
+            if attempt > 0:
+                wait_time = 2 ** attempt * 5  # 10s, 20s, 40s
+                logger.info(f"Retry {attempt}/{max_retries} for manual download item {item_id} after {wait_time}s wait...")
+                time.sleep(wait_time)
+
+            logger.info(f"Downloading manual URL for item {item_id}" + (f" (attempt {attempt + 1})" if attempt > 0 else ""))
+
+            result = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                timeout=600
+            )
+
+            if result.returncode == 0 and output_file.exists():
+                break
+
+            last_error = result.stderr or result.stdout or "Failed to download manual URL"
+
+            if attempt < max_retries and self._is_transient_error(last_error):
+                logger.warning(f"Transient error for manual download item {item_id} (attempt {attempt + 1}): {last_error[:200]}")
+                continue
+
+            raise Exception(f"Manual download error: {last_error[:500]}")
 
         if not output_file.exists():
             raise Exception("Manual download completed but file not found")
