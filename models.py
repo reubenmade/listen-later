@@ -64,6 +64,31 @@ class Database:
             CREATE INDEX IF NOT EXISTS idx_articles_expires_at ON articles(expires_at)
         ''')
 
+        # Create videos table for temporary MP4 downloads
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS videos (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                url TEXT NOT NULL,
+                title TEXT,
+                file_path TEXT,
+                file_size INTEGER,
+                duration INTEGER,
+                status TEXT DEFAULT 'queued',
+                error_message TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                downloaded_at TIMESTAMP,
+                expires_at TIMESTAMP
+            )
+        ''')
+
+        cursor.execute('''
+            CREATE INDEX IF NOT EXISTS idx_videos_status ON videos(status)
+        ''')
+
+        cursor.execute('''
+            CREATE INDEX IF NOT EXISTS idx_videos_expires_at ON videos(expires_at)
+        ''')
+
         conn.commit()
         conn.close()
 
@@ -297,6 +322,128 @@ class Database:
             'id': article_id,
             'expires_at': new_expires_at.isoformat() + 'Z'
         }
+
+    # Video methods for temporary MP4 hosting
+
+    def add_video(self, url: str, ttl_days: int = 1) -> int:
+        """Add a new video to the download queue"""
+        conn = self.get_connection()
+        cursor = conn.cursor()
+
+        expires_at = datetime.utcnow() + timedelta(days=ttl_days)
+
+        cursor.execute(
+            'INSERT INTO videos (url, status, expires_at) VALUES (?, ?, ?)',
+            (url, 'queued', expires_at.isoformat())
+        )
+
+        video_id = cursor.lastrowid
+        conn.commit()
+        conn.close()
+
+        return video_id
+
+    def get_video(self, video_id: int) -> Optional[Dict[str, Any]]:
+        """Get a single video by ID"""
+        conn = self.get_connection()
+        cursor = conn.cursor()
+
+        cursor.execute('SELECT * FROM videos WHERE id = ?', (video_id,))
+        row = cursor.fetchone()
+        conn.close()
+
+        return dict(row) if row else None
+
+    def get_all_videos(self) -> List[Dict[str, Any]]:
+        """Get all videos, ordered by creation date (newest first)"""
+        conn = self.get_connection()
+        cursor = conn.cursor()
+
+        cursor.execute('SELECT * FROM videos ORDER BY created_at DESC')
+        rows = cursor.fetchall()
+        conn.close()
+
+        return [dict(row) for row in rows]
+
+    def get_next_queued_video(self) -> Optional[Dict[str, Any]]:
+        """Get the next video in the queue to process"""
+        conn = self.get_connection()
+        cursor = conn.cursor()
+
+        cursor.execute('''
+            SELECT * FROM videos
+            WHERE status = 'queued'
+            ORDER BY created_at ASC
+            LIMIT 1
+        ''')
+        row = cursor.fetchone()
+        conn.close()
+
+        return dict(row) if row else None
+
+    def update_video_status(self, video_id: int, status: str, error_message: Optional[str] = None):
+        """Update video status"""
+        conn = self.get_connection()
+        cursor = conn.cursor()
+
+        if status == 'failed' and error_message:
+            cursor.execute('''
+                UPDATE videos
+                SET status = ?, error_message = ?
+                WHERE id = ?
+            ''', (status, error_message, video_id))
+        else:
+            cursor.execute(
+                'UPDATE videos SET status = ? WHERE id = ?',
+                (status, video_id)
+            )
+
+        conn.commit()
+        conn.close()
+
+    def update_video_download_info(self, video_id: int, title: str,
+                                   duration: Optional[int], file_path: str, file_size: int):
+        """Update video with download information"""
+        conn = self.get_connection()
+        cursor = conn.cursor()
+
+        cursor.execute('''
+            UPDATE videos
+            SET title = ?, duration = ?, file_path = ?,
+                file_size = ?, status = 'completed', downloaded_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+        ''', (title, duration, file_path, file_size, video_id))
+
+        conn.commit()
+        conn.close()
+
+    def delete_video(self, video_id: int) -> bool:
+        """Delete a video"""
+        conn = self.get_connection()
+        cursor = conn.cursor()
+
+        cursor.execute('DELETE FROM videos WHERE id = ?', (video_id,))
+        deleted = cursor.rowcount > 0
+
+        conn.commit()
+        conn.close()
+
+        return deleted
+
+    def get_expired_videos(self) -> List[Dict[str, Any]]:
+        """Get videos that have expired"""
+        conn = self.get_connection()
+        cursor = conn.cursor()
+
+        cursor.execute('''
+            SELECT * FROM videos
+            WHERE datetime(expires_at) <= datetime('now')
+            AND status = 'completed'
+        ''')
+        rows = cursor.fetchall()
+        conn.close()
+
+        return [dict(row) for row in rows]
 
     def delete_expired_articles(self) -> int:
         """Delete expired articles, returns count of deleted articles"""
