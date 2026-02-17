@@ -319,6 +319,83 @@ def serve_static(filename):
         return "File not found", 404
 
 
+@app.route('/videos')
+@login_required
+def videos_page():
+    """Video download page (requires authentication)"""
+    return render_template('videos.html', base_url=Config.BASE_URL)
+
+
+@app.route('/api/videos', methods=['GET'])
+@login_required
+def get_videos():
+    """Get all videos (requires authentication)"""
+    try:
+        videos = db.get_all_videos()
+        return jsonify({'success': True, 'videos': videos})
+    except Exception as e:
+        logger.error(f"Error fetching videos: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@app.route('/api/videos', methods=['POST'])
+@login_required
+@limiter.limit(Config.RATE_LIMIT_SAVE)
+def add_video():
+    """Add a YouTube URL to the video download queue"""
+    try:
+        data = request.get_json() or {}
+        url = data.get('url', '').strip()
+
+        if not url:
+            return jsonify({'success': False, 'error': 'URL is required'}), 400
+
+        if not url.startswith(('http://', 'https://')):
+            return jsonify({'success': False, 'error': 'Invalid URL'}), 400
+
+        video_id = db.add_video(url, ttl_days=1)
+        logger.info(f"Added video {video_id}: {url}")
+
+        return jsonify({
+            'success': True,
+            'video_id': video_id,
+            'message': 'Video added to download queue'
+        })
+
+    except Exception as e:
+        logger.error(f"Error adding video: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@app.route('/api/videos/<int:video_id>', methods=['DELETE'])
+@login_required
+def delete_video(video_id):
+    """Delete a video (requires authentication)"""
+    try:
+        video = db.get_video(video_id)
+        if not video:
+            return jsonify({'success': False, 'error': 'Video not found'}), 404
+
+        # Delete video file if it exists
+        if video['file_path']:
+            video_file = Path(Config.AUDIO_DIR) / video['file_path']
+            if video_file.exists():
+                video_file.unlink()
+
+            info_json = video_file.with_suffix('.info.json')
+            if info_json.exists():
+                info_json.unlink()
+
+        db.delete_video(video_id)
+        logger.info(f"Deleted video {video_id}")
+
+        return jsonify({'success': True, 'message': 'Video deleted'})
+
+    except Exception as e:
+        logger.error(f"Error deleting video {video_id}: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
 @app.route('/health')
 def health():
     """Health check endpoint"""

@@ -43,6 +43,25 @@ def main():
     try:
         db = Database()
         cleanup_old_files(db, Config.CLEANUP_DAYS)
+
+        # Clean up expired videos
+        audio_dir = Path(Config.AUDIO_DIR)
+        expired_videos = db.get_expired_videos()
+        for video in expired_videos:
+            try:
+                if video['file_path']:
+                    video_file = audio_dir / video['file_path']
+                    if video_file.exists():
+                        video_file.unlink()
+                        logger.info(f"Deleted expired video file: {video_file}")
+                    info_json = video_file.with_suffix('.info.json')
+                    if info_json.exists():
+                        info_json.unlink()
+                db.delete_video(video['id'])
+                logger.info(f"Cleaned up expired video {video['id']}")
+            except Exception as e:
+                logger.error(f"Error cleaning up video {video['id']}: {e}")
+
         logger.info("Cleanup completed successfully")
         return 0
 

@@ -49,12 +49,24 @@ class DownloadWorker:
         logger.info("Worker started")
         while True:
             try:
+                # Check for queued audio items
                 item = self.db.get_next_queued_item()
                 if item:
                     logger.info(f"Processing item {item['id']}: {item['url']}")
                     self.process_item(item)
-                else:
-                    time.sleep(Config.WORKER_INTERVAL)
+                    continue
+
+                # Check for queued video downloads
+                video = self.db.get_next_queued_video()
+                if video:
+                    logger.info(f"Processing video {video['id']}: {video['url']}")
+                    self.process_video(video)
+                    continue
+
+                # Clean up expired videos
+                self.cleanup_expired_videos()
+
+                time.sleep(Config.WORKER_INTERVAL)
             except KeyboardInterrupt:
                 logger.info("Worker stopped by user")
                 break
@@ -341,6 +353,125 @@ class DownloadWorker:
         except Exception as e:
             logger.warning(f"Could not extract duration from {audio_file}: {e}")
         return None
+
+
+    def process_video(self, video: Dict[str, Any]):
+        """Process a video download (MP4 for iPad/iPhone)"""
+        video_id = video['id']
+
+        try:
+            self.db.update_video_status(video_id, 'downloading')
+            self.download_video_mp4(video)
+        except Exception as e:
+            error_msg = str(e)
+            logger.error(f"Failed to process video {video_id}: {error_msg}")
+            self.db.update_video_status(video_id, 'failed', error_msg)
+
+    def download_video_mp4(self, video: Dict[str, Any]):
+        """Download video as MP4 (H.264+AAC) for iPad/iPhone compatibility"""
+        video_id = video['id']
+        url = video['url']
+
+        output_template = str(self.audio_dir / f"video_{video_id}_%(title)s.%(ext)s")
+
+        cmd = [
+            'yt-dlp',
+            # Format: prefer H.264 video + AAC audio in MP4, fall back to best MP4
+            '--format', 'bestvideo[ext=mp4][vcodec^=avc1]+bestaudio[ext=m4a]/bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best',
+            '--merge-output-format', 'mp4',
+
+            # Output and metadata
+            '--output', output_template,
+            '--write-info-json',
+
+            # Bypass restrictions
+            '--user-agent', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+            '--referer', url,
+            '--add-header', 'Accept-Language:en-US,en;q=0.9',
+
+            '--no-playlist',
+            '--no-warnings',
+            '--no-progress',
+            '--no-check-certificates',
+
+            '--retries', '10',
+            '--fragment-retries', '10',
+
+            url
+        ]
+
+        logger.info(f"Running yt-dlp (video) for video {video_id}")
+        result = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=1800  # 30 minute timeout for video
+        )
+
+        # Find the downloaded file
+        downloaded_file = self.find_downloaded_video(video_id)
+
+        if not downloaded_file:
+            error_msg = result.stderr or result.stdout or "Unknown yt-dlp error"
+            logger.error(f"yt-dlp video failed for video {video_id}: {error_msg}")
+            raise Exception(f"yt-dlp error: {error_msg[:500]}")
+
+        if result.returncode != 0:
+            logger.warning(f"yt-dlp completed with warnings for video {video_id}: {result.stderr[:200]}")
+
+        # Extract metadata
+        title = downloaded_file.stem.replace(f"video_{video_id}_", "", 1)
+        duration = None
+
+        info_json_path = downloaded_file.with_suffix('.info.json')
+        if info_json_path.exists():
+            try:
+                with open(info_json_path, 'r', encoding='utf-8') as f:
+                    info = json.load(f)
+                    title = info.get('title', title)
+                    raw_duration = info.get('duration')
+                    if raw_duration is not None:
+                        duration = int(raw_duration)
+            except Exception as e:
+                logger.warning(f"Could not parse info.json for video {video_id}: {e}")
+
+        file_size = os.path.getsize(downloaded_file)
+        self.db.update_video_download_info(
+            video_id,
+            title,
+            duration,
+            os.path.basename(downloaded_file),
+            file_size
+        )
+
+        logger.info(f"Successfully downloaded video {video_id}: {title}")
+
+    def find_downloaded_video(self, video_id: int) -> Optional[Path]:
+        """Find the downloaded video file"""
+        for file in self.audio_dir.glob(f"video_{video_id}_*"):
+            if file.suffix.lower() in ['.mp4', '.mkv', '.webm'] and not file.suffix.lower().endswith('.json'):
+                return file
+        return None
+
+    def cleanup_expired_videos(self):
+        """Remove expired video files"""
+        expired = self.db.get_expired_videos()
+        for video in expired:
+            try:
+                if video['file_path']:
+                    video_file = self.audio_dir / video['file_path']
+                    if video_file.exists():
+                        video_file.unlink()
+                        logger.info(f"Deleted expired video file: {video_file}")
+
+                    info_json = video_file.with_suffix('.info.json')
+                    if info_json.exists():
+                        info_json.unlink()
+
+                self.db.delete_video(video['id'])
+                logger.info(f"Cleaned up expired video {video['id']}")
+            except Exception as e:
+                logger.error(f"Error cleaning up video {video['id']}: {e}")
 
 
 def cleanup_old_files(db: Database, days: int):
