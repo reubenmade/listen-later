@@ -1,28 +1,24 @@
-FROM python:3.11-alpine
+FROM python:3.11-slim
 
-# Install system dependencies (Alpine packages are much smaller and faster)
 # ffmpeg includes ffprobe needed for audio codec detection
+# calibre provides ebook-convert and ebook-meta for PDF conversion
 ENV QT_QPA_PLATFORM=offscreen
 
-RUN apk add --no-cache \
+RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg \
-    libxml2 \
-    libxslt \
     calibre \
-    && apk add --no-cache --virtual .build-deps \
-    gcc \
-    musl-dev \
     libxml2-dev \
-    libxslt-dev \
-    && pip install --no-cache-dir --upgrade pip
+    libxslt1-dev \
+    gcc \
+    && rm -rf /var/lib/apt/lists/*
 
 # Set working directory
 WORKDIR /app
 
 # Copy requirements first for better caching
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt \
-    && apk del .build-deps
+RUN pip install --no-cache-dir --upgrade pip \
+    && pip install --no-cache-dir -r requirements.txt
 
 # Copy application code
 COPY . .
