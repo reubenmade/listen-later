@@ -222,6 +222,49 @@
         .copy-btn:hover {
             background: #5a6268;
         }
+
+        .article-source {
+            font-size: 13px;
+            color: #555;
+            margin-bottom: 8px;
+            word-break: break-all;
+        }
+
+        .article-source a {
+            color: #007bff;
+            text-decoration: none;
+        }
+
+        .article-source a:hover {
+            text-decoration: underline;
+        }
+
+        .btn-preview {
+            background: #6c757d;
+        }
+
+        .btn-preview:hover {
+            background: #5a6268;
+        }
+
+        .article-preview {
+            margin-top: 12px;
+            display: none;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            overflow: hidden;
+        }
+
+        .article-preview.visible {
+            display: block;
+        }
+
+        .article-preview iframe {
+            width: 100%;
+            height: 500px;
+            border: none;
+            display: block;
+        }
     </style>
 </head>
 <body>
@@ -282,8 +325,12 @@
                         <div class="article-title">${escapeHtml(article.title)}</div>
                         <span class="article-status status-${statusClass}">${statusLabel}</span>
                     </div>
+                    ${article.source_url ? `
+                    <div class="article-source">
+                        Source: <a href="${escapeHtml(article.source_url)}" target="_blank">${escapeHtml(article.source_url)}</a>
+                    </div>` : ''}
                     <div class="article-url ${urlClass}">
-                        <a href="${escapeHtml(article.url)}" target="_blank">${escapeHtml(article.url)}</a>
+                        Hosted: <a href="${escapeHtml(article.url)}" target="_blank">${escapeHtml(article.url)}</a>
                         ${isPublished ? `<button class="btn-small copy-btn" onclick="copyToClipboard('${escapeHtml(article.url)}')">Copy</button>` : ''}
                     </div>
                     <div class="article-meta">
@@ -291,10 +338,17 @@
                         <span>${isPublished ? 'Expires' : 'Expired'}: ${formatDate(article.expires_at)}</span>
                     </div>
                     <div class="article-actions">
+                        ${isPublished ? `
+                            <button class="btn-small btn-preview" onclick="togglePreview('${article.id}')">Preview</button>
+                        ` : ''}
                         ${!isPublished ? `
                             <button class="btn-small btn-success" onclick="republishArticle('${article.id}')">Republish (14 days)</button>
                         ` : ''}
                     </div>
+                    ${isPublished ? `
+                    <div class="article-preview" id="preview-${article.id}">
+                        <iframe src="${escapeHtml(article.url)}" sandbox="allow-same-origin allow-scripts" loading="lazy"></iframe>
+                    </div>` : ''}
                 </li>
             `}).join('') + '</ul>';
 
@@ -318,6 +372,11 @@
             } catch (error) {
                 showMessage('Error: ' + error.message, 'error');
             }
+        }
+
+        function togglePreview(articleId) {
+            const preview = document.getElementById(`preview-${articleId}`);
+            preview.classList.toggle('visible');
         }
 
         function copyToClipboard(text) {

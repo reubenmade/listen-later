@@ -64,6 +64,12 @@ class Database:
             CREATE INDEX IF NOT EXISTS idx_articles_expires_at ON articles(expires_at)
         ''')
 
+        # Add source_url column if it doesn't exist (migration for existing DBs)
+        try:
+            cursor.execute('ALTER TABLE articles ADD COLUMN source_url TEXT')
+        except Exception:
+            pass  # Column already exists
+
         # Create videos table for temporary MP4 downloads
         cursor.execute('''
             CREATE TABLE IF NOT EXISTS videos (
@@ -241,7 +247,7 @@ class Database:
 
     # Article methods for temporary HTML hosting
 
-    def add_article(self, title: str, html: str, ttl_days: int = 7) -> Dict[str, Any]:
+    def add_article(self, title: str, html: str, ttl_days: int = 7, source_url: str = None) -> Dict[str, Any]:
         """Add a new article with temporary HTML content"""
         conn = self.get_connection()
         cursor = conn.cursor()
@@ -250,9 +256,9 @@ class Database:
         expires_at = datetime.utcnow() + timedelta(days=ttl_days)
 
         cursor.execute('''
-            INSERT INTO articles (id, title, html, expires_at)
-            VALUES (?, ?, ?, ?)
-        ''', (article_id, title, html, expires_at.isoformat()))
+            INSERT INTO articles (id, title, html, expires_at, source_url)
+            VALUES (?, ?, ?, ?, ?)
+        ''', (article_id, title, html, expires_at.isoformat(), source_url))
 
         conn.commit()
         conn.close()

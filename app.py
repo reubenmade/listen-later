@@ -116,8 +116,9 @@ def require_api_key(f):
 @app.after_request
 def add_security_headers(response):
     """Add security headers to all responses"""
-    # Prevent clickjacking
-    response.headers['X-Frame-Options'] = 'DENY'
+    # Prevent clickjacking (allow override by individual routes, e.g. article preview iframes)
+    if 'X-Frame-Options' not in response.headers:
+        response.headers['X-Frame-Options'] = 'DENY'
 
     # Prevent MIME sniffing
     response.headers['X-Content-Type-Options'] = 'nosniff'
@@ -526,7 +527,8 @@ def get_article(article_id):
 
         # Return HTML with proper content-type
         response = Response(article['html'], mimetype='text/html')
-        # Override security headers for article pages to allow inline styles/scripts in content
+        # Allow embedding in same-origin iframes (admin preview) and relax CSP for article content
+        response.headers['X-Frame-Options'] = 'SAMEORIGIN'
         response.headers['Content-Security-Policy'] = "default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob: https:; img-src * data: blob:;"
         return response
 
@@ -615,7 +617,7 @@ def send_to_instapaper():
                     return jsonify({'success': False, 'error': f'PDF conversion failed: {str(e)}'}), 500
 
                 article_html = clean_html(raw_html, title)
-                result = db.add_article(title, article_html, ttl_days=30)
+                result = db.add_article(title, article_html, ttl_days=30, source_url=url)
                 article_url = f"{Config.BASE_URL}/articles/{result['id']}"
 
                 instapaper_data = {
