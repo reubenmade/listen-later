@@ -310,6 +310,20 @@
             padding: 20px;
             color: #666;
         }
+
+        .instapaper-section {
+            background: #fff8f0;
+            padding: 20px;
+            border-radius: 5px;
+            margin-bottom: 30px;
+            border-left: 4px solid #fd7e14;
+        }
+
+        .instapaper-section p.hint {
+            margin-top: 10px;
+            font-size: 13px;
+            color: #666;
+        }
     </style>
 </head>
 <body>
@@ -343,6 +357,18 @@
                 </div>
                 <button type="submit">Add to Queue</button>
             </form>
+        </div>
+
+        <div class="instapaper-section">
+            <h2 style="margin-bottom: 15px;">Send to Instapaper</h2>
+            <form id="instapaper-form">
+                <div class="form-group">
+                    <label for="instapaper-url-input">URL (PDF or web page)</label>
+                    <input type="url" id="instapaper-url-input" placeholder="https://example.com/article" required>
+                </div>
+                <button type="submit" id="instapaper-btn">Send to Instapaper</button>
+            </form>
+            <p class="hint">Supports PDF URLs (auto-converted and hosted) and regular web pages.</p>
         </div>
 
         <div id="message-container"></div>
@@ -558,6 +584,49 @@
             const date = new Date(dateStr);
             return date.toLocaleDateString() + ' ' + date.toLocaleTimeString();
         }
+
+        // Instapaper form submission
+        document.getElementById('instapaper-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const url = document.getElementById('instapaper-url-input').value.trim();
+            const btn = document.getElementById('instapaper-btn');
+
+            if (!url) return;
+
+            btn.disabled = true;
+            btn.textContent = 'Sending...';
+
+            try {
+                const response = await fetch('/api/instapaper', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({url, api_key: API_KEY})
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    let msg = `Sent to Instapaper: ${escapeHtml(data.title)}`;
+                    if (data.article_url) {
+                        msg += ` — <a href="${escapeHtml(data.article_url)}" target="_blank">View article</a>`;
+                    }
+                    const container = document.getElementById('message-container');
+                    const div = document.createElement('div');
+                    div.className = 'message success';
+                    div.innerHTML = msg;
+                    container.appendChild(div);
+                    setTimeout(() => div.remove(), 8000);
+                    document.getElementById('instapaper-url-input').value = '';
+                } else {
+                    showMessage('Error: ' + data.error, 'error');
+                }
+            } catch (error) {
+                showMessage('Error: ' + error.message, 'error');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Send to Instapaper';
+            }
+        });
     </script>
 </body>
 </html>

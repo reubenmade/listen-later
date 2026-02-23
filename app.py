@@ -11,6 +11,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from models import Database
 from feed_generator import PodcastFeedGenerator
 from config import Config
+from pdf_converter import is_pdf_url, download_pdf, extract_pdf_title, convert_pdf_to_html, clean_html
 
 # Configure logging
 log_format = '%(asctime)s - %(name)s - %(levelname)s - %(message)s'
@@ -564,6 +565,111 @@ def get_logs(token):
     except Exception as e:
         logger.error(f"Error serving logs: {e}")
         return "Error reading logs", 500
+
+
+@app.route('/api/instapaper', methods=['POST'])
+@require_api_key
+@limiter.limit(Config.RATE_LIMIT_SAVE)
+def send_to_instapaper():
+    """Send a URL to Instapaper. PDF URLs are auto-converted to hosted articles first. (Requires API key)"""
+    import shutil
+    import tempfile
+
+    try:
+        data = request.get_json() or {}
+        url = data.get('url', '').strip()
+        title = data.get('title', '').strip()
+
+        if not url:
+            return jsonify({'success': False, 'error': 'URL is required'}), 400
+
+        if not url.startswith(('http://', 'https://')):
+            return jsonify({'success': False, 'error': 'URL must start with http:// or https://'}), 400
+
+        if not Config.INSTAPAPER_USERNAME or not Config.INSTAPAPER_PASSWORD:
+            return jsonify({'success': False, 'error': 'Instapaper credentials not configured'}), 503
+
+        if is_pdf_url(url):
+            if not shutil.which('ebook-convert'):
+                return jsonify({'success': False, 'error': 'Calibre not installed (ebook-convert not found)'}), 503
+
+            with tempfile.TemporaryDirectory() as tmpdir:
+                pdf_path = os.path.join(tmpdir, 'document.pdf')
+
+                try:
+                    download_pdf(url, pdf_path)
+                except Exception as e:
+                    logger.error(f"Failed to download PDF from {url}: {e}")
+                    return jsonify({'success': False, 'error': f'Failed to download PDF: {str(e)}'}), 502
+
+                if not title:
+                    title = extract_pdf_title(pdf_path)
+                if not title:
+                    title = Path(url).stem.replace('-', ' ').replace('_', ' ')
+
+                try:
+                    raw_html = convert_pdf_to_html(pdf_path)
+                except Exception as e:
+                    logger.error(f"Failed to convert PDF: {e}")
+                    return jsonify({'success': False, 'error': f'PDF conversion failed: {str(e)}'}), 500
+
+                article_html = clean_html(raw_html, title)
+                result = db.add_article(title, article_html, ttl_days=30)
+                article_url = f"{Config.BASE_URL}/articles/{result['id']}"
+
+                instapaper_data = {
+                    'username': Config.INSTAPAPER_USERNAME,
+                    'password': Config.INSTAPAPER_PASSWORD,
+                    'url': article_url,
+                    'title': title,
+                }
+                ip_response = requests.post(
+                    'https://www.instapaper.com/api/add',
+                    data=instapaper_data,
+                    timeout=30
+                )
+
+                if ip_response.status_code not in (200, 201):
+                    logger.error(f"Instapaper API returned {ip_response.status_code}: {ip_response.text}")
+                    return jsonify({'success': False, 'error': f'Instapaper API error: HTTP {ip_response.status_code}'}), 502
+
+                logger.info(f"Sent PDF article to Instapaper: {title} -> {article_url}")
+                return jsonify({
+                    'success': True,
+                    'title': title,
+                    'article_url': article_url,
+                    'expires_at': result['expires_at'],
+                })
+
+        else:
+            instapaper_data = {
+                'username': Config.INSTAPAPER_USERNAME,
+                'password': Config.INSTAPAPER_PASSWORD,
+                'url': url,
+            }
+            if title:
+                instapaper_data['title'] = title
+
+            ip_response = requests.post(
+                'https://www.instapaper.com/api/add',
+                data=instapaper_data,
+                timeout=30
+            )
+
+            if ip_response.status_code not in (200, 201):
+                logger.error(f"Instapaper API returned {ip_response.status_code}: {ip_response.text}")
+                return jsonify({'success': False, 'error': f'Instapaper API error: HTTP {ip_response.status_code}'}), 502
+
+            logger.info(f"Sent URL to Instapaper: {url}")
+            return jsonify({
+                'success': True,
+                'title': title or url,
+                'url': url,
+            })
+
+    except Exception as e:
+        logger.error(f"Error in send_to_instapaper: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
 
 
 if __name__ == '__main__':

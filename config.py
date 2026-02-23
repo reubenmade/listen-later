@@ -37,6 +37,10 @@ class Config:
     # API key for /api/save endpoint (allows bookmarklet access)
     API_KEY = os.environ.get('API_KEY')  # REQUIRED in production
 
+    # Instapaper credentials (optional)
+    INSTAPAPER_USERNAME = os.environ.get('INSTAPAPER_USERNAME')
+    INSTAPAPER_PASSWORD = os.environ.get('INSTAPAPER_PASSWORD')
+
     # Rate limiting
     RATE_LIMIT_ENABLED = os.environ.get('RATE_LIMIT_ENABLED', 'true').lower() == 'true'
     RATE_LIMIT_SAVE = os.environ.get('RATE_LIMIT_SAVE', '10 per minute')  # /api/save rate limit

@@ -2,10 +2,13 @@ FROM python:3.11-alpine
 
 # Install system dependencies (Alpine packages are much smaller and faster)
 # ffmpeg includes ffprobe needed for audio codec detection
+ENV QT_QPA_PLATFORM=offscreen
+
 RUN apk add --no-cache \
     ffmpeg \
     libxml2 \
     libxslt \
+    calibre \
     && apk add --no-cache --virtual .build-deps \
     gcc \
     musl-dev \
