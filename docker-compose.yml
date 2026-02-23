@@ -12,10 +12,9 @@ services:
       - "80:80"
       - "443:443"
       - "443:443/udp"  # HTTP/3
+    env_file: .env
     environment:
-      - DOMAIN=${DOMAIN:-localhost}
-      - CADDY_EMAIL=${CADDY_EMAIL:-admin@example.com}
-      - DUCKDNS_TOKEN=${DDNS_TOKEN}
+      - DUCKDNS_TOKEN=${DDNS_TOKEN}  # Caddy plugin expects this name
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile
       - caddy_data:/data
@@ -31,24 +30,14 @@ services:
       - "5000:5000"  # Expose for direct access (useful for debugging)
     expose:
       - "5000"  # Internal access for Caddy
+    env_file: .env
     environment:
+      # Container-specific overrides (paths differ from .env defaults)
       - PORT=5000
       - HOST=0.0.0.0
-      - BASE_URL=${BASE_URL:-http://localhost:5000}
       - AUDIO_DIR=/app/audio
       - DATABASE_PATH=/app/data/listen_later.db
-      - CLEANUP_DAYS=${CLEANUP_DAYS:-30}
-      - LOG_LEVEL=${LOG_LEVEL:-INFO}
       - LOG_FILE_PATH=/app/data/listen_later.log
-      - LOGS_ACCESS_TOKEN=${LOGS_ACCESS_TOKEN}
-      # Security configuration (REQUIRED)
-      - SECRET_KEY=${SECRET_KEY}
-      - ADMIN_USERNAME=${ADMIN_USERNAME:-admin}
-      - ADMIN_PASSWORD=${ADMIN_PASSWORD}
-      - API_KEY=${API_KEY}
-      - RATE_LIMIT_ENABLED=${RATE_LIMIT_ENABLED:-true}
-      - RATE_LIMIT_SAVE=${RATE_LIMIT_SAVE:-10 per minute}
-      - RATE_LIMIT_GENERAL=${RATE_LIMIT_GENERAL:-100 per minute}
     volumes:
       - audio_data:/app/audio
       - db_data:/app/data
@@ -58,12 +47,12 @@ services:
   worker:
     image: ghcr.io/iamareuben/listen-later:latest
     pull_policy: always
+    env_file: .env
     environment:
+      # Container-specific overrides
       - AUDIO_DIR=/app/audio
       - DATABASE_PATH=/app/data/listen_later.db
       - LOG_FILE_PATH=/app/data/listen_later.log
-      - WORKER_INTERVAL=${WORKER_INTERVAL:-5}
-      - LOG_LEVEL=${LOG_LEVEL:-INFO}
     volumes:
       - audio_data:/app/audio
       - db_data:/app/data
@@ -75,12 +64,12 @@ services:
   cleanup:
     image: ghcr.io/iamareuben/listen-later:latest
     pull_policy: always
+    env_file: .env
     environment:
+      # Container-specific overrides
       - AUDIO_DIR=/app/audio
       - DATABASE_PATH=/app/data/listen_later.db
       - LOG_FILE_PATH=/app/data/listen_later.log
-      - CLEANUP_DAYS=${CLEANUP_DAYS:-30}
-      - LOG_LEVEL=${LOG_LEVEL:-INFO}
     volumes:
       - audio_data:/app/audio
       - db_data:/app/data
@@ -94,6 +83,7 @@ services:
   cloudflared:
     image: cloudflare/cloudflared:latest
     command: tunnel run
+    env_file: .env
     environment:
       - TUNNEL_TOKEN=${CLOUDFLARE_TUNNEL_TOKEN}
     restart: unless-stopped
@@ -107,11 +97,7 @@ services:
   #   build:
   #     context: .
   #     dockerfile: Dockerfile.ddclient
-  #   environment:
-  #     - DDNS_ENABLED=${DDNS_ENABLED:-false}
-  #     - DDNS_PROVIDER=${DDNS_PROVIDER:-duckdns}
-  #     - DDNS_HOSTNAME=${DDNS_HOSTNAME}
-  #     - DDNS_TOKEN=${DDNS_TOKEN}
+  #   env_file: .env
   #   network_mode: host  # Required for IPv6 detection
   #   restart: unless-stopped
   #   profiles:
