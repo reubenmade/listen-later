@@ -1,415 +1,94 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Articles - Listen Later</title>
-    <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
+{% extends "base.html" %}
+{% block title %}Articles — Listen Later{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h2>Articles</h2>
+    <p>Hosted HTML articles — created via API, managed here.</p>
+</div>
+
+<div id="message-container"></div>
+
+<div class="section-header">
+    <h3>All articles</h3>
+    <button class="btn btn-ghost btn-sm" onclick="loadArticles()">Refresh</button>
+</div>
+<div id="articles-container" class="loading">Loading…</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    let articles = [];
+
+    loadArticles();
+
+    async function loadArticles() {
+        try {
+            const r = await fetch('/api/articles');
+            const d = await r.json();
+            if (d.success) { articles = d.articles; renderArticles(); }
+        } catch (err) { console.error(err); }
+    }
+
+    function renderArticles() {
+        const c = document.getElementById('articles-container');
+        if (articles.length === 0) {
+            c.innerHTML = '<div class="empty-state">No articles yet. Articles are created via the API.</div>';
+            return;
         }
-
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-            background: #f5f5f5;
-            padding: 20px;
-            line-height: 1.6;
-        }
-
-        .container {
-            max-width: 1200px;
-            margin: 0 auto;
-            background: white;
-            padding: 30px;
-            border-radius: 8px;
-            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
-        }
-
-        h1 {
-            color: #333;
-            margin-bottom: 10px;
-        }
-
-        .subtitle {
-            color: #666;
-            margin-bottom: 30px;
-        }
-
-        .nav-link {
-            display: inline-block;
-            margin-bottom: 20px;
-            color: #007bff;
-            text-decoration: none;
-        }
-
-        .nav-link:hover {
-            text-decoration: underline;
-        }
-
-        .articles-section {
-            margin-top: 20px;
-        }
-
-        .articles-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 20px;
-        }
-
-        .articles-list {
-            list-style: none;
-        }
-
-        .article {
-            background: #f9f9f9;
-            padding: 15px;
-            margin-bottom: 10px;
-            border-radius: 5px;
-            border-left: 4px solid #ddd;
-        }
-
-        .article.published {
-            border-left-color: #28a745;
-        }
-
-        .article.expired {
-            border-left-color: #dc3545;
-        }
-
-        .article-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: start;
-            margin-bottom: 10px;
-        }
-
-        .article-title {
-            font-weight: 600;
-            color: #333;
-            flex: 1;
-            word-break: break-word;
-        }
-
-        .article-status {
-            display: inline-block;
-            padding: 4px 12px;
-            border-radius: 12px;
-            font-size: 12px;
-            font-weight: 500;
-            margin-left: 10px;
-            text-transform: uppercase;
-        }
-
-        .status-published {
-            background: #d4edda;
-            color: #155724;
-        }
-
-        .status-expired {
-            background: #f8d7da;
-            color: #721c24;
-        }
-
-        .article-meta {
-            display: flex;
-            gap: 15px;
-            font-size: 13px;
-            color: #666;
-            margin-bottom: 10px;
-            flex-wrap: wrap;
-        }
-
-        .article-url {
-            color: #666;
-            font-size: 14px;
-            margin-bottom: 10px;
-            word-break: break-all;
-        }
-
-        .article-url a {
-            color: #007bff;
-            text-decoration: none;
-        }
-
-        .article-url a:hover {
-            text-decoration: underline;
-        }
-
-        .article-url.disabled a {
-            color: #999;
-            pointer-events: none;
-        }
-
-        .article-actions {
-            display: flex;
-            gap: 10px;
-            margin-top: 10px;
-        }
-
-        button {
-            background: #007bff;
-            color: white;
-            border: none;
-            padding: 10px 20px;
-            border-radius: 4px;
-            cursor: pointer;
-            font-size: 14px;
-            font-weight: 500;
-        }
-
-        button:hover {
-            background: #0056b3;
-        }
-
-        button:disabled {
-            background: #ccc;
-            cursor: not-allowed;
-        }
-
-        .btn-small {
-            padding: 6px 12px;
-            font-size: 13px;
-        }
-
-        .btn-success {
-            background: #28a745;
-        }
-
-        .btn-success:hover {
-            background: #218838;
-        }
-
-        .message {
-            padding: 15px;
-            border-radius: 5px;
-            margin-bottom: 20px;
-        }
-
-        .message.success {
-            background: #d4edda;
-            color: #155724;
-            border: 1px solid #c3e6cb;
-        }
-
-        .message.error {
-            background: #f8d7da;
-            color: #721c24;
-            border: 1px solid #f5c6cb;
-        }
-
-        .empty-state {
-            text-align: center;
-            padding: 40px;
-            color: #666;
-        }
-
-        .loading {
-            text-align: center;
-            padding: 20px;
-            color: #666;
-        }
-
-        .copy-btn {
-            background: #6c757d;
-            padding: 4px 8px;
-            font-size: 12px;
-            margin-left: 8px;
-        }
-
-        .copy-btn:hover {
-            background: #5a6268;
-        }
-
-        .article-source {
-            font-size: 13px;
-            color: #555;
-            margin-bottom: 8px;
-            word-break: break-all;
-        }
-
-        .article-source a {
-            color: #007bff;
-            text-decoration: none;
-        }
-
-        .article-source a:hover {
-            text-decoration: underline;
-        }
-
-        .btn-preview {
-            background: #6c757d;
-        }
-
-        .btn-preview:hover {
-            background: #5a6268;
-        }
-
-        .article-preview {
-            margin-top: 12px;
-            display: none;
-            border: 1px solid #ddd;
-            border-radius: 4px;
-            overflow: hidden;
-        }
-
-        .article-preview.visible {
-            display: block;
-        }
-
-        .article-preview iframe {
-            width: 100%;
-            height: 500px;
-            border: none;
-            display: block;
-        }
-    </style>
-</head>
-<body>
-    <div class="container">
-        <a href="/" class="nav-link">&larr; Back to Listen Later</a>
-
-        <h1>Articles</h1>
-        <p class="subtitle">Manage your hosted HTML articles</p>
-
-        <div id="message-container"></div>
-
-        <div class="articles-section">
-            <div class="articles-header">
-                <h2>All Articles</h2>
-                <button onclick="loadArticles()" class="btn-small">Refresh</button>
+        c.innerHTML = articles.map(a => {
+            const pub = a.is_published;
+            const status = pub ? 'published' : 'expired';
+            return `
+            <div class="item-card">
+                <div class="item-top">
+                    <div class="item-title">${escapeHtml(a.title)}</div>
+                    <span class="badge badge-${status}">${pub ? 'Published' : 'Expired'}</span>
+                </div>
+                ${a.source_url ? `
+                <div class="item-url">
+                    Source: <a href="${escapeHtml(a.source_url)}" target="_blank" rel="noopener">${escapeHtml(a.source_url)}</a>
+                </div>` : ''}
+                <div class="item-url">
+                    Hosted: <a href="${escapeHtml(a.url)}" target="_blank" rel="noopener"
+                        ${pub ? '' : 'style="pointer-events:none;color:var(--text-3)"'}
+                    >${escapeHtml(a.url)}</a>
+                    ${pub ? `<button class="btn btn-ghost btn-sm" style="margin-left:8px;padding:3px 10px;font-size:12px" onclick="copyUrl('${escapeHtml(a.url)}')">Copy</button>` : ''}
+                </div>
+                <div class="item-meta">
+                    <span>Created ${formatDate(a.created_at)}</span>
+                    <span>${pub ? 'Expires' : 'Expired'} ${formatDate(a.expires_at)}</span>
+                </div>
+                <div class="item-actions">
+                    ${pub  ? `<button class="btn btn-ghost btn-sm" onclick="togglePreview('${a.id}')">Preview</button>` : ''}
+                    ${!pub ? `<button class="btn btn-success btn-sm" onclick="republish('${a.id}')">Republish 14 days</button>` : ''}
+                </div>
+                ${pub ? `
+                <div class="article-preview" id="preview-${a.id}">
+                    <iframe src="${escapeHtml(a.url)}" sandbox="allow-same-origin allow-scripts" loading="lazy"></iframe>
+                </div>` : ''}
             </div>
-            <div id="articles-container" class="loading">Loading...</div>
-        </div>
-    </div>
+            `;
+        }).join('');
+    }
 
-    <script>
-        let articles = [];
+    async function republish(id) {
+        try {
+            const r = await fetch(`/api/articles/${id}/republish`, { method: 'POST' });
+            const d = await r.json();
+            if (d.success) { showMessage('Republished for 14 days', 'success'); loadArticles(); }
+            else showMessage('Error: ' + d.error, 'error');
+        } catch (err) { showMessage('Error: ' + err.message, 'error'); }
+    }
 
-        // Load articles on page load
-        loadArticles();
+    function togglePreview(id) {
+        document.getElementById(`preview-${id}`).classList.toggle('visible');
+    }
 
-        async function loadArticles() {
-            try {
-                const response = await fetch('/api/articles');
-                const data = await response.json();
-
-                if (data.success) {
-                    articles = data.articles;
-                    renderArticles();
-                }
-            } catch (error) {
-                console.error('Error loading articles:', error);
-            }
-        }
-
-        function renderArticles() {
-            const container = document.getElementById('articles-container');
-
-            if (articles.length === 0) {
-                container.innerHTML = '<div class="empty-state">No articles yet. Articles are created via the API.</div>';
-                return;
-            }
-
-            const html = '<ul class="articles-list">' + articles.map(article => {
-                const isPublished = article.is_published;
-                const statusClass = isPublished ? 'published' : 'expired';
-                const statusLabel = isPublished ? 'Published' : 'Expired';
-                const urlClass = isPublished ? '' : 'disabled';
-
-                return `
-                <li class="article ${statusClass}">
-                    <div class="article-header">
-                        <div class="article-title">${escapeHtml(article.title)}</div>
-                        <span class="article-status status-${statusClass}">${statusLabel}</span>
-                    </div>
-                    ${article.source_url ? `
-                    <div class="article-source">
-                        Source: <a href="${escapeHtml(article.source_url)}" target="_blank">${escapeHtml(article.source_url)}</a>
-                    </div>` : ''}
-                    <div class="article-url ${urlClass}">
-                        Hosted: <a href="${escapeHtml(article.url)}" target="_blank">${escapeHtml(article.url)}</a>
-                        ${isPublished ? `<button class="btn-small copy-btn" onclick="copyToClipboard('${escapeHtml(article.url)}')">Copy</button>` : ''}
-                    </div>
-                    <div class="article-meta">
-                        <span>Created: ${formatDate(article.created_at)}</span>
-                        <span>${isPublished ? 'Expires' : 'Expired'}: ${formatDate(article.expires_at)}</span>
-                    </div>
-                    <div class="article-actions">
-                        ${isPublished ? `
-                            <button class="btn-small btn-preview" onclick="togglePreview('${article.id}')">Preview</button>
-                        ` : ''}
-                        ${!isPublished ? `
-                            <button class="btn-small btn-success" onclick="republishArticle('${article.id}')">Republish (14 days)</button>
-                        ` : ''}
-                    </div>
-                    ${isPublished ? `
-                    <div class="article-preview" id="preview-${article.id}">
-                        <iframe src="${escapeHtml(article.url)}" sandbox="allow-same-origin allow-scripts" loading="lazy"></iframe>
-                    </div>` : ''}
-                </li>
-            `}).join('') + '</ul>';
-
-            container.innerHTML = html;
-        }
-
-        async function republishArticle(articleId) {
-            try {
-                const response = await fetch(`/api/articles/${articleId}/republish`, {
-                    method: 'POST'
-                });
-
-                const data = await response.json();
-
-                if (data.success) {
-                    showMessage('Article republished for 14 days!', 'success');
-                    loadArticles();
-                } else {
-                    showMessage('Error: ' + data.error, 'error');
-                }
-            } catch (error) {
-                showMessage('Error: ' + error.message, 'error');
-            }
-        }
-
-        function togglePreview(articleId) {
-            const preview = document.getElementById(`preview-${articleId}`);
-            preview.classList.toggle('visible');
-        }
-
-        function copyToClipboard(text) {
-            navigator.clipboard.writeText(text).then(() => {
-                showMessage('URL copied to clipboard!', 'success');
-            }).catch(err => {
-                showMessage('Failed to copy URL', 'error');
-            });
-        }
-
-        function showMessage(message, type) {
-            const container = document.getElementById('message-container');
-            const div = document.createElement('div');
-            div.className = `message ${type}`;
-            div.textContent = message;
-            container.appendChild(div);
-
-            setTimeout(() => {
-                div.remove();
-            }, 5000);
-        }
-
-        function escapeHtml(text) {
-            const div = document.createElement('div');
-            div.textContent = text;
-            return div.innerHTML;
-        }
-
-        function formatDate(dateStr) {
-            if (!dateStr) return 'Unknown';
-            const date = new Date(dateStr);
-            return date.toLocaleDateString() + ' ' + date.toLocaleTimeString();
-        }
-    </script>
-</body>
-</html>
+    function copyUrl(text) {
+        navigator.clipboard.writeText(text)
+            .then(() => showMessage('URL copied', 'success'))
+            .catch(() => showMessage('Failed to copy', 'error'));
+    }
+</script>
+{% endblock %}

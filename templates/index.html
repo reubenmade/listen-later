@@ -1,632 +1,219 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Listen Later</title>
-    <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
+{% extends "base.html" %}
+{% block title %}Queue — Listen Later{% endblock %}
 
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-            background: #f5f5f5;
-            padding: 20px;
-            line-height: 1.6;
-        }
+{% block content %}
+<div class="page-header">
+    <h2>Queue</h2>
+    <p>Save audio from anywhere — it'll be waiting in your podcast app.</p>
+</div>
 
-        .container {
-            max-width: 1200px;
-            margin: 0 auto;
-            background: white;
-            padding: 30px;
-            border-radius: 8px;
-            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
-        }
+<form id="add-form" class="add-bar">
+    <input type="url" id="url-input" placeholder="Paste a URL — YouTube, podcast, or any audio…" required>
+    <button type="submit" class="btn btn-primary">Add to Queue</button>
+</form>
 
-        h1 {
-            color: #333;
-            margin-bottom: 10px;
-        }
+<div id="message-container"></div>
 
-        .subtitle {
-            color: #666;
-            margin-bottom: 30px;
-        }
+<div class="section-header">
+    <h3>In queue</h3>
+    <button class="btn btn-ghost btn-sm" onclick="loadItems()">Refresh</button>
+</div>
+<div id="items-container" class="loading">Loading…</div>
 
-        .add-section {
-            background: #f9f9f9;
-            padding: 20px;
-            border-radius: 5px;
-            margin-bottom: 30px;
-        }
+<div style="margin-top: 32px;">
+    <button class="setup-toggle" id="setup-toggle" onclick="toggleSetup()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="4" y1="21" x2="4" y2="14"/>
+            <line x1="4" y1="10" x2="4" y2="3"/>
+            <line x1="12" y1="21" x2="12" y2="12"/>
+            <line x1="12" y1="8" x2="12" y2="3"/>
+            <line x1="20" y1="21" x2="20" y2="16"/>
+            <line x1="20" y1="12" x2="20" y2="3"/>
+            <line x1="1" y1="14" x2="7" y2="14"/>
+            <line x1="9" y1="8" x2="15" y2="8"/>
+            <line x1="17" y1="16" x2="23" y2="16"/>
+        </svg>
+        Setup &amp; Tools
+        <svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <polyline points="6 9 12 15 18 9"/>
+        </svg>
+    </button>
 
-        .form-group {
-            margin-bottom: 15px;
-        }
-
-        label {
-            display: block;
-            margin-bottom: 5px;
-            font-weight: 500;
-            color: #333;
-        }
-
-        input[type="url"],
-        input[type="text"] {
-            width: 100%;
-            padding: 10px;
-            border: 1px solid #ddd;
-            border-radius: 4px;
-            font-size: 14px;
-        }
-
-        button {
-            background: #007bff;
-            color: white;
-            border: none;
-            padding: 10px 20px;
-            border-radius: 4px;
-            cursor: pointer;
-            font-size: 14px;
-            font-weight: 500;
-        }
-
-        button:hover {
-            background: #0056b3;
-        }
-
-        button:disabled {
-            background: #ccc;
-            cursor: not-allowed;
-        }
-
-        .rss-info {
-            background: #e7f3ff;
-            padding: 15px;
-            border-radius: 5px;
-            margin-bottom: 30px;
-            border-left: 4px solid #007bff;
-        }
-
-        .rss-url {
-            font-family: monospace;
-            background: white;
-            padding: 8px;
-            border-radius: 3px;
-            margin-top: 10px;
-            word-break: break-all;
-        }
-
-        .bookmarklet-section {
-            background: #fff3cd;
-            padding: 15px;
-            border-radius: 5px;
-            margin-bottom: 30px;
-            border-left: 4px solid #ffc107;
-        }
-
-        .bookmarklet {
-            display: inline-block;
-            background: #007bff;
-            color: white;
-            padding: 10px 15px;
-            border-radius: 4px;
-            text-decoration: none;
-            margin-top: 10px;
-            font-weight: 500;
-        }
-
-        .bookmarklet:hover {
-            background: #0056b3;
-        }
-
-        .items-section {
-            margin-top: 30px;
-        }
-
-        .items-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 20px;
-        }
-
-        .items-list {
-            list-style: none;
-        }
-
-        .item {
-            background: #f9f9f9;
-            padding: 15px;
-            margin-bottom: 10px;
-            border-radius: 5px;
-            border-left: 4px solid #ddd;
-        }
-
-        .item.queued {
-            border-left-color: #ffc107;
-        }
-
-        .item.downloading {
-            border-left-color: #17a2b8;
-        }
-
-        .item.completed {
-            border-left-color: #28a745;
-        }
-
-        .item.failed {
-            border-left-color: #dc3545;
-        }
-
-        .item-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: start;
-            margin-bottom: 10px;
-        }
-
-        .item-title {
-            font-weight: 600;
-            color: #333;
-            flex: 1;
-            word-break: break-word;
-        }
-
-        .item-status {
-            display: inline-block;
-            padding: 4px 12px;
-            border-radius: 12px;
-            font-size: 12px;
-            font-weight: 500;
-            margin-left: 10px;
-            text-transform: uppercase;
-        }
-
-        .status-queued {
-            background: #fff3cd;
-            color: #856404;
-        }
-
-        .status-downloading {
-            background: #d1ecf1;
-            color: #0c5460;
-        }
-
-        .status-completed {
-            background: #d4edda;
-            color: #155724;
-        }
-
-        .status-failed {
-            background: #f8d7da;
-            color: #721c24;
-        }
-
-        .item-url {
-            color: #666;
-            font-size: 14px;
-            margin-bottom: 10px;
-            word-break: break-all;
-        }
-
-        .item-url a {
-            color: #007bff;
-            text-decoration: none;
-        }
-
-        .item-url a:hover {
-            text-decoration: underline;
-        }
-
-        .item-meta {
-            display: flex;
-            gap: 15px;
-            font-size: 13px;
-            color: #666;
-            margin-bottom: 10px;
-        }
-
-        .item-error {
-            background: #fff;
-            padding: 10px;
-            border-radius: 3px;
-            margin-top: 10px;
-            font-size: 13px;
-            color: #721c24;
-        }
-
-        .item-actions {
-            display: flex;
-            gap: 10px;
-            margin-top: 10px;
-        }
-
-        .btn-small {
-            padding: 6px 12px;
-            font-size: 13px;
-        }
-
-        .btn-danger {
-            background: #dc3545;
-        }
-
-        .btn-danger:hover {
-            background: #c82333;
-        }
-
-        .btn-warning {
-            background: #ffc107;
-            color: #333;
-        }
-
-        .btn-warning:hover {
-            background: #e0a800;
-        }
-
-        .manual-url-form {
-            margin-top: 10px;
-            display: none;
-        }
-
-        .manual-url-form.visible {
-            display: block;
-        }
-
-        .manual-url-form input {
-            margin-bottom: 10px;
-        }
-
-        .message {
-            padding: 15px;
-            border-radius: 5px;
-            margin-bottom: 20px;
-        }
-
-        .message.success {
-            background: #d4edda;
-            color: #155724;
-            border: 1px solid #c3e6cb;
-        }
-
-        .message.error {
-            background: #f8d7da;
-            color: #721c24;
-            border: 1px solid #f5c6cb;
-        }
-
-        .empty-state {
-            text-align: center;
-            padding: 40px;
-            color: #666;
-        }
-
-        .loading {
-            text-align: center;
-            padding: 20px;
-            color: #666;
-        }
-
-        .instapaper-section {
-            background: #fff8f0;
-            padding: 20px;
-            border-radius: 5px;
-            margin-bottom: 30px;
-            border-left: 4px solid #fd7e14;
-        }
-
-        .instapaper-section p.hint {
-            margin-top: 10px;
-            font-size: 13px;
-            color: #666;
-        }
-    </style>
-</head>
-<body>
-    <div class="container">
-        <h1>Listen Later</h1>
-        <p class="subtitle">Save and listen to audio content from anywhere</p>
-
-        <div style="margin-bottom: 20px; display: flex; gap: 20px;">
-            <a href="/videos" style="color: #6f42c1; text-decoration: none; font-weight: 500;">Video Downloads &rarr;</a>
-            <a href="/articles-admin" style="color: #007bff; text-decoration: none; font-weight: 500;">Manage Articles &rarr;</a>
+    <div class="setup-panel" id="setup-panel">
+        <div class="setup-card">
+            <h3>Podcast Feed</h3>
+            <p>Add this URL to your podcast app to subscribe to your queue.</p>
+            <div class="mono-block">{{ base_url }}/feed.xml</div>
         </div>
 
-        <div class="rss-info">
-            <strong>Podcast Feed URL:</strong>
-            <div class="rss-url" id="feed-url">{{ base_url }}/feed.xml</div>
-            <p style="margin-top: 10px; font-size: 14px;">Add this URL to your podcast app to subscribe to your listen later queue.</p>
+        <div class="setup-card">
+            <h3>Bookmarklet</h3>
+            <p>Drag this to your bookmarks bar for one-click saving from any page:</p>
+            <a href="javascript:(function(){var url='{{ base_url }}/api/save';var apiKey='{{ api_key }}';fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:window.location.href,api_key:apiKey})}).then(r=>r.json()).then(d=>alert(d.success?'Saved!':'Error: '+d.error)).catch(e=>alert('Error: '+e))})();" class="bookmarklet-btn">
+                Save to Listen Later
+            </a>
         </div>
 
-        <div class="bookmarklet-section">
-            <strong>Bookmarklet:</strong>
-            <p style="margin-top: 10px; font-size: 14px;">Drag this button to your bookmarks bar for one-click saving:</p>
-            <a href="javascript:(function(){var url='{{ base_url }}/api/save';var apiKey='{{ api_key }}';fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:window.location.href,api_key:apiKey})}).then(r=>r.json()).then(d=>alert(d.success?'Saved!':'Error: '+d.error)).catch(e=>alert('Error: '+e))})();" class="bookmarklet">Save to Listen Later</a>
-        </div>
-
-        <div class="add-section">
-            <h2 style="margin-bottom: 15px;">Add URL</h2>
-            <form id="add-form">
-                <div class="form-group">
-                    <label for="url-input">URL (YouTube, podcast episode, or any web audio)</label>
-                    <input type="url" id="url-input" placeholder="https://example.com/podcast-episode" required>
-                </div>
-                <button type="submit">Add to Queue</button>
+        <div class="setup-card">
+            <h3>Send to Instapaper</h3>
+            <p>Save a PDF or web page — it'll be auto-converted and hosted as an article.</p>
+            <form id="instapaper-form" class="instapaper-row">
+                <input type="url" id="instapaper-url-input" placeholder="https://example.com/article-or.pdf" required>
+                <button type="submit" id="instapaper-btn" class="btn btn-ghost btn-sm">Send</button>
             </form>
-        </div>
-
-        <div class="instapaper-section">
-            <h2 style="margin-bottom: 15px;">Send to Instapaper</h2>
-            <form id="instapaper-form">
-                <div class="form-group">
-                    <label for="instapaper-url-input">URL (PDF or web page)</label>
-                    <input type="url" id="instapaper-url-input" placeholder="https://example.com/article" required>
-                </div>
-                <button type="submit" id="instapaper-btn">Send to Instapaper</button>
-            </form>
-            <p class="hint">Supports PDF URLs (auto-converted and hosted) and regular web pages.</p>
-        </div>
-
-        <div id="message-container"></div>
-
-        <div class="items-section">
-            <div class="items-header">
-                <h2>Queue</h2>
-                <button onclick="loadItems()" class="btn-small">Refresh</button>
-            </div>
-            <div id="items-container" class="loading">Loading...</div>
         </div>
     </div>
+</div>
+{% endblock %}
 
-    <script>
-        let items = [];
-        const API_KEY = '{{ api_key }}';
+{% block scripts %}
+<script>
+    let items = [];
+    const API_KEY = '{{ api_key }}';
 
-        // Load items on page load
-        loadItems();
+    loadItems();
+    setInterval(loadItems, 5000);
 
-        // Auto-refresh every 5 seconds
-        setInterval(loadItems, 5000);
-
-        // Add form submission
-        document.getElementById('add-form').addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const url = document.getElementById('url-input').value.trim();
-
-            if (!url) return;
-
-            try {
-                const response = await fetch('/api/save', {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({url, api_key: API_KEY})
-                });
-
-                const data = await response.json();
-
-                if (data.success) {
-                    showMessage('URL added to queue!', 'success');
-                    document.getElementById('url-input').value = '';
-                    loadItems();
-                } else {
-                    showMessage('Error: ' + data.error, 'error');
-                }
-            } catch (error) {
-                showMessage('Error: ' + error.message, 'error');
+    document.getElementById('add-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const url = document.getElementById('url-input').value.trim();
+        if (!url) return;
+        try {
+            const r = await fetch('/api/save', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({url, api_key: API_KEY})
+            });
+            const d = await r.json();
+            if (d.success) {
+                showMessage('Added to queue!', 'success');
+                document.getElementById('url-input').value = '';
+                loadItems();
+            } else {
+                showMessage('Error: ' + d.error, 'error');
             }
-        });
-
-        async function loadItems() {
-            try {
-                const response = await fetch('/api/items');
-                const data = await response.json();
-
-                if (data.success) {
-                    items = data.items;
-                    renderItems();
-                }
-            } catch (error) {
-                console.error('Error loading items:', error);
-            }
+        } catch (err) {
+            showMessage('Error: ' + err.message, 'error');
         }
+    });
 
-        function renderItems() {
-            const container = document.getElementById('items-container');
+    async function loadItems() {
+        try {
+            const r = await fetch('/api/items');
+            const d = await r.json();
+            if (d.success) { items = d.items; renderItems(); }
+        } catch (err) { console.error(err); }
+    }
 
-            if (items.length === 0) {
-                container.innerHTML = '<div class="empty-state">No items in queue. Add a URL above to get started!</div>';
-                return;
-            }
-
-            const html = '<ul class="items-list">' + items.map(item => `
-                <li class="item ${item.status}">
-                    <div class="item-header">
-                        <div class="item-title">${escapeHtml(item.title || 'Untitled')}</div>
-                        <span class="item-status status-${item.status}">${item.status}</span>
+    function renderItems() {
+        const c = document.getElementById('items-container');
+        if (items.length === 0) {
+            c.innerHTML = '<div class="empty-state">Your queue is empty. Paste a URL above to get started.</div>';
+            return;
+        }
+        c.innerHTML = items.map(item => `
+            <div class="item-card">
+                <div class="item-top">
+                    <div class="item-title">${escapeHtml(item.title || 'Untitled')}</div>
+                    <span class="badge badge-${item.status}">${item.status}</span>
+                </div>
+                <div class="item-url">
+                    <a href="${escapeHtml(item.url)}" target="_blank" rel="noopener">${escapeHtml(item.url)}</a>
+                </div>
+                ${item.status === 'completed' ? `
+                    <div class="item-meta">
+                        ${item.duration ? `<span>${formatDuration(item.duration)}</span>` : ''}
+                        ${item.file_size ? `<span>${formatBytes(item.file_size)}</span>` : ''}
+                        ${item.downloaded_at ? `<span>${formatDate(item.downloaded_at)}</span>` : ''}
                     </div>
-                    <div class="item-url">
-                        <a href="${escapeHtml(item.url)}" target="_blank">${escapeHtml(item.url)}</a>
+                ` : ''}
+                ${item.status === 'failed' && item.error_message ? `
+                    <div class="item-error">${escapeHtml(item.error_message)}</div>
+                    <div class="manual-url-form" id="manual-form-${item.id}">
+                        <input type="url" id="manual-url-${item.id}" placeholder="Direct audio URL…">
+                        <button class="btn btn-ghost btn-sm" onclick="submitManualUrl(${item.id})">Use this URL</button>
+                        <button class="btn btn-ghost btn-sm" onclick="hideManualForm(${item.id})">Cancel</button>
                     </div>
+                ` : ''}
+                <div class="item-actions">
                     ${item.status === 'completed' ? `
-                        <div class="item-meta">
-                            ${item.duration ? `<span>Duration: ${formatDuration(item.duration)}</span>` : ''}
-                            ${item.file_size ? `<span>Size: ${formatBytes(item.file_size)}</span>` : ''}
-                            ${item.downloaded_at ? `<span>Downloaded: ${formatDate(item.downloaded_at)}</span>` : ''}
-                        </div>
+                        <a href="/audio/${encodeURIComponent(item.file_path)}" class="btn btn-success btn-sm" download>Download</a>
                     ` : ''}
-                    ${item.status === 'failed' && item.error_message ? `
-                        <div class="item-error">
-                            <strong>Error:</strong> ${escapeHtml(item.error_message)}
-                        </div>
-                        <div class="manual-url-form" id="manual-form-${item.id}">
-                            <input type="url" id="manual-url-${item.id}" placeholder="Enter direct audio URL (e.g., https://example.com/audio.mp3)">
-                            <button class="btn-small btn-warning" onclick="submitManualUrl(${item.id})">Try Manual URL</button>
-                            <button class="btn-small" onclick="hideManualForm(${item.id})">Cancel</button>
-                        </div>
+                    ${item.status === 'failed' ? `
+                        <button class="btn btn-ghost btn-sm" onclick="showManualForm(${item.id})">Try manual URL</button>
                     ` : ''}
-                    <div class="item-actions">
-                        ${item.status === 'completed' ? `
-                            <a href="/audio/${encodeURIComponent(item.file_path)}" class="btn-small" style="background: #28a745; text-decoration: none; color: white;" download>Download</a>
-                        ` : ''}
-                        ${item.status === 'failed' ? `
-                            <button class="btn-small btn-warning" onclick="showManualForm(${item.id})">Add Manual URL</button>
-                        ` : ''}
-                        <button class="btn-small btn-danger" onclick="deleteItem(${item.id})">Delete</button>
-                    </div>
-                </li>
-            `).join('') + '</ul>';
+                    <button class="btn btn-danger btn-sm" onclick="deleteItem(${item.id})">Delete</button>
+                </div>
+            </div>
+        `).join('');
+    }
 
-            container.innerHTML = html;
-        }
+    async function deleteItem(itemId) {
+        if (!confirm('Delete this item?')) return;
+        try {
+            const r = await fetch(`/api/items/${itemId}`, { method: 'DELETE' });
+            const d = await r.json();
+            if (d.success) { showMessage('Deleted', 'success'); loadItems(); }
+            else showMessage('Error: ' + d.error, 'error');
+        } catch (err) { showMessage('Error: ' + err.message, 'error'); }
+    }
 
-        async function deleteItem(itemId) {
-            if (!confirm('Are you sure you want to delete this item?')) return;
+    function showManualForm(id) { document.getElementById(`manual-form-${id}`).classList.add('visible'); }
+    function hideManualForm(id) { document.getElementById(`manual-form-${id}`).classList.remove('visible'); }
 
-            try {
-                const response = await fetch(`/api/items/${itemId}`, {
-                    method: 'DELETE'
-                });
-
-                const data = await response.json();
-
-                if (data.success) {
-                    showMessage('Item deleted', 'success');
-                    loadItems();
-                } else {
-                    showMessage('Error: ' + data.error, 'error');
-                }
-            } catch (error) {
-                showMessage('Error: ' + error.message, 'error');
+    async function submitManualUrl(itemId) {
+        const url = document.getElementById(`manual-url-${itemId}`).value.trim();
+        if (!url) { alert('Please enter a URL'); return; }
+        try {
+            const r = await fetch(`/api/items/${itemId}/manual-url`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({manual_url: url})
+            });
+            const d = await r.json();
+            if (d.success) {
+                showMessage('Requeued with manual URL', 'success');
+                hideManualForm(itemId);
+                loadItems();
+            } else {
+                showMessage('Error: ' + d.error, 'error');
             }
-        }
+        } catch (err) { showMessage('Error: ' + err.message, 'error'); }
+    }
 
-        function showManualForm(itemId) {
-            document.getElementById(`manual-form-${itemId}`).classList.add('visible');
-        }
+    function toggleSetup() {
+        document.getElementById('setup-toggle').classList.toggle('open');
+        document.getElementById('setup-panel').classList.toggle('open');
+    }
 
-        function hideManualForm(itemId) {
-            document.getElementById(`manual-form-${itemId}`).classList.remove('visible');
-        }
-
-        async function submitManualUrl(itemId) {
-            const manualUrl = document.getElementById(`manual-url-${itemId}`).value.trim();
-
-            if (!manualUrl) {
-                alert('Please enter a URL');
-                return;
+    document.getElementById('instapaper-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const url = document.getElementById('instapaper-url-input').value.trim();
+        const btn = document.getElementById('instapaper-btn');
+        if (!url) return;
+        btn.disabled = true;
+        btn.textContent = 'Sending…';
+        try {
+            const r = await fetch('/api/instapaper', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({url, api_key: API_KEY})
+            });
+            const d = await r.json();
+            if (d.success) {
+                let msg = `Sent: ${escapeHtml(d.title)}`;
+                if (d.article_url) msg += ` — <a href="${escapeHtml(d.article_url)}" target="_blank">View</a>`;
+                showMessage(msg, 'success', true);
+                document.getElementById('instapaper-url-input').value = '';
+            } else {
+                showMessage('Error: ' + d.error, 'error');
             }
-
-            try {
-                const response = await fetch(`/api/items/${itemId}/manual-url`, {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({manual_url: manualUrl})
-                });
-
-                const data = await response.json();
-
-                if (data.success) {
-                    showMessage('Manual URL added, requeued for download', 'success');
-                    hideManualForm(itemId);
-                    loadItems();
-                } else {
-                    showMessage('Error: ' + data.error, 'error');
-                }
-            } catch (error) {
-                showMessage('Error: ' + error.message, 'error');
-            }
+        } catch (err) {
+            showMessage('Error: ' + err.message, 'error');
+        } finally {
+            btn.disabled = false;
+            btn.textContent = 'Send';
         }
-
-        function showMessage(message, type) {
-            const container = document.getElementById('message-container');
-            const div = document.createElement('div');
-            div.className = `message ${type}`;
-            div.textContent = message;
-            container.appendChild(div);
-
-            setTimeout(() => {
-                div.remove();
-            }, 5000);
-        }
-
-        function escapeHtml(text) {
-            const div = document.createElement('div');
-            div.textContent = text;
-            return div.innerHTML;
-        }
-
-        function formatDuration(seconds) {
-            const h = Math.floor(seconds / 3600);
-            const m = Math.floor((seconds % 3600) / 60);
-            const s = Math.floor(seconds % 60);
-
-            if (h > 0) {
-                return `${h}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
-            }
-            return `${m}:${s.toString().padStart(2, '0')}`;
-        }
-
-        function formatBytes(bytes) {
-            if (bytes === 0) return '0 Bytes';
-
-            const k = 1024;
-            const sizes = ['Bytes', 'KB', 'MB', 'GB'];
-            const i = Math.floor(Math.log(bytes) / Math.log(k));
-
-            return Math.round(bytes / Math.pow(k, i) * 100) / 100 + ' ' + sizes[i];
-        }
-
-        function formatDate(dateStr) {
-            const date = new Date(dateStr);
-            return date.toLocaleDateString() + ' ' + date.toLocaleTimeString();
-        }
-
-        // Instapaper form submission
-        document.getElementById('instapaper-form').addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const url = document.getElementById('instapaper-url-input').value.trim();
-            const btn = document.getElementById('instapaper-btn');
-
-            if (!url) return;
-
-            btn.disabled = true;
-            btn.textContent = 'Sending...';
-
-            try {
-                const response = await fetch('/api/instapaper', {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({url, api_key: API_KEY})
-                });
-
-                const data = await response.json();
-
-                if (data.success) {
-                    let msg = `Sent to Instapaper: ${escapeHtml(data.title)}`;
-                    if (data.article_url) {
-                        msg += ` — <a href="${escapeHtml(data.article_url)}" target="_blank">View article</a>`;
-                    }
-                    const container = document.getElementById('message-container');
-                    const div = document.createElement('div');
-                    div.className = 'message success';
-                    div.innerHTML = msg;
-                    container.appendChild(div);
-                    setTimeout(() => div.remove(), 8000);
-                    document.getElementById('instapaper-url-input').value = '';
-                } else {
-                    showMessage('Error: ' + data.error, 'error');
-                }
-            } catch (error) {
-                showMessage('Error: ' + error.message, 'error');
-            } finally {
-                btn.disabled = false;
-                btn.textContent = 'Send to Instapaper';
-            }
-        });
-    </script>
-</body>
-</html>
+    });
+</script>
+{% endblock %}
