@@ -513,7 +513,7 @@ def republish_article(article_id):
 @login_required
 def articles_admin():
     """Admin page for managing articles (requires authentication)"""
-    return render_template('articles.html', base_url=Config.BASE_URL)
+    return render_template('articles.html', base_url=Config.BASE_URL, api_key=Config.API_KEY)
 
 
 @app.route('/articles/<article_id>')

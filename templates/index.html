@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% block title %}Queue — Listen Later{% endblock %}
+{% block title %}Listen — Listen Later{% endblock %}
 
 {% block content %}
 <div class="page-header">
-    <h2>Queue</h2>
+    <h2>Listen</h2>
     <p>Save audio from anywhere — it'll be waiting in your podcast app.</p>
 </div>
 
@@ -54,14 +54,6 @@
             </a>
         </div>
 
-        <div class="setup-card">
-            <h3>Send to Instapaper</h3>
-            <p>Save a PDF or web page — it'll be auto-converted and hosted as an article.</p>
-            <form id="instapaper-form" class="instapaper-row">
-                <input type="url" id="instapaper-url-input" placeholder="https://example.com/article-or.pdf" required>
-                <button type="submit" id="instapaper-btn" class="btn btn-ghost btn-sm">Send</button>
-            </form>
-        </div>
     </div>
 </div>
 {% endblock %}
@@ -186,34 +178,5 @@
         document.getElementById('setup-panel').classList.toggle('open');
     }
 
-    document.getElementById('instapaper-form').addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const url = document.getElementById('instapaper-url-input').value.trim();
-        const btn = document.getElementById('instapaper-btn');
-        if (!url) return;
-        btn.disabled = true;
-        btn.textContent = 'Sending…';
-        try {
-            const r = await fetch('/api/instapaper', {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({url, api_key: API_KEY})
-            });
-            const d = await r.json();
-            if (d.success) {
-                let msg = `Sent: ${escapeHtml(d.title)}`;
-                if (d.article_url) msg += ` — <a href="${escapeHtml(d.article_url)}" target="_blank">View</a>`;
-                showMessage(msg, 'success', true);
-                document.getElementById('instapaper-url-input').value = '';
-            } else {
-                showMessage('Error: ' + d.error, 'error');
-            }
-        } catch (err) {
-            showMessage('Error: ' + err.message, 'error');
-        } finally {
-            btn.disabled = false;
-            btn.textContent = 'Send';
-        }
-    });
 </script>
 {% endblock %}

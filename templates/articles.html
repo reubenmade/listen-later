@@ -1,11 +1,16 @@
 {% extends "base.html" %}
-{% block title %}Articles — Listen Later{% endblock %}
+{% block title %}Read — Listen Later{% endblock %}
 
 {% block content %}
 <div class="page-header">
-    <h2>Articles</h2>
-    <p>Hosted HTML articles — created via API, managed here.</p>
+    <h2>Read</h2>
+    <p>Save a URL to host it as an article — PDFs and web pages welcome.</p>
 </div>
+
+<form id="instapaper-form" class="add-bar">
+    <input type="url" id="instapaper-url-input" placeholder="Paste a URL — article, PDF, or web page…" required>
+    <button type="submit" id="instapaper-btn" class="btn btn-primary">Save as Article</button>
+</form>
 
 <div id="message-container"></div>
 
@@ -19,8 +24,40 @@
 {% block scripts %}
 <script>
     let articles = [];
+    const API_KEY = '{{ api_key }}';
 
     loadArticles();
+
+    document.getElementById('instapaper-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const url = document.getElementById('instapaper-url-input').value.trim();
+        const btn = document.getElementById('instapaper-btn');
+        if (!url) return;
+        btn.disabled = true;
+        btn.textContent = 'Saving…';
+        try {
+            const r = await fetch('/api/instapaper', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({url, api_key: API_KEY})
+            });
+            const d = await r.json();
+            if (d.success) {
+                let msg = `Saved: ${escapeHtml(d.title)}`;
+                if (d.article_url) msg += ` — <a href="${escapeHtml(d.article_url)}" target="_blank">View</a>`;
+                showMessage(msg, 'success', true);
+                document.getElementById('instapaper-url-input').value = '';
+                loadArticles();
+            } else {
+                showMessage('Error: ' + d.error, 'error');
+            }
+        } catch (err) {
+            showMessage('Error: ' + err.message, 'error');
+        } finally {
+            btn.disabled = false;
+            btn.textContent = 'Save as Article';
+        }
+    });
 
     async function loadArticles() {
         try {
@@ -33,7 +70,7 @@
     function renderArticles() {
         const c = document.getElementById('articles-container');
         if (articles.length === 0) {
-            c.innerHTML = '<div class="empty-state">No articles yet. Articles are created via the API.</div>';
+            c.innerHTML = '<div class="empty-state">No articles yet. Paste a URL above to save one.</div>';
             return;
         }
         c.innerHTML = articles.map(a => {
