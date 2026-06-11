@@ -2,6 +2,20 @@
 {% block title %}Listen — Listen Later{% endblock %}
 
 {% block content %}
+<div id="transcript-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.55); z-index:1000; padding:24px; box-sizing:border-box; overflow-y:auto;">
+    <div style="background:var(--bg-card,#fff); border-radius:12px; max-width:680px; margin:auto; padding:24px; position:relative;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+            <h3 id="transcript-modal-title" style="margin:0; font-size:1rem;">Transcript</h3>
+            <button onclick="closeTranscriptModal()" class="btn btn-ghost btn-sm">✕ Close</button>
+        </div>
+        <pre id="transcript-modal-text" style="white-space:pre-wrap; word-break:break-word; max-height:60vh; overflow-y:auto; font-family:inherit; font-size:0.9rem; line-height:1.6; margin:0 0 16px; padding:12px; background:var(--bg-base,#f5f0eb); border-radius:8px;"></pre>
+        <div style="display:flex; gap:8px;">
+            <button onclick="copyTranscript()" class="btn btn-ghost btn-sm" id="copy-btn">Copy</button>
+            <a id="transcript-download-link" class="btn btn-ghost btn-sm" download>Download .txt</a>
+        </div>
+    </div>
+</div>
+
 <div class="page-header">
     <h2>Listen</h2>
     <p>Save audio from anywhere — it'll be waiting in your podcast app.</p>
@@ -62,6 +76,8 @@
 <script>
     let items = [];
     const API_KEY = '{{ api_key }}';
+    const DEFAULT_VIDEO_TTL = {{ video_retention_days }};
+    const TRANSCRIPTION_ENABLED = {{ 'true' if transcription_enabled else 'false' }};
 
     loadItems();
     setInterval(loadItems, 5000);
@@ -129,11 +145,18 @@
                 ` : ''}
                 <div class="item-actions">
                     ${item.status === 'completed' ? `
-                        <a href="/audio/${encodeURIComponent(item.file_path)}" class="btn btn-success btn-sm" download>Download</a>
+                        <a href="/audio/${encodeURIComponent(item.file_path)}" class="btn btn-success btn-sm" download>Download MP3</a>
                     ` : ''}
                     ${item.status === 'failed' ? `
                         <button class="btn btn-ghost btn-sm" onclick="showManualForm(${item.id})">Try manual URL</button>
                     ` : ''}
+                    <span style="display:inline-flex; align-items:center; gap:4px;">
+                        <select id="mp4-ttl-${item.id}" style="height:28px; font-size:0.78rem; border:1px solid var(--border,#ddd); border-radius:6px; padding:0 4px; background:var(--bg-card,#fff); cursor:pointer;">
+                            ${[1,3,7,14,30].map(d => `<option value="${d}"${d === DEFAULT_VIDEO_TTL ? ' selected' : ''}>${d}d</option>`).join('')}
+                        </select>
+                        <button class="btn btn-ghost btn-sm" onclick="queueMp4(${item.id}, '${escapeHtml(item.url)}')">Get MP4</button>
+                    </span>
+                    ${TRANSCRIPTION_ENABLED && item.status === 'completed' ? renderTranscriptBtn(item) : ''}
                     <button class="btn btn-danger btn-sm" onclick="deleteItem(${item.id})">Delete</button>
                 </div>
             </div>
@@ -177,6 +200,102 @@
         document.getElementById('setup-toggle').classList.toggle('open');
         document.getElementById('setup-panel').classList.toggle('open');
     }
+
+    function renderTranscriptBtn(item) {
+        const s = item.transcript_status;
+        if (!s) {
+            return `<button class="btn btn-ghost btn-sm" onclick="requestTranscript(${item.id})">Transcribe</button>`;
+        }
+        if (s === 'queued') {
+            return `<span class="badge" style="background:#e8f4fd;color:#2980b9;font-size:0.7rem;">Transcript queued</span>`;
+        }
+        if (s === 'processing') {
+            return `<span class="badge" style="background:#fff3cd;color:#856404;font-size:0.7rem;">Transcribing…</span>`;
+        }
+        if (s === 'completed') {
+            return `<button class="btn btn-ghost btn-sm" onclick="viewTranscript(${item.id})">View Transcript</button>`;
+        }
+        if (s === 'failed') {
+            return `<button class="btn btn-ghost btn-sm" onclick="requestTranscript(${item.id})" title="Retry transcription">Retry Transcript</button>`;
+        }
+        return '';
+    }
+
+    async function queueMp4(itemId, url) {
+        const ttl = parseInt(document.getElementById(`mp4-ttl-${itemId}`).value, 10);
+        try {
+            const r = await fetch('/api/videos', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({url, ttl_days: ttl})
+            });
+            const d = await r.json();
+            if (d.success) {
+                showMessage(`MP4 queued — kept for ${ttl} day${ttl !== 1 ? 's' : ''}. Check the Watch tab.`, 'success');
+            } else {
+                showMessage('Error: ' + d.error, 'error');
+            }
+        } catch (err) {
+            showMessage('Error: ' + err.message, 'error');
+        }
+    }
+
+    async function requestTranscript(itemId) {
+        try {
+            const r = await fetch(`/api/items/${itemId}/transcribe`, { method: 'POST' });
+            const d = await r.json();
+            if (d.success) {
+                showMessage('Queued for transcription — this may take a few minutes.', 'success');
+                loadItems();
+            } else {
+                showMessage('Error: ' + d.error, 'error');
+            }
+        } catch (err) {
+            showMessage('Error: ' + err.message, 'error');
+        }
+    }
+
+    async function viewTranscript(itemId) {
+        try {
+            const r = await fetch(`/api/items/${itemId}/transcript`);
+            const d = await r.json();
+            if (!d.success) { showMessage('Error: ' + d.error, 'error'); return; }
+
+            const text = d.transcript.text || '(empty transcript)';
+            const item = items.find(i => i.id === itemId);
+            const title = item ? (item.title || 'Untitled') : 'Transcript';
+            document.getElementById('transcript-modal-title').textContent = title;
+            document.getElementById('transcript-modal-text').textContent = text;
+
+            const blob = new Blob([text], {type: 'text/plain'});
+            const dl = document.getElementById('transcript-download-link');
+            dl.href = URL.createObjectURL(blob);
+            dl.download = `transcript-${itemId}.txt`;
+
+            document.getElementById('transcript-modal').style.display = 'block';
+            document.body.style.overflow = 'hidden';
+        } catch (err) {
+            showMessage('Error: ' + err.message, 'error');
+        }
+    }
+
+    function closeTranscriptModal() {
+        document.getElementById('transcript-modal').style.display = 'none';
+        document.body.style.overflow = '';
+    }
+
+    function copyTranscript() {
+        const text = document.getElementById('transcript-modal-text').textContent;
+        navigator.clipboard.writeText(text).then(() => {
+            const btn = document.getElementById('copy-btn');
+            btn.textContent = 'Copied!';
+            setTimeout(() => { btn.textContent = 'Copy'; }, 2000);
+        });
+    }
+
+    document.getElementById('transcript-modal').addEventListener('click', function(e) {
+        if (e.target === this) closeTranscriptModal();
+    });
 
 </script>
 {% endblock %}

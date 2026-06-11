@@ -41,6 +41,15 @@ class Config:
     INSTAPAPER_USERNAME = os.environ.get('INSTAPAPER_USERNAME')
     INSTAPAPER_PASSWORD = os.environ.get('INSTAPAPER_PASSWORD')
 
+    # Video download retention (days before auto-delete)
+    VIDEO_RETENTION_DAYS = int(os.environ.get('VIDEO_RETENTION_DAYS', 7))
+
+    # Transcription (faster-whisper)
+    TRANSCRIPTION_ENABLED = os.environ.get('TRANSCRIPTION_ENABLED', 'true').lower() == 'true'
+    WHISPER_MODEL = os.environ.get('WHISPER_MODEL', 'base')
+    WHISPER_MODEL_DIR = os.environ.get('WHISPER_MODEL_DIR', '/app/data/whisper_models')
+    WHISPER_LANGUAGE = os.environ.get('WHISPER_LANGUAGE')  # None = auto-detect
+
     # Rate limiting
     RATE_LIMIT_ENABLED = os.environ.get('RATE_LIMIT_ENABLED', 'true').lower() == 'true'
     RATE_LIMIT_SAVE = os.environ.get('RATE_LIMIT_SAVE', '10 per minute')  # /api/save rate limit

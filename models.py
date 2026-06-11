@@ -95,6 +95,24 @@ class Database:
             CREATE INDEX IF NOT EXISTS idx_videos_expires_at ON videos(expires_at)
         ''')
 
+        # Create transcripts table for Whisper transcription jobs
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS transcripts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                item_id INTEGER NOT NULL UNIQUE,
+                status TEXT DEFAULT 'queued',
+                text_content TEXT,
+                file_path TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                completed_at TIMESTAMP,
+                error_message TEXT
+            )
+        ''')
+
+        cursor.execute('''
+            CREATE INDEX IF NOT EXISTS idx_transcripts_status ON transcripts(status)
+        ''')
+
         conn.commit()
         conn.close()
 
@@ -126,11 +144,18 @@ class Database:
         return dict(row) if row else None
 
     def get_all_items(self) -> List[Dict[str, Any]]:
-        """Get all items, ordered by creation date (newest first)"""
+        """Get all items with transcript status, ordered by creation date (newest first)"""
         conn = self.get_connection()
         cursor = conn.cursor()
 
-        cursor.execute('SELECT * FROM items ORDER BY created_at DESC')
+        cursor.execute('''
+            SELECT items.*,
+                   transcripts.id as transcript_id,
+                   transcripts.status as transcript_status
+            FROM items
+            LEFT JOIN transcripts ON items.id = transcripts.item_id
+            ORDER BY items.created_at DESC
+        ''')
         rows = cursor.fetchall()
         conn.close()
 
@@ -450,6 +475,97 @@ class Database:
         conn.close()
 
         return [dict(row) for row in rows]
+
+    # Transcript methods for Whisper transcription
+
+    def get_transcript_by_item(self, item_id: int) -> Optional[Dict[str, Any]]:
+        """Get transcript for an item (if any)"""
+        conn = self.get_connection()
+        cursor = conn.cursor()
+        cursor.execute('SELECT * FROM transcripts WHERE item_id = ?', (item_id,))
+        row = cursor.fetchone()
+        conn.close()
+        return dict(row) if row else None
+
+    def add_or_requeue_transcript(self, item_id: int) -> int:
+        """Create a transcript request, or reset an existing one back to queued"""
+        conn = self.get_connection()
+        cursor = conn.cursor()
+
+        cursor.execute('SELECT id FROM transcripts WHERE item_id = ?', (item_id,))
+        row = cursor.fetchone()
+
+        if row:
+            transcript_id = row['id']
+            cursor.execute('''
+                UPDATE transcripts
+                SET status = 'queued', error_message = NULL, text_content = NULL,
+                    file_path = NULL, completed_at = NULL, created_at = CURRENT_TIMESTAMP
+                WHERE id = ?
+            ''', (transcript_id,))
+        else:
+            cursor.execute(
+                'INSERT INTO transcripts (item_id, status) VALUES (?, ?)',
+                (item_id, 'queued')
+            )
+            transcript_id = cursor.lastrowid
+
+        conn.commit()
+        conn.close()
+        return transcript_id
+
+    def get_next_queued_transcript(self) -> Optional[Dict[str, Any]]:
+        """Get the next transcript job to process"""
+        conn = self.get_connection()
+        cursor = conn.cursor()
+        cursor.execute('''
+            SELECT * FROM transcripts
+            WHERE status = 'queued'
+            ORDER BY created_at ASC
+            LIMIT 1
+        ''')
+        row = cursor.fetchone()
+        conn.close()
+        return dict(row) if row else None
+
+    def update_transcript_status(self, transcript_id: int, status: str, error_message: Optional[str] = None):
+        """Update transcript status"""
+        conn = self.get_connection()
+        cursor = conn.cursor()
+
+        if status == 'failed' and error_message:
+            cursor.execute('''
+                UPDATE transcripts SET status = ?, error_message = ? WHERE id = ?
+            ''', (status, error_message, transcript_id))
+        else:
+            cursor.execute(
+                'UPDATE transcripts SET status = ? WHERE id = ?',
+                (status, transcript_id)
+            )
+
+        conn.commit()
+        conn.close()
+
+    def update_transcript_result(self, transcript_id: int, text_content: str, file_path: str):
+        """Save completed transcript text and file path"""
+        conn = self.get_connection()
+        cursor = conn.cursor()
+        cursor.execute('''
+            UPDATE transcripts
+            SET status = 'completed', text_content = ?, file_path = ?,
+                completed_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+        ''', (text_content, file_path, transcript_id))
+        conn.commit()
+        conn.close()
+
+    def delete_transcript_by_item(self, item_id: int):
+        """Delete transcript for an item"""
+        conn = self.get_connection()
+        cursor = conn.cursor()
+        cursor.execute('DELETE FROM transcripts WHERE item_id = ?', (item_id,))
+        conn.commit()
+        conn.close()
 
     def delete_expired_articles(self) -> int:
         """Delete expired articles, returns count of deleted articles"""

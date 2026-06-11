@@ -13,12 +13,22 @@ from mutagen.oggvorbis import OggVorbis
 from models import Database
 from config import Config
 
+try:
+    from faster_whisper import WhisperModel
+    WHISPER_AVAILABLE = True
+except ImportError:
+    WhisperModel = None
+    WHISPER_AVAILABLE = False
+
 log_format = '%(asctime)s - %(name)s - %(levelname)s - %(message)s'
 logging.basicConfig(
     level=getattr(logging, Config.LOG_LEVEL),
     format=log_format
 )
 logger = logging.getLogger(__name__)
+
+if not WHISPER_AVAILABLE:
+    logger.warning("faster-whisper not installed — transcription unavailable")
 
 # Add file handler for log persistence (shared across services via volume)
 if Config.LOG_FILE_PATH:
@@ -42,6 +52,7 @@ class DownloadWorker:
         self.db = Database()
         self.audio_dir = Path(Config.AUDIO_DIR)
         self.audio_dir.mkdir(exist_ok=True)
+        self._whisper_model = None
         logger.info(f"Download worker initialized. Audio directory: {self.audio_dir}")
 
     def run(self):
@@ -62,6 +73,14 @@ class DownloadWorker:
                     logger.info(f"Processing video {video['id']}: {video['url']}")
                     self.process_video(video)
                     continue
+
+                # Process queued transcription jobs
+                if Config.TRANSCRIPTION_ENABLED and WHISPER_AVAILABLE:
+                    transcript = self.db.get_next_queued_transcript()
+                    if transcript:
+                        logger.info(f"Processing transcript {transcript['id']} for item {transcript['item_id']}")
+                        self.process_transcript(transcript)
+                        continue
 
                 # Clean up expired videos
                 self.cleanup_expired_videos()
@@ -452,6 +471,62 @@ class DownloadWorker:
             if file.suffix.lower() in ['.mp4', '.mkv', '.webm'] and not file.suffix.lower().endswith('.json'):
                 return file
         return None
+
+    def get_whisper_model(self):
+        """Lazy-load and cache the Whisper model"""
+        if self._whisper_model is None:
+            model_dir = Path(Config.WHISPER_MODEL_DIR)
+            model_dir.mkdir(parents=True, exist_ok=True)
+            logger.info(f"Loading Whisper model '{Config.WHISPER_MODEL}' (first use — may download)")
+            self._whisper_model = WhisperModel(
+                Config.WHISPER_MODEL,
+                device="cpu",
+                compute_type="int8",
+                download_root=str(model_dir)
+            )
+            logger.info("Whisper model ready")
+        return self._whisper_model
+
+    def process_transcript(self, transcript: Dict[str, Any]):
+        """Run Whisper transcription on a queued item's audio file"""
+        transcript_id = transcript['id']
+        item_id = transcript['item_id']
+
+        try:
+            self.db.update_transcript_status(transcript_id, 'processing')
+
+            item = self.db.get_item(item_id)
+            if not item or not item.get('file_path'):
+                raise Exception("No audio file found for this item")
+
+            audio_file = self.audio_dir / item['file_path']
+            if not audio_file.exists():
+                raise Exception(f"Audio file missing: {item['file_path']}")
+
+            logger.info(f"Transcribing {audio_file.name}")
+
+            model = self.get_whisper_model()
+            kwargs = {'beam_size': 5}
+            if Config.WHISPER_LANGUAGE:
+                kwargs['language'] = Config.WHISPER_LANGUAGE
+
+            segments, info = model.transcribe(str(audio_file), **kwargs)
+            logger.info(f"Detected language: {info.language} ({info.language_probability:.0%})")
+
+            text_parts = [seg.text.strip() for seg in segments if seg.text.strip()]
+            full_text = "\n".join(text_parts)
+
+            transcript_file = self.audio_dir / f"{item_id}_transcript.txt"
+            with open(transcript_file, 'w', encoding='utf-8') as f:
+                f.write(full_text)
+
+            self.db.update_transcript_result(transcript_id, full_text, transcript_file.name)
+            logger.info(f"Transcript complete for item {item_id}: {len(text_parts)} segments")
+
+        except Exception as e:
+            error_msg = str(e)
+            logger.error(f"Transcript failed for item {item_id}: {error_msg}")
+            self.db.update_transcript_status(transcript_id, 'failed', error_msg)
 
     def cleanup_expired_videos(self):
         """Remove expired video files"""

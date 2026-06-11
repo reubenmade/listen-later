@@ -177,7 +177,13 @@ def logout():
 @login_required
 def index():
     """Main web interface (requires authentication)"""
-    return render_template('index.html', base_url=Config.BASE_URL, api_key=Config.API_KEY)
+    return render_template(
+        'index.html',
+        base_url=Config.BASE_URL,
+        api_key=Config.API_KEY,
+        video_retention_days=Config.VIDEO_RETENTION_DAYS,
+        transcription_enabled=Config.TRANSCRIPTION_ENABLED,
+    )
 
 
 @app.route('/api/items', methods=['GET'])
@@ -242,6 +248,14 @@ def delete_item(item_id):
             if info_json.exists():
                 info_json.unlink()
 
+        # Delete transcript file and record if present
+        transcript = db.get_transcript_by_item(item_id)
+        if transcript and transcript.get('file_path'):
+            txt_file = Path(Config.AUDIO_DIR) / transcript['file_path']
+            if txt_file.exists():
+                txt_file.unlink()
+        db.delete_transcript_by_item(item_id)
+
         # Delete from database
         db.delete_item(item_id)
         logger.info(f"Deleted item {item_id}")
@@ -281,6 +295,72 @@ def set_manual_url(item_id):
 
     except Exception as e:
         logger.error(f"Error setting manual URL for item {item_id}: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@app.route('/api/items/<int:item_id>/transcribe', methods=['POST'])
+@login_required
+def request_transcript(item_id):
+    """Queue a transcription job for an audio item"""
+    try:
+        item = db.get_item(item_id)
+        if not item:
+            return jsonify({'success': False, 'error': 'Item not found'}), 404
+
+        if item['status'] != 'completed' or not item.get('file_path'):
+            return jsonify({'success': False, 'error': 'Item must be fully downloaded before transcribing'}), 400
+
+        transcript_id = db.add_or_requeue_transcript(item_id)
+        logger.info(f"Queued transcript {transcript_id} for item {item_id}")
+
+        return jsonify({'success': True, 'transcript_id': transcript_id, 'message': 'Queued for transcription'})
+
+    except Exception as e:
+        logger.error(f"Error queuing transcript for item {item_id}: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@app.route('/api/items/<int:item_id>/transcript', methods=['GET'])
+@login_required
+def get_transcript(item_id):
+    """Get transcript status and text for an item"""
+    try:
+        transcript = db.get_transcript_by_item(item_id)
+        if not transcript:
+            return jsonify({'success': False, 'error': 'No transcript found'}), 404
+
+        return jsonify({
+            'success': True,
+            'transcript': {
+                'id': transcript['id'],
+                'status': transcript['status'],
+                'text': transcript.get('text_content'),
+                'error_message': transcript.get('error_message'),
+                'completed_at': transcript.get('completed_at'),
+            }
+        })
+
+    except Exception as e:
+        logger.error(f"Error fetching transcript for item {item_id}: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@app.route('/api/items/<int:item_id>/transcript', methods=['DELETE'])
+@login_required
+def delete_transcript(item_id):
+    """Delete the transcript for an item"""
+    try:
+        transcript = db.get_transcript_by_item(item_id)
+        if transcript and transcript.get('file_path'):
+            txt_file = Path(Config.AUDIO_DIR) / transcript['file_path']
+            if txt_file.exists():
+                txt_file.unlink()
+
+        db.delete_transcript_by_item(item_id)
+        return jsonify({'success': True, 'message': 'Transcript deleted'})
+
+    except Exception as e:
+        logger.error(f"Error deleting transcript for item {item_id}: {e}")
         return jsonify({'success': False, 'error': str(e)}), 500
 
 
@@ -356,7 +436,10 @@ def add_video():
         if not url.startswith(('http://', 'https://')):
             return jsonify({'success': False, 'error': 'Invalid URL'}), 400
 
-        video_id = db.add_video(url, ttl_days=1)
+        ttl_days = data.get('ttl_days', Config.VIDEO_RETENTION_DAYS)
+        if not isinstance(ttl_days, int) or ttl_days < 1 or ttl_days > 365:
+            ttl_days = Config.VIDEO_RETENTION_DAYS
+        video_id = db.add_video(url, ttl_days=ttl_days)
         logger.info(f"Added video {video_id}: {url}")
 
         return jsonify({
