@@ -569,6 +569,17 @@ def list_articles():
         return jsonify({'success': False, 'error': str(e)}), 500
 
 
+@app.route('/api/articles/<article_id>/archive', methods=['POST'])
+@login_required
+def archive_article(article_id):
+    try:
+        if db.archive_article(article_id):
+            return jsonify({'success': True})
+        return jsonify({'success': False, 'error': 'Not found'}), 404
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
 @app.route('/api/articles/<article_id>/republish', methods=['POST'])
 @login_required
 def republish_article(article_id):

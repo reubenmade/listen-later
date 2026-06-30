@@ -80,6 +80,11 @@ class Database:
         except Exception:
             pass
 
+        try:
+            cursor.execute("ALTER TABLE articles ADD COLUMN archived INTEGER DEFAULT 0")
+        except Exception:
+            pass
+
         # Create videos table for temporary MP4 downloads
         cursor.execute('''
             CREATE TABLE IF NOT EXISTS videos (
@@ -351,15 +356,24 @@ class Database:
         return dict(row) if row else None
 
     def get_all_articles(self) -> List[Dict[str, Any]]:
-        """Get all articles for admin view, ordered by creation date (newest first)"""
+        """Get all non-archived articles for admin view, ordered by creation date (newest first)"""
         conn = self.get_connection()
         cursor = conn.cursor()
 
-        cursor.execute('SELECT * FROM articles ORDER BY created_at DESC')
+        cursor.execute('SELECT * FROM articles WHERE archived = 0 OR archived IS NULL ORDER BY created_at DESC')
         rows = cursor.fetchall()
         conn.close()
 
         return [dict(row) for row in rows]
+
+    def archive_article(self, article_id: str) -> bool:
+        conn = self.get_connection()
+        cursor = conn.cursor()
+        cursor.execute('UPDATE articles SET archived = 1 WHERE id = ?', (article_id,))
+        archived = cursor.rowcount > 0
+        conn.commit()
+        conn.close()
+        return archived
 
     def republish_article(self, article_id: str, ttl_days: int = 14) -> Optional[Dict[str, Any]]:
         """Republish an article by extending its expiration date"""

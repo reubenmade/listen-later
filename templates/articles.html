@@ -161,6 +161,7 @@
                 <div class="item-actions">
                     ${pub  ? `<button class="btn btn-ghost btn-sm" onclick="togglePreview('${a.id}')">Preview</button>` : ''}
                     ${!pub ? `<button class="btn btn-success btn-sm" onclick="republish('${a.id}')">Republish 14 days</button>` : ''}
+                    <button class="btn btn-ghost btn-sm" onclick="archiveArticle('${a.id}')">Archive</button>
                 </div>
                 ${pub ? `
                 <div class="article-preview" id="preview-${a.id}">
@@ -169,6 +170,15 @@
             </div>
             `;
         }).join('');
+    }
+
+    async function archiveArticle(id) {
+        try {
+            const r = await fetch(`/api/articles/${id}/archive`, { method: 'POST' });
+            const d = await r.json();
+            if (d.success) { articles = articles.filter(a => a.id !== id); renderArticles(); }
+            else showMessage('Error: ' + d.error, 'error');
+        } catch (err) { showMessage('Error: ' + err.message, 'error'); }
     }
 
     async function republish(id) {
