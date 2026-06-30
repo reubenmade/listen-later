@@ -804,7 +804,27 @@ def upload_pdf_article():
                 raw_html = convert_pdf_to_html(pdf_path)
                 article_html = clean_html(raw_html, title)
                 db.update_article(article_id, title=title, html=article_html, status='ready')
+                article_url = f"{Config.BASE_URL}/articles/{article_id}"
                 logger.info(f"PDF conversion complete: {title} -> {article_id}")
+
+                if Config.INSTAPAPER_USERNAME and Config.INSTAPAPER_PASSWORD:
+                    try:
+                        ip_response = requests.post(
+                            'https://www.instapaper.com/api/add',
+                            data={
+                                'username': Config.INSTAPAPER_USERNAME,
+                                'password': Config.INSTAPAPER_PASSWORD,
+                                'url': article_url,
+                                'title': title,
+                            },
+                            timeout=30
+                        )
+                        if ip_response.status_code in (200, 201):
+                            logger.info(f"Sent uploaded PDF to Instapaper: {title}")
+                        else:
+                            logger.error(f"Instapaper API returned {ip_response.status_code} for uploaded PDF: {title}")
+                    except Exception as ip_err:
+                        logger.error(f"Failed to send uploaded PDF to Instapaper: {ip_err}")
         except Exception as e:
             logger.error(f"Background PDF conversion failed for {article_id}: {e}")
             db.update_article(article_id, status='failed', error_message=str(e))
