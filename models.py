@@ -70,6 +70,16 @@ class Database:
         except Exception:
             pass  # Column already exists
 
+        try:
+            cursor.execute("ALTER TABLE articles ADD COLUMN status TEXT DEFAULT 'ready'")
+        except Exception:
+            pass
+
+        try:
+            cursor.execute('ALTER TABLE articles ADD COLUMN error_message TEXT')
+        except Exception:
+            pass
+
         # Create videos table for temporary MP4 downloads
         cursor.execute('''
             CREATE TABLE IF NOT EXISTS videos (
@@ -272,7 +282,7 @@ class Database:
 
     # Article methods for temporary HTML hosting
 
-    def add_article(self, title: str, html: str, ttl_days: int = 7, source_url: str = None) -> Dict[str, Any]:
+    def add_article(self, title: str, html: str, ttl_days: int = 7, source_url: str = None, status: str = 'ready') -> Dict[str, Any]:
         """Add a new article with temporary HTML content"""
         conn = self.get_connection()
         cursor = conn.cursor()
@@ -281,9 +291,9 @@ class Database:
         expires_at = datetime.utcnow() + timedelta(days=ttl_days)
 
         cursor.execute('''
-            INSERT INTO articles (id, title, html, expires_at, source_url)
-            VALUES (?, ?, ?, ?, ?)
-        ''', (article_id, title, html, expires_at.isoformat(), source_url))
+            INSERT INTO articles (id, title, html, expires_at, source_url, status)
+            VALUES (?, ?, ?, ?, ?, ?)
+        ''', (article_id, title, html, expires_at.isoformat(), source_url, status))
 
         conn.commit()
         conn.close()
@@ -293,6 +303,28 @@ class Database:
             'expires_at': expires_at.isoformat() + 'Z'
         }
 
+    def update_article(self, article_id: str, title: str = None, html: str = None,
+                       status: str = None, error_message: str = None):
+        """Update article fields after background processing"""
+        conn = self.get_connection()
+        cursor = conn.cursor()
+
+        updates, params = [], []
+        if title is not None:
+            updates.append('title = ?'); params.append(title)
+        if html is not None:
+            updates.append('html = ?'); params.append(html)
+        if status is not None:
+            updates.append('status = ?'); params.append(status)
+        if error_message is not None:
+            updates.append('error_message = ?'); params.append(error_message)
+
+        if updates:
+            params.append(article_id)
+            cursor.execute(f'UPDATE articles SET {", ".join(updates)} WHERE id = ?', params)
+            conn.commit()
+        conn.close()
+
     def get_article(self, article_id: str) -> Optional[Dict[str, Any]]:
         """Get an article by ID if it exists and hasn't expired"""
         conn = self.get_connection()
@@ -300,7 +332,7 @@ class Database:
 
         cursor.execute('''
             SELECT * FROM articles
-            WHERE id = ? AND datetime(expires_at) > datetime('now')
+            WHERE id = ? AND datetime(expires_at) > datetime('now') AND (status IS NULL OR status = 'ready')
         ''', (article_id,))
         row = cursor.fetchone()
         conn.close()

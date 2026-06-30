@@ -78,22 +78,47 @@
             formData.append('api_key', API_KEY);
             const r = await fetch('/api/articles/pdf', { method: 'POST', body: formData });
             const d = await r.json();
-            if (d.success) {
-                let msg = `Saved: ${escapeHtml(d.title)}`;
-                if (d.article_url) msg += ` — <a href="${escapeHtml(d.article_url)}" target="_blank">View</a>`;
-                showMessage(msg, 'success', true);
-                fileInput.value = '';
-                loadArticles();
-            } else {
-                showMessage('Error: ' + d.error, 'error');
-            }
+            if (!d.success) { showMessage('Error: ' + d.error, 'error'); return; }
+
+            fileInput.value = '';
+            btn.textContent = 'Converting…';
+            loadArticles();
+            pollArticleStatus(d.article_id, btn);
         } catch (err) {
             showMessage('Error: ' + err.message, 'error');
         } finally {
-            btn.disabled = false;
-            btn.textContent = 'Upload PDF';
+            // btn re-enabled in pollArticleStatus when done
         }
     });
+
+    async function pollArticleStatus(articleId, btn) {
+        const interval = setInterval(async () => {
+            try {
+                const r = await fetch(`/api/articles/${articleId}/status`);
+                const d = await r.json();
+                if (!d.success) { clearInterval(interval); btn.disabled = false; btn.textContent = 'Upload PDF'; return; }
+                if (d.status === 'ready') {
+                    clearInterval(interval);
+                    btn.disabled = false;
+                    btn.textContent = 'Upload PDF';
+                    let msg = `Saved: ${escapeHtml(d.title)}`;
+                    if (d.article_url) msg += ` — <a href="${escapeHtml(d.article_url)}" target="_blank">View</a>`;
+                    showMessage(msg, 'success', true);
+                    loadArticles();
+                } else if (d.status === 'failed') {
+                    clearInterval(interval);
+                    btn.disabled = false;
+                    btn.textContent = 'Upload PDF';
+                    showMessage('Conversion failed: ' + (d.error || 'unknown error'), 'error');
+                    loadArticles();
+                }
+            } catch (err) {
+                clearInterval(interval);
+                btn.disabled = false;
+                btn.textContent = 'Upload PDF';
+            }
+        }, 3000);
+    }
 
     async function loadArticles() {
         try {
@@ -110,13 +135,14 @@
             return;
         }
         c.innerHTML = articles.map(a => {
-            const pub = a.is_published;
-            const status = pub ? 'published' : 'expired';
+            const articleStatus = a.status || 'ready';
+            const pub = a.is_published && articleStatus === 'ready';
+            const status = articleStatus === 'pending' ? 'pending' : articleStatus === 'failed' ? 'failed' : pub ? 'published' : 'expired';
             return `
             <div class="item-card">
                 <div class="item-top">
                     <div class="item-title">${escapeHtml(a.title)}</div>
-                    <span class="badge badge-${status}">${pub ? 'Published' : 'Expired'}</span>
+                    <span class="badge badge-${status}">${articleStatus === 'pending' ? 'Converting…' : articleStatus === 'failed' ? 'Failed' : pub ? 'Published' : 'Expired'}</span>
                 </div>
                 ${a.source_url ? `
                 <div class="item-url">

@@ -1,5 +1,6 @@
 import os
 import logging
+import threading
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from functools import wraps
@@ -763,7 +764,7 @@ def send_to_instapaper():
 @require_api_key
 @limiter.limit(Config.RATE_LIMIT_SAVE)
 def upload_pdf_article():
-    """Upload a PDF file and convert it to a hosted article. (Requires API key)"""
+    """Upload a PDF file and convert it to a hosted article in the background. (Requires API key)"""
     import shutil
     import tempfile
 
@@ -781,38 +782,62 @@ def upload_pdf_article():
         return jsonify({'success': False, 'error': 'Calibre not installed (ebook-convert not found)'}), 503
 
     title = request.form.get('title', '').strip()
+    filename = file.filename
+    pdf_bytes = file.read()
 
-    try:
-        with tempfile.TemporaryDirectory() as tmpdir:
-            pdf_path = os.path.join(tmpdir, 'document.pdf')
-            file.save(pdf_path)
+    # Create a pending placeholder so we can return immediately
+    result = db.add_article(title or Path(filename).stem, '', ttl_days=30, status='pending')
+    article_id = result['id']
 
-            if not title:
-                title = extract_pdf_title(pdf_path)
-            if not title:
-                title = Path(file.filename).stem.replace('-', ' ').replace('_', ' ')
+    def convert_in_background(article_id, pdf_bytes, title, filename):
+        try:
+            with tempfile.TemporaryDirectory() as tmpdir:
+                pdf_path = os.path.join(tmpdir, 'document.pdf')
+                with open(pdf_path, 'wb') as f:
+                    f.write(pdf_bytes)
 
-            try:
+                if not title:
+                    title = extract_pdf_title(pdf_path)
+                if not title:
+                    title = Path(filename).stem.replace('-', ' ').replace('_', ' ')
+
                 raw_html = convert_pdf_to_html(pdf_path)
-            except Exception as e:
-                logger.error(f"Failed to convert PDF: {e}")
-                return jsonify({'success': False, 'error': f'PDF conversion failed: {str(e)}'}), 500
+                article_html = clean_html(raw_html, title)
+                db.update_article(article_id, title=title, html=article_html, status='ready')
+                logger.info(f"PDF conversion complete: {title} -> {article_id}")
+        except Exception as e:
+            logger.error(f"Background PDF conversion failed for {article_id}: {e}")
+            db.update_article(article_id, status='failed', error_message=str(e))
 
-            article_html = clean_html(raw_html, title)
-            result = db.add_article(title, article_html, ttl_days=30)
-            article_url = f"{Config.BASE_URL}/articles/{result['id']}"
+    threading.Thread(
+        target=convert_in_background,
+        args=(article_id, pdf_bytes, title, filename),
+        daemon=True
+    ).start()
 
-            logger.info(f"Uploaded PDF converted to article: {title} -> {article_url}")
-            return jsonify({
-                'success': True,
-                'title': title,
-                'article_url': article_url,
-                'expires_at': result['expires_at'],
-            })
+    return jsonify({
+        'success': True,
+        'article_id': article_id,
+        'status': 'pending',
+    })
 
-    except Exception as e:
-        logger.error(f"Error uploading PDF: {e}")
-        return jsonify({'success': False, 'error': str(e)}), 500
+
+@app.route('/api/articles/<article_id>/status', methods=['GET'])
+def get_article_status(article_id):
+    """Poll article conversion status (public — article_id is already a secret UUID)"""
+    article = db.get_article_admin(article_id)
+    if not article:
+        return jsonify({'success': False, 'error': 'Not found'}), 404
+
+    status = article.get('status') or 'ready'
+    article_url = f"{Config.BASE_URL}/articles/{article_id}" if status == 'ready' else None
+    return jsonify({
+        'success': True,
+        'status': status,
+        'title': article['title'],
+        'article_url': article_url,
+        'error': article.get('error_message'),
+    })
 
 
 if __name__ == '__main__':
