@@ -104,7 +104,7 @@ def require_api_key(f):
             return jsonify({'success': False, 'error': 'API key not configured'}), 500
 
         data = request.get_json() or {}
-        provided_key = data.get('api_key', '')
+        provided_key = data.get('api_key') or request.form.get('api_key', '')
 
         if provided_key != Config.API_KEY:
             logger.warning(f"Invalid API key attempt from {get_remote_address()}")
