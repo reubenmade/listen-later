@@ -52,6 +52,7 @@ if config_errors:
 app = Flask(__name__)
 app.config['AUDIO_DIR'] = Config.AUDIO_DIR
 app.config['SECRET_KEY'] = Config.SECRET_KEY
+app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024  # 50 MB upload limit
 
 # Initialize Flask-Login
 login_manager = LoginManager()
@@ -755,6 +756,62 @@ def send_to_instapaper():
 
     except Exception as e:
         logger.error(f"Error in send_to_instapaper: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@app.route('/api/articles/pdf', methods=['POST'])
+@require_api_key
+@limiter.limit(Config.RATE_LIMIT_SAVE)
+def upload_pdf_article():
+    """Upload a PDF file and convert it to a hosted article. (Requires API key)"""
+    import shutil
+    import tempfile
+
+    if 'file' not in request.files:
+        return jsonify({'success': False, 'error': 'No file provided'}), 400
+
+    file = request.files['file']
+    if not file.filename:
+        return jsonify({'success': False, 'error': 'No file selected'}), 400
+
+    if not file.filename.lower().endswith('.pdf'):
+        return jsonify({'success': False, 'error': 'Only PDF files are supported'}), 400
+
+    if not shutil.which('ebook-convert'):
+        return jsonify({'success': False, 'error': 'Calibre not installed (ebook-convert not found)'}), 503
+
+    title = request.form.get('title', '').strip()
+
+    try:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            pdf_path = os.path.join(tmpdir, 'document.pdf')
+            file.save(pdf_path)
+
+            if not title:
+                title = extract_pdf_title(pdf_path)
+            if not title:
+                title = Path(file.filename).stem.replace('-', ' ').replace('_', ' ')
+
+            try:
+                raw_html = convert_pdf_to_html(pdf_path)
+            except Exception as e:
+                logger.error(f"Failed to convert PDF: {e}")
+                return jsonify({'success': False, 'error': f'PDF conversion failed: {str(e)}'}), 500
+
+            article_html = clean_html(raw_html, title)
+            result = db.add_article(title, article_html, ttl_days=30)
+            article_url = f"{Config.BASE_URL}/articles/{result['id']}"
+
+            logger.info(f"Uploaded PDF converted to article: {title} -> {article_url}")
+            return jsonify({
+                'success': True,
+                'title': title,
+                'article_url': article_url,
+                'expires_at': result['expires_at'],
+            })
+
+    except Exception as e:
+        logger.error(f"Error uploading PDF: {e}")
         return jsonify({'success': False, 'error': str(e)}), 500
 
 
