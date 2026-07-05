@@ -3,9 +3,11 @@ import html as html_module
 import logging
 import mimetypes
 import os
+import re
 import subprocess
 import tempfile
 import zipfile
+from collections import Counter
 
 import requests
 from urllib.parse import urlparse
@@ -101,6 +103,51 @@ def convert_pdf_to_html(pdf_path: str) -> str:
         return html
 
 
+_PAGE_STAMP_RE = re.compile(
+    r'^\s*page\s+\d{1,4}(\s*(of|/)\s*\d{1,4})?\s*$|^\s*\d{1,4}\s*(of|/)\s*\d{1,4}\s*$',
+    re.IGNORECASE,
+)
+
+
+def _leaf_text_tags(soup):
+    """Innermost tags carrying their own text (no child element also has text)."""
+    for tag in soup.find_all(True):
+        if tag.name in ('img', 'br', 'hr'):
+            continue
+        if not tag.get_text(strip=True):
+            continue
+        if tag.find(lambda t: t.get_text(strip=True)):
+            continue
+        yield tag
+
+
+def _strip_running_boilerplate(soup, min_repeats=5, max_len=250):
+    """Drop running headers/footers/sidebars left over from PDF reflow.
+
+    A sidebar or running header printed on every physical page (often
+    rotated 90 degrees) sits outside Calibre's column-detection heuristics,
+    so it gets interleaved into the main text flow once per page instead of
+    being recognized as decoration. Genuine body paragraphs don't repeat
+    verbatim across many pages, so any short leaf of text repeated often
+    enough is treated as layout debris. Page-number stamps ("Page 12",
+    "12 of 86") are matched by pattern since the number differs per page.
+    """
+    leaves = list(_leaf_text_tags(soup))
+
+    counts = Counter()
+    for tag in leaves:
+        norm = re.sub(r'\s+', ' ', tag.get_text(strip=True)).strip().lower()
+        counts[norm] += 1
+
+    repeated = {norm for norm, n in counts.items() if n >= min_repeats and len(norm) <= max_len}
+
+    for tag in leaves:
+        text = tag.get_text(strip=True)
+        norm = re.sub(r'\s+', ' ', text).strip().lower()
+        if norm in repeated or _PAGE_STAMP_RE.match(text):
+            tag.decompose()
+
+
 def clean_html(html: str, title: str) -> str:
     """Clean Calibre HTML output and wrap in a minimal, readable document."""
     if not BS4_AVAILABLE:
@@ -119,6 +166,9 @@ def clean_html(html: str, title: str) -> str:
     # Unwrap spans (inline noise from Calibre)
     for span in soup.find_all('span'):
         span.unwrap()
+
+    # Remove running headers/footers/sidebars and page-number stamps
+    _strip_running_boilerplate(soup)
 
     # Remove empty block elements
     for tag in list(soup.find_all(True)):
