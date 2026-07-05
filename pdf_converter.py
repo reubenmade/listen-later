@@ -1,5 +1,7 @@
+import base64
 import html as html_module
 import logging
+import mimetypes
 import os
 import subprocess
 import tempfile
@@ -63,7 +65,13 @@ def extract_pdf_title(pdf_path: str) -> str | None:
 
 
 def convert_pdf_to_html(pdf_path: str) -> str:
-    """Convert a PDF to HTML string using Calibre (ebook-convert via HTMLZ)."""
+    """Convert a PDF to HTML string using Calibre (ebook-convert via HTMLZ).
+
+    HTMLZ stores images as separate files alongside index.html, referenced by
+    relative path. Since the served article is a standalone HTML blob with no
+    route to serve those files, images are inlined as base64 data URIs so the
+    document is self-contained.
+    """
     with tempfile.TemporaryDirectory() as tmpdir:
         htmlz_path = os.path.join(tmpdir, 'output.htmlz')
 
@@ -77,7 +85,20 @@ def convert_pdf_to_html(pdf_path: str) -> str:
 
         with zipfile.ZipFile(htmlz_path, 'r') as z:
             with z.open('index.html') as f:
-                return f.read().decode('utf-8', errors='replace')
+                html = f.read().decode('utf-8', errors='replace')
+
+            for name in z.namelist():
+                if name == 'index.html' or name.endswith('/'):
+                    continue
+                mime, _ = mimetypes.guess_type(name)
+                if not mime or not mime.startswith('image/'):
+                    continue
+                if name not in html:
+                    continue
+                data_uri = f"data:{mime};base64,{base64.b64encode(z.read(name)).decode('ascii')}"
+                html = html.replace(name, data_uri)
+
+        return html
 
 
 def clean_html(html: str, title: str) -> str:
