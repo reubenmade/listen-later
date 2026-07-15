@@ -24,7 +24,7 @@ services:
       - web
 
   web:
-    image: ghcr.io/iamareuben/listen-later:latest
+    image: ghcr.io/reubenmade/listen-later:latest
     pull_policy: always  # Always pull latest image
     ports:
       - "5000:5000"  # Expose for direct access (useful for debugging)
@@ -45,7 +45,7 @@ services:
     command: gunicorn --bind 0.0.0.0:5000 --workers 2 --timeout 120 app:app
 
   worker:
-    image: ghcr.io/iamareuben/listen-later:latest
+    image: ghcr.io/reubenmade/listen-later:latest
     pull_policy: always
     env_file: .env
     environment:
@@ -62,7 +62,7 @@ services:
       - web
 
   cleanup:
-    image: ghcr.io/iamareuben/listen-later:latest
+    image: ghcr.io/reubenmade/listen-later:latest
     pull_policy: always
     env_file: .env
     environment:
