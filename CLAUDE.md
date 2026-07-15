@@ -39,6 +39,10 @@ Example: `curl https://listen.iamareuben.xyz/logs/e62f9c10-c8a7-4809-9b60-b951ef
 - **Workaround**: Use the manual URL feature to provide a direct audio link
 - **Fix**: Rebuild the Docker image to get latest yt-dlp (pinned to `>=2025.1.7`)
 
+### "PDF conversion failed: ebook-convert failed" (IndexError in find_header_footer)
+- **Cause**: Calibre's PDF reflow engine (`ebook-convert`'s legacy input plugin) has a known bug where `find_header_footer()` in `reflow.py` crashes with `IndexError: list index out of range` on certain PDFs — the page-text list ends up shorter than the heuristic expects. Not fixable from app code; it's inside Calibre itself.
+- **Fix**: `convert_pdf_to_html()` in `pdf_converter.py` now falls back to `pdftotext -layout` (poppler-utils) when `ebook-convert` fails, producing plain paragraph HTML instead. Requires `poppler-utils` in the Docker image (added alongside `calibre`).
+
 ### Audio file not found (404)
 - **Cause**: File may have been cleaned up after CLEANUP_DAYS (default 30)
 - **Check**: Look at the `items` table to see if the file was deleted

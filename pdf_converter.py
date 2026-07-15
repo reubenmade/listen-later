@@ -62,8 +62,38 @@ def extract_pdf_title(pdf_path: str) -> str | None:
     return None
 
 
+def _pdftotext_fallback(pdf_path: str, original_error: str) -> str:
+    """Fallback extraction via poppler's pdftotext, used when Calibre's PDF
+    reflow engine crashes (e.g. IndexError in find_header_footer on certain
+    PDFs). Produces plain paragraphs rather than Calibre's richer HTML."""
+    try:
+        result = subprocess.run(
+            ['pdftotext', '-layout', pdf_path, '-'],
+            capture_output=True, text=True, timeout=60
+        )
+    except FileNotFoundError:
+        raise RuntimeError(f"ebook-convert failed and pdftotext fallback is unavailable: {original_error}")
+
+    if result.returncode != 0:
+        raise RuntimeError(
+            f"ebook-convert failed ({original_error}); pdftotext fallback also failed: {result.stderr.strip()}"
+        )
+
+    paragraphs = [p.strip() for p in result.stdout.split('\n\n') if p.strip()]
+    if not paragraphs:
+        raise RuntimeError(f"ebook-convert failed ({original_error}); pdftotext fallback produced no extractable text")
+
+    body = ''.join(f'<p>{html_module.escape(p)}</p>' for p in paragraphs)
+    return f'<body>{body}</body>'
+
+
 def convert_pdf_to_html(pdf_path: str) -> str:
-    """Convert a PDF to HTML string using Calibre (ebook-convert via HTMLZ)."""
+    """Convert a PDF to HTML string using Calibre (ebook-convert via HTMLZ).
+
+    Falls back to pdftotext if ebook-convert fails, since Calibre's PDF
+    reflow engine has known crashes (IndexError in find_header_footer) on
+    certain PDFs.
+    """
     with tempfile.TemporaryDirectory() as tmpdir:
         htmlz_path = os.path.join(tmpdir, 'output.htmlz')
 
@@ -73,7 +103,9 @@ def convert_pdf_to_html(pdf_path: str) -> str:
         )
 
         if result.returncode != 0:
-            raise RuntimeError(f"ebook-convert failed: {result.stderr.strip()}")
+            error = result.stderr.strip()
+            logger.warning(f"ebook-convert failed, falling back to pdftotext: {error}")
+            return _pdftotext_fallback(pdf_path, error)
 
         with zipfile.ZipFile(htmlz_path, 'r') as z:
             with z.open('index.html') as f:

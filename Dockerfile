@@ -2,11 +2,14 @@ FROM python:3.11-slim
 
 # ffmpeg includes ffprobe needed for audio codec detection
 # calibre provides ebook-convert and ebook-meta for PDF conversion
+# poppler-utils provides pdftotext, used as a fallback when Calibre's PDF
+# reflow engine crashes on certain malformed/edge-case PDFs
 ENV QT_QPA_PLATFORM=offscreen
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg \
     calibre \
+    poppler-utils \
     libxml2-dev \
     libxslt1-dev \
     gcc \
