@@ -59,6 +59,26 @@ Example: `curl https://listen.iamareuben.xyz/logs/e62f9c10-c8a7-4809-9b60-b951ef
     reference lists use a hanging indent (the inverse). See `reflow()`.
 - **Measured**: journal article 40 -> 100, thesis 28 -> 88 (`pdf_quality.score_html`).
 
+### Paragraph's last line orphaned into its own block ("hanging lines")
+- **Cause**: a line's font size was the plain median of its span sizes. A line
+  ending in a superscript footnote marker — `safeguard'.13` — has spans at 12pt
+  and 8pt, so the median called the whole line 10pt. Against the 12pt line above
+  it that reads as a style change, which blocks the join and orphans the
+  paragraph's final line. It hit every paragraph ending in a footnote reference:
+  48 orphaned fragments in an 86-page thesis.
+- **Fix**: `lines_of()` weights size (and bold/italic) by **character count**,
+  not by span count, so a two-character superscript no longer outvotes the body
+  text. Thesis went 48 orphans -> 0, score 88 -> 100.
+
+### Bulleted lists run together as prose
+- **Cause**: Word and Symbol-font bullets sit in the Unicode private use area
+  (`\uf0b7` and friends). They render as tofu, carry no semantics, and the list
+  items were being joined into a single run-on paragraph.
+- **Fix**: PUA bullets are normalised to `\u2022`, a bullet always starts a new
+  item, and consecutive items render as `<ul>/<li>`. Regions containing bullets
+  skip the indent heuristics entirely — a wrapped continuation line sits flush
+  left and would otherwise look like a hanging indent and split off.
+
 ### Images missing from converted PDFs
 - **Cause**: Calibre's HTMLZ output is a zip of `index.html` *plus* an `images/`
   directory. `convert_pdf_to_html()` read only `index.html` and discarded the

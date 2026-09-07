@@ -48,6 +48,13 @@ except ImportError:  # pragma: no cover
 
 
 MIN_GAP_X = 10.0          # pt of clear vertical whitespace that counts as a gutter
+
+# Word and Symbol-font bullets land in the Unicode private use area, where they
+# render as tofu and read as nothing. Normalise them to a real bullet so list
+# items can be recognised and marked up.
+_PUA_BULLETS = "\uf0b7\uf0a7\uf06c\uf075\uf0d8\uf0fc\uf02d\uf0a8"
+BULLET = "\u2022"
+BULLET_CHARS = BULLET + "\u25cf\u25aa\u25e6\u2023\u2043\u00b7"
 MAX_IMAGE_WIDTH = 1400    # px; larger images are downscaled before embedding
 MAX_IMAGE_BYTES = 400_000 # re-encode anything bigger than this
 MAX_TOTAL_IMAGE_BYTES = 8_000_000
@@ -61,6 +68,8 @@ def _spans_of(line):
     runs = []
     for s in line["spans"]:
         text = s["text"].replace("­", "-")
+        for ch in _PUA_BULLETS:
+            text = text.replace(ch, BULLET)
         if not text:
             continue
         font = s["font"]
@@ -86,6 +95,17 @@ def lines_of(page, pageno):
             text = "".join(r[0] for r in runs).rstrip()
             if not text.strip():
                 continue
+            # Weight size and weight by character count, not by span count. A
+            # line ending in a superscript footnote marker ("safeguard'.13") has
+            # spans at 12pt and 8pt; a plain median calls the line 10pt, which
+            # reads as a style change against the 12pt line above it and orphans
+            # the paragraph's last line into a block of its own.
+            weighted = []
+            for span in spans:
+                weighted.extend([span["size"]] * max(1, len(span["text"].strip())))
+            bold_chars = sum(len(r[0]) for r in runs if r[1])
+            ital_chars = sum(len(r[0]) for r in runs if r[2])
+            total_chars = max(1, sum(len(r[0]) for r in runs))
             out.append({
                 "kind": "text",
                 "t": text,
@@ -93,9 +113,9 @@ def lines_of(page, pageno):
                 "pg": pageno,
                 "x0": l["bbox"][0], "x1": l["bbox"][2],
                 "y": l["bbox"][1], "y1": l["bbox"][3],
-                "sz": statistics.median([s["size"] for s in spans]),
-                "bold": all(r[1] for r in runs),
-                "ital": all(r[2] for r in runs),
+                "sz": statistics.median(weighted),
+                "bold": bold_chars > total_chars * 0.6,
+                "ital": ital_chars > total_chars * 0.6,
             })
     return out
 
@@ -283,11 +303,19 @@ def reflow(items):
     by_region = collections.defaultdict(list)
     for l in text:
         by_region[l.get("region", 0)].append(l)
+
+    # In a bulleted region only a bullet starts a new item, so the indent
+    # heuristics must not fire: a wrapped continuation line sits flush left and
+    # would otherwise be read as a hanging indent and split off its own item.
+    bullet_regions = {r for r, ls in by_region.items()
+                      if any(l["t"].lstrip()[:1] in BULLET_CHARS for l in ls)}
     col_mode = {c: classify(ls) for c, ls in by_col.items()}
     region_mode = {r: (classify(ls) if len(ls) >= 8 else None)
                    for r, ls in by_region.items()}
 
     def starts_paragraph(l):
+        if l.get("region", 0) in bullet_regions:
+            return False
         m = region_mode.get(l.get("region", 0)) or col_mode.get(l.get("col", 0), "gap")
         if m == "leading":
             return 2 < indent(l) < 30
@@ -321,6 +349,9 @@ def reflow(items):
                     jump = False
             short = prev["x1"] < shortcut.get(prev.get("col", 0), prev["x1"])
             hyphen = prev["t"].endswith("-")
+            if l["t"].lstrip()[:1] in BULLET_CHARS:
+                out.append(dict(l))      # a bullet always begins a new item
+                continue
             starts = starts_paragraph(l)
             if starts is None:
                 join = (not style
@@ -510,14 +541,34 @@ def render_html(data, title):
     """Render extracted blocks as a minimal, readable HTML document."""
     body_size = data.get("body_size") or 0
     parts = []
+    in_list = False
+
+    def close_list():
+        nonlocal in_list
+        if in_list:
+            parts.append("</ul>")
+            in_list = False
+
     for b in data["blocks"]:
         if b["kind"] == "image":
+            close_list()
             parts.append(f'<figure><img src="{b["src"]}" alt=""></figure>')
             continue
         inner = _runs_html(b["runs"])
         if not inner:
             continue
         text = b["t"].strip()
+
+        if text[:1] in BULLET_CHARS:
+            item = _runs_html([(r[0], r[1], r[2]) for r in b["runs"]]).lstrip()
+            item = item.lstrip("".join(BULLET_CHARS)).strip()
+            if not in_list:
+                parts.append("<ul>")
+                in_list = True
+            parts.append(f"<li>{item}</li>")
+            continue
+        close_list()
+
         big = b["sz"] >= body_size + 1.5
         heading = (len(text) < 140 and (big or (b["bold"] and len(text) < 90))
                    and not text.endswith("."))
@@ -526,6 +577,8 @@ def render_html(data, title):
             parts.append(f"<{level}>{inner}</{level}>")
         else:
             parts.append(f"<p>{inner}</p>")
+
+    close_list()
 
     if data.get("footnotes"):
         notes = "".join(f"<li>{html_module.escape(n)}</li>" for n in data["footnotes"])
