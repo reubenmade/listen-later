@@ -17,6 +17,14 @@ class Config:
     AUDIO_DIR = os.environ.get('AUDIO_DIR', 'audio')
     DATABASE_PATH = os.environ.get('DATABASE_PATH', 'listen_later.db')
 
+    # Source PDFs are kept after conversion so a poor conversion can be redone
+    # (by an agent, via the brief) without re-uploading the document.
+    PDF_DIR = os.environ.get('PDF_DIR', 'pdfs')
+
+    # Conversions scoring below this (0-100) are flagged in the UI as needing
+    # an agent to rework them. See pdf_quality.score_html().
+    PDF_QUALITY_THRESHOLD = int(os.environ.get('PDF_QUALITY_THRESHOLD', 70))
+
     # Auto-cleanup configuration (days)
     CLEANUP_DAYS = int(os.environ.get('CLEANUP_DAYS', 30))
 

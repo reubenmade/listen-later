@@ -39,6 +39,37 @@ Example: `curl https://listen.iamareuben.xyz/logs/e62f9c10-c8a7-4809-9b60-b951ef
 - **Workaround**: Use the manual URL feature to provide a direct audio link
 - **Fix**: Rebuild the Docker image to get latest yt-dlp (pinned to `>=2025.1.7`)
 
+### PDF layout is wrong: interleaved columns, or one paragraph per line
+- **Cause**: Calibre's PDF input plugin does not reflow. It emits one `<p>` per
+  physical line, and on a multi-column page it reads across the gutter, so
+  left- and right-column text is interleaved line by line. Footnotes get spliced
+  into the middle of sentences. On a journal article the result is unlistenable.
+- **Fix**: `pdf_layout.py` replaces Calibre for the text path. It reads glyph
+  geometry with PyMuPDF and rebuilds reading order with a recursive **XY-cut**
+  (split on the widest whitespace, vertical cuts before horizontal, so a column
+  gutter is never crossed), then rejoins wrapped lines into paragraphs.
+- **Three things that matter if you touch it**:
+  - Page furniture is stripped *before* layout analysis. A running head that
+    spans the gutter blocks every vertical cut and collapses the page back to
+    interleaved text.
+  - Right margins and indent behaviour are learned **per column region**, not
+    per page. Column identity comes from the *left* edge only — a group's right
+    edge is ragged in unjustified text.
+  - Paragraph marking is detected per region: body text indents the first line,
+    reference lists use a hanging indent (the inverse). See `reflow()`.
+- **Measured**: journal article 40 -> 100, thesis 28 -> 88 (`pdf_quality.score_html`).
+
+### Images missing from converted PDFs
+- **Cause**: Calibre's HTMLZ output is a zip of `index.html` *plus* an `images/`
+  directory. `convert_pdf_to_html()` read only `index.html` and discarded the
+  rest, so every `<img src="images/...">` pointed at a file that was never
+  written. Articles are served as a single HTML string from SQLite with no base
+  path, so those references could never resolve — the images were always broken,
+  not intermittently.
+- **Fix**: images are embedded as `data:` URIs. `pdf_layout` does this natively;
+  `_inline_htmlz_images()` does it for the Calibre fallback. Oversized images are
+  downscaled via Pillow (`_shrink`).
+
 ### "PDF conversion failed: ebook-convert failed" (IndexError in find_header_footer)
 - **Cause**: Calibre's PDF reflow engine (`ebook-convert`'s legacy input plugin) has a known bug where `find_header_footer()` in `reflow.py` crashes with `IndexError: list index out of range` on certain PDFs — the page-text list ends up shorter than the heuristic expects. Not fixable from app code; it's inside Calibre itself.
 - **Fix**: `convert_pdf_to_html()` in `pdf_converter.py` now falls back to `pdftotext -layout` (poppler-utils) when `ebook-convert` fails, producing plain paragraph HTML instead. Requires `poppler-utils` in the Docker image (added alongside `calibre`).
@@ -53,6 +84,71 @@ Example: `curl https://listen.iamareuben.xyz/logs/e62f9c10-c8a7-4809-9b60-b951ef
 - **Cause**: File may have been cleaned up after CLEANUP_DAYS (default 30)
 - **Check**: Look at the `items` table to see if the file was deleted
 
+## PDF conversion pipeline
+
+`pdf_to_article_html()` in `pdf_converter.py` tries, in order:
+
+1. **`pdf_layout.py`** (PyMuPDF) — layout-aware, handles multi-column. Primary.
+2. **Calibre** (`ebook-convert` via HTMLZ) — only if the layout path is missing
+   or scores below 55. Images are inlined here too.
+3. **`pdftotext`** (poppler) — last resort, plain paragraphs.
+
+Every result is scored 0-100 by `pdf_quality.score_html()`, which measures the
+*shape* of the extracted paragraphs: words per page (catches scanned PDFs),
+median paragraph length (catches line-per-paragraph reflow), share of paragraphs
+ending on sentence-final punctuation and share starting mid-sentence (both catch
+interleaved columns). The best-scoring attempt wins.
+
+A conversion that produces nothing usable is **not** recorded as `failed`. It
+becomes a live article scoring 0 with a placeholder body, so the source PDF,
+token and agent brief stay available — a scanned PDF is exactly the case an
+agent with OCR should pick up.
+
+## Reprocessing existing articles
+
+Every article with a retained source PDF, or a `source_url` pointing at one,
+shows a **Reprocess** button on the Read page
+(`POST /api/articles/<id>/reprocess`, admin session required). It re-runs
+conversion with the current extractor and reports the score change.
+
+This is how documents converted by an older version get brought forward — an
+article converted before the layout extractor existed goes from an unscored
+Calibre dump to a scored, reflowed one in place, without re-uploading. If the
+PDF was never retained it is re-downloaded from `source_url`, and retained from
+then on.
+
+It runs synchronously and swaps the HTML only once the new conversion is in
+hand, so the article stays readable at its URL throughout. The existing agent
+token is preserved, so a brief already handed to an agent keeps working.
+
+## Agent handoff for bad conversions
+
+When a conversion scores below `PDF_QUALITY_THRESHOLD` (default 70), the Read
+page shows a **"Copy agent brief"** button. It copies one URL. Paste that URL to
+an agent and it has everything it needs:
+
+    GET  /agent/<article_id>/<token>              # plain-text work order
+    GET  /agent/<article_id>/<token>/source.pdf   # the original PDF
+    GET  /agent/<article_id>/<token>/current.html # the current bad conversion
+    POST /agent/<article_id>/<token>/html         # {"html": "...", "title": "...", "notes": "..."}
+
+The brief (`agent_brief.py`) is plain text and self-contained: it names the
+document, lists the specific detected problems, gives conversion guidance aimed
+at text-to-speech reading, and embeds the exact curl commands with the token
+already in the URLs.
+
+Submitting replaces the article's HTML **at its existing URL**, so anything
+already saved to Instapaper picks up the improved version. The response returns
+the new score so the agent can check its own work, and the article is re-sent to
+Instapaper unless `resend_instapaper: false` is passed.
+
+The token is per-article (`secrets.token_urlsafe(24)`, compared with
+`secrets.compare_digest`). It can read and replace that one article and nothing
+else — it is deliberately **not** the global `API_KEY`. Submitted HTML is run
+through `sanitize_article_html()`, which strips scripts, embeds and
+`javascript:` URLs. The admin list API never returns the raw token, only the
+assembled brief URL, and only to a logged-in session.
+
 ## Environment Variables
 
 Required:
@@ -64,6 +160,8 @@ Required:
 Optional:
 - `LOGS_ACCESS_TOKEN` - UUID for accessing /logs endpoint
 - `CLEANUP_DAYS` - Days before files are deleted (default: 30)
+- `PDF_DIR` - Where source PDFs are retained for agent rework (default: `pdfs`)
+- `PDF_QUALITY_THRESHOLD` - Score below which an agent brief is offered (default: 70)
 - `LOG_LEVEL` - Logging verbosity (default: INFO)
 - `CLOUDFLARE_TUNNEL_TOKEN` - For cloudflared service
 - `YTDLP_COOKIES_FILE` - Netscape cookies.txt path, for YouTube bot checks

@@ -62,6 +62,23 @@ def main():
             except Exception as e:
                 logger.error(f"Error cleaning up video {video['id']}: {e}")
 
+        # Stored source PDFs are only useful while their article can still be
+        # reworked; drop the rest so the volume does not grow without bound.
+        pdf_dir = Path(Config.PDF_DIR)
+        if pdf_dir.is_dir():
+            keep = db.get_live_pdf_paths()
+            removed = 0
+            for pdf_file in pdf_dir.glob('*.pdf'):
+                if pdf_file.name in keep:
+                    continue
+                try:
+                    pdf_file.unlink()
+                    removed += 1
+                except Exception as e:
+                    logger.error(f"Error deleting stored PDF {pdf_file}: {e}")
+            if removed:
+                logger.info(f"Deleted {removed} stored source PDF(s) no longer needed")
+
         logger.info("Cleanup completed successfully")
         return 0
 

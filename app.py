@@ -1,10 +1,13 @@
 import os
+import json
 import logging
+import secrets
 import threading
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from functools import wraps
 import requests
+from html import escape as html_escape
 from flask import Flask, request, jsonify, render_template, send_from_directory, Response, redirect, url_for, flash, session
 from flask_login import LoginManager, UserMixin, login_user, logout_user, login_required, current_user
 from flask_limiter import Limiter
@@ -13,7 +16,11 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from models import Database
 from feed_generator import PodcastFeedGenerator
 from config import Config
-from pdf_converter import is_pdf_url, download_pdf, extract_pdf_title, convert_pdf_to_html, clean_html
+from pdf_converter import (is_pdf_url, download_pdf, extract_pdf_title,
+                           convert_pdf_to_html, clean_html, pdf_to_article_html,
+                           sanitize_article_html)
+import pdf_quality
+import agent_brief
 
 # Configure logging
 log_format = '%(asctime)s - %(name)s - %(levelname)s - %(message)s'
@@ -77,6 +84,85 @@ feed_gen = PodcastFeedGenerator(Config.BASE_URL)
 
 # Ensure audio directory exists
 Path(Config.AUDIO_DIR).mkdir(exist_ok=True)
+Path(Config.PDF_DIR).mkdir(parents=True, exist_ok=True)
+
+
+def store_source_pdf(article_id, pdf_bytes):
+    """Keep the source PDF so a poor conversion can be reworked later.
+
+    Returns the stored filename, or None if it could not be written -- the
+    conversion itself should not fail just because the archive copy did.
+    """
+    try:
+        filename = f"{article_id}.pdf"
+        path = Path(Config.PDF_DIR) / filename
+        path.write_bytes(pdf_bytes)
+        return filename
+    except Exception as e:
+        logger.warning(f"Could not store source PDF for {article_id}: {e}")
+        return None
+
+
+def _unconverted_placeholder(title, reason):
+    """Stand-in article for a PDF nothing could extract.
+
+    A conversion that fails outright — a scanned document with no text layer,
+    typically — is precisely the case an agent with OCR should pick up, so it
+    is recorded as a live article scoring zero rather than a dead 'failed' row.
+    That keeps the source PDF, the token and the brief button available.
+    """
+    safe = html_escape(title or 'Document')
+    return (f'<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">'
+            f'<meta name="viewport" content="width=device-width, initial-scale=1.0">'
+            f'<title>{safe}</title></head><body><h1>{safe}</h1>'
+            f'<p><em>This PDF could not be converted automatically: '
+            f'{html_escape(reason)}</em></p>'
+            f'<p>The source document has been kept. Use the agent brief for this '
+            f'article to have it re-converted.</p></body></html>')
+
+
+def convert_and_record(article_id, pdf_path, title, source_url=None, pdf_bytes=None):
+    """Convert a PDF, score it, and persist the result plus everything an
+    agent would need to redo it. Returns (html, title, meta)."""
+    try:
+        html, meta = pdf_to_article_html(pdf_path, title)
+    except Exception as e:
+        logger.warning(f"No usable conversion for {title!r} [{article_id}]: {e}")
+        html = _unconverted_placeholder(title, str(e))
+        meta = {
+            'method': 'none',
+            'score': 0,
+            'issues': [f'Automatic conversion produced nothing usable: {e}',
+                       'If the PDF is scanned images, it needs OCR.'],
+            'metrics': {},
+            'pages': None,
+            'columns': None,
+        }
+
+    stored = store_source_pdf(article_id, pdf_bytes) if pdf_bytes is not None else None
+
+    # Reuse the existing token on a reprocess: a brief already handed to an
+    # agent should not stop working just because the document was re-converted.
+    existing = db.get_article_admin(article_id) or {}
+    token = existing.get('agent_token') or secrets.token_urlsafe(24)
+
+    db.update_article(
+        article_id,
+        title=title,
+        html=html,
+        status='ready',
+        quality_score=meta['score'],
+        quality_issues=json.dumps(meta['issues']),
+        conversion_method=meta['method'],
+        source_pages=meta.get('pages'),
+        pdf_path=stored,
+        agent_token=token,
+    )
+    if meta['score'] < Config.PDF_QUALITY_THRESHOLD:
+        logger.warning(
+            f"Low-quality conversion ({meta['score']}/100) for {title!r} "
+            f"[{article_id}]: {'; '.join(meta['issues'])}")
+    return html, title, meta
 
 # Pre-hash admin password for comparison
 _admin_password_hash = generate_password_hash(Config.ADMIN_PASSWORD) if Config.ADMIN_PASSWORD else None
@@ -563,6 +649,21 @@ def list_articles():
             expires_at = datetime.fromisoformat(article['expires_at'].replace('Z', ''))
             article['is_published'] = expires_at > now
             article['url'] = f"{Config.BASE_URL}/articles/{article['id']}"
+            score = article.get('quality_score')
+            article['needs_agent'] = (
+                score is not None and score < Config.PDF_QUALITY_THRESHOLD)
+            # The brief URL carries the token, so only hand it to an
+            # authenticated admin — this endpoint is @login_required.
+            if article.get('agent_token'):
+                article['brief_url'] = agent_brief.brief_urls(
+                    Config.BASE_URL, article['id'], article['agent_token'])['brief']
+            else:
+                article['brief_url'] = None
+            article['can_reprocess'] = bool(
+                article.get('pdf_path') or article.get('source_url'))
+            article.pop('agent_token', None)
+            article.pop('html', None)
+            article.pop('quality_issues', None)
         return jsonify({'success': True, 'articles': articles})
     except Exception as e:
         logger.error(f"Error fetching articles: {e}")
@@ -603,6 +704,65 @@ def republish_article(article_id):
     except Exception as e:
         logger.error(f"Error republishing article {article_id}: {e}")
         return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@app.route('/api/articles/<article_id>/reprocess', methods=['POST'])
+@login_required
+def reprocess_article(article_id):
+    """Re-run PDF conversion for an existing article (requires authentication).
+
+    Runs synchronously and swaps the HTML only once the new conversion is in
+    hand, so the article stays readable at its URL throughout. Useful after the
+    extractor improves: everything converted by an older version can be brought
+    forward without re-uploading.
+    """
+    import tempfile
+
+    article = db.get_article_admin(article_id)
+    if not article:
+        return jsonify({'success': False, 'error': 'Not found'}), 404
+
+    previous = article.get('quality_score')
+    previous_method = article.get('conversion_method')
+    title = article['title']
+    stored = article.get('pdf_path')
+    stored_path = Path(Config.PDF_DIR) / stored if stored else None
+
+    try:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            if stored_path and stored_path.exists():
+                pdf_path = str(stored_path)
+                pdf_bytes = None          # already retained; don't rewrite it
+            elif article.get('source_url') and is_pdf_url(article['source_url']):
+                pdf_path = os.path.join(tmpdir, 'document.pdf')
+                download_pdf(article['source_url'], pdf_path)
+                with open(pdf_path, 'rb') as fh:
+                    pdf_bytes = fh.read()
+            else:
+                return jsonify({
+                    'success': False,
+                    'error': 'No source available to reprocess — the PDF was not '
+                             'retained and there is no source URL.'
+                }), 400
+
+            _, title, meta = convert_and_record(
+                article_id, pdf_path, title, pdf_bytes=pdf_bytes)
+    except Exception as e:
+        logger.error(f"Reprocess failed for {article_id}: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+    logger.info(f"Reprocessed article {article_id} ({title!r}): "
+                f"score {previous} -> {meta['score']} "
+                f"({previous_method} -> {meta['method']})")
+    return jsonify({
+        'success': True,
+        'score': meta['score'],
+        'previous_score': previous,
+        'method': meta['method'],
+        'previous_method': previous_method,
+        'needs_agent': meta['score'] < Config.PDF_QUALITY_THRESHOLD,
+        'issues': meta['issues'],
+    })
 
 
 @app.route('/articles-admin')
@@ -671,7 +831,6 @@ def get_logs(token):
 @limiter.limit(Config.RATE_LIMIT_SAVE)
 def send_to_instapaper():
     """Send a URL to Instapaper. PDF URLs are auto-converted to hosted articles first. (Requires API key)"""
-    import shutil
     import tempfile
 
     try:
@@ -689,9 +848,6 @@ def send_to_instapaper():
             return jsonify({'success': False, 'error': 'Instapaper credentials not configured'}), 503
 
         if is_pdf_url(url):
-            if not shutil.which('ebook-convert'):
-                return jsonify({'success': False, 'error': 'Calibre not installed (ebook-convert not found)'}), 503
-
             with tempfile.TemporaryDirectory() as tmpdir:
                 pdf_path = os.path.join(tmpdir, 'document.pdf')
 
@@ -706,15 +862,19 @@ def send_to_instapaper():
                 if not title:
                     title = Path(url).stem.replace('-', ' ').replace('_', ' ')
 
+                result = db.add_article(title, '', ttl_days=30,
+                                        source_url=url, status='pending')
+                article_url = f"{Config.BASE_URL}/articles/{result['id']}"
+
                 try:
-                    raw_html = convert_pdf_to_html(pdf_path)
+                    with open(pdf_path, 'rb') as fh:
+                        pdf_bytes = fh.read()
+                    _, title, meta = convert_and_record(
+                        result['id'], pdf_path, title, source_url=url, pdf_bytes=pdf_bytes)
                 except Exception as e:
                     logger.error(f"Failed to convert PDF: {e}")
+                    db.update_article(result['id'], status='failed', error_message=str(e))
                     return jsonify({'success': False, 'error': f'PDF conversion failed: {str(e)}'}), 500
-
-                article_html = clean_html(raw_html, title)
-                result = db.add_article(title, article_html, ttl_days=30, source_url=url)
-                article_url = f"{Config.BASE_URL}/articles/{result['id']}"
 
                 instapaper_data = {
                     'username': Config.INSTAPAPER_USERNAME,
@@ -732,12 +892,15 @@ def send_to_instapaper():
                     logger.error(f"Instapaper API returned {ip_response.status_code}: {ip_response.text}")
                     return jsonify({'success': False, 'error': f'Instapaper API error: HTTP {ip_response.status_code}'}), 502
 
-                logger.info(f"Sent PDF article to Instapaper: {title} -> {article_url}")
+                logger.info(f"Sent PDF article to Instapaper: {title} -> {article_url} "
+                            f"(quality {meta['score']}/100 via {meta['method']})")
                 return jsonify({
                     'success': True,
                     'title': title,
                     'article_url': article_url,
                     'expires_at': result['expires_at'],
+                    'quality_score': meta['score'],
+                    'needs_agent': meta['score'] < Config.PDF_QUALITY_THRESHOLD,
                 })
 
         else:
@@ -776,7 +939,6 @@ def send_to_instapaper():
 @limiter.limit(Config.RATE_LIMIT_SAVE)
 def upload_pdf_article():
     """Upload a PDF file and convert it to a hosted article in the background. (Requires API key)"""
-    import shutil
     import tempfile
 
     if 'file' not in request.files:
@@ -788,9 +950,6 @@ def upload_pdf_article():
 
     if not file.filename.lower().endswith('.pdf'):
         return jsonify({'success': False, 'error': 'Only PDF files are supported'}), 400
-
-    if not shutil.which('ebook-convert'):
-        return jsonify({'success': False, 'error': 'Calibre not installed (ebook-convert not found)'}), 503
 
     title = request.form.get('title', '').strip()
     filename = file.filename
@@ -812,11 +971,11 @@ def upload_pdf_article():
                 if not title:
                     title = Path(filename).stem.replace('-', ' ').replace('_', ' ')
 
-                raw_html = convert_pdf_to_html(pdf_path)
-                article_html = clean_html(raw_html, title)
-                db.update_article(article_id, title=title, html=article_html, status='ready')
+                _, title, meta = convert_and_record(
+                    article_id, pdf_path, title, pdf_bytes=pdf_bytes)
                 article_url = f"{Config.BASE_URL}/articles/{article_id}"
-                logger.info(f"PDF conversion complete: {title} -> {article_id}")
+                logger.info(f"PDF conversion complete: {title} -> {article_id} "
+                            f"(quality {meta['score']}/100 via {meta['method']})")
 
                 if Config.INSTAPAPER_USERNAME and Config.INSTAPAPER_PASSWORD:
                     try:
@@ -850,6 +1009,140 @@ def upload_pdf_article():
         'success': True,
         'article_id': article_id,
         'status': 'pending',
+    })
+
+
+# ---------------------------------------------------------------------------
+# Agent handoff
+#
+# When a conversion scores badly, the admin UI copies a single brief URL. That
+# URL serves a plain-text work order which itself contains the URLs for the
+# source PDF, the current HTML and the submission endpoint — each carrying the
+# same per-article token. An agent that is handed only the brief link therefore
+# has everything it needs and nothing it doesn't: the token is scoped to this
+# one article and is not the service API key.
+# ---------------------------------------------------------------------------
+
+def _agent_article(article_id, token):
+    article = db.get_article_for_agent(article_id, token)
+    if not article:
+        return None
+    article['threshold'] = Config.PDF_QUALITY_THRESHOLD
+    return article
+
+
+@app.route('/agent/<article_id>/<token>', methods=['GET'])
+@limiter.limit(Config.RATE_LIMIT_GENERAL)
+def agent_brief_doc(article_id, token):
+    """The work order. Plain text so any agent can read it without parsing."""
+    article = _agent_article(article_id, token)
+    if not article:
+        return Response('Not found\n', status=404, mimetype='text/plain')
+    body = agent_brief.render_brief(article, Config.BASE_URL)
+    resp = Response(body, mimetype='text/plain; charset=utf-8')
+    resp.headers['X-Robots-Tag'] = 'noindex, nofollow'
+    resp.headers['Cache-Control'] = 'no-store'
+    return resp
+
+
+@app.route('/agent/<article_id>/<token>/source.pdf', methods=['GET'])
+@limiter.limit(Config.RATE_LIMIT_GENERAL)
+def agent_source_pdf(article_id, token):
+    """The original PDF, so the agent works from the source rather than from
+    the bad conversion."""
+    article = _agent_article(article_id, token)
+    if not article:
+        return Response('Not found\n', status=404, mimetype='text/plain')
+    stored = article.get('pdf_path')
+    if not stored:
+        return Response('Source PDF was not retained for this article\n',
+                        status=404, mimetype='text/plain')
+    path = Path(Config.PDF_DIR) / stored
+    if not path.exists():
+        return Response('Source PDF is no longer on disk\n',
+                        status=404, mimetype='text/plain')
+    return send_from_directory(Config.PDF_DIR, stored, mimetype='application/pdf')
+
+
+@app.route('/agent/<article_id>/<token>/current.html', methods=['GET'])
+@limiter.limit(Config.RATE_LIMIT_GENERAL)
+def agent_current_html(article_id, token):
+    """The conversion as it stands, so the agent can see what to improve."""
+    article = _agent_article(article_id, token)
+    if not article:
+        return Response('Not found\n', status=404, mimetype='text/plain')
+    resp = Response(article['html'] or '', mimetype='text/html; charset=utf-8')
+    resp.headers['X-Robots-Tag'] = 'noindex, nofollow'
+    return resp
+
+
+@app.route('/agent/<article_id>/<token>/html', methods=['POST', 'PUT'])
+@limiter.limit(Config.RATE_LIMIT_SAVE)
+def agent_submit_html(article_id, token):
+    """Replace an article's HTML with an agent's rework, and re-score it.
+
+    The article keeps its existing URL, so anything already saved to Instapaper
+    or shared elsewhere picks up the improved version.
+    """
+    article = _agent_article(article_id, token)
+    if not article:
+        return jsonify({'success': False, 'error': 'Not found'}), 404
+
+    data = request.get_json(silent=True) or {}
+    html = data.get('html') or ''
+    if not isinstance(html, str) or not html.strip():
+        return jsonify({'success': False, 'error': 'html is required'}), 400
+    if len(html) > 20 * 1024 * 1024:
+        return jsonify({'success': False, 'error': 'html exceeds 20MB'}), 413
+
+    html = sanitize_article_html(html)
+    title = (data.get('title') or '').strip() or article['title']
+    notes = (data.get('notes') or '').strip()
+
+    previous = article.get('quality_score')
+    score = pdf_quality.score_html(html, pages=article.get('source_pages'))
+
+    db.update_article(
+        article_id,
+        title=title,
+        html=html,
+        status='ready',
+        quality_score=score['score'],
+        quality_issues=json.dumps(score['issues']),
+        conversion_method='agent',
+    )
+
+    article_url = f"{Config.BASE_URL}/articles/{article_id}"
+    logger.info(f"Agent replaced article {article_id} ({title!r}): "
+                f"score {previous} -> {score['score']}"
+                + (f" — {notes}" if notes else ""))
+
+    resent = False
+    if data.get('resend_instapaper', True) and Config.INSTAPAPER_USERNAME and Config.INSTAPAPER_PASSWORD:
+        try:
+            ip = requests.post(
+                'https://www.instapaper.com/api/add',
+                data={
+                    'username': Config.INSTAPAPER_USERNAME,
+                    'password': Config.INSTAPAPER_PASSWORD,
+                    'url': article_url,
+                    'title': title,
+                },
+                timeout=30)
+            resent = ip.status_code in (200, 201)
+            if not resent:
+                logger.error(f"Instapaper returned {ip.status_code} re-sending {article_id}")
+        except Exception as e:
+            logger.error(f"Failed to re-send agent article to Instapaper: {e}")
+
+    return jsonify({
+        'success': True,
+        'score': score['score'],
+        'previous_score': previous,
+        'issues': score['issues'],
+        'metrics': score['metrics'],
+        'article_url': article_url,
+        'resent_to_instapaper': resent,
     })
 
 

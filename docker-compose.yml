@@ -38,6 +38,8 @@ services:
       - AUDIO_DIR=/app/audio
       - DATABASE_PATH=/app/data/listen_later.db
       - LOG_FILE_PATH=/app/data/listen_later.log
+      # Source PDFs are retained here so poor conversions can be reworked
+      - PDF_DIR=/app/data/pdfs
     volumes:
       - audio_data:/app/audio
       - db_data:/app/data
@@ -74,6 +76,7 @@ services:
       - AUDIO_DIR=/app/audio
       - DATABASE_PATH=/app/data/listen_later.db
       - LOG_FILE_PATH=/app/data/listen_later.log
+      - PDF_DIR=/app/data/pdfs
     volumes:
       - audio_data:/app/audio
       - db_data:/app/data

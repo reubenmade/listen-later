@@ -32,6 +32,9 @@ env/
 # Audio files
 audio/
 
+# Retained source PDFs for agent rework
+pdfs/
+
 # IDE
 .vscode/
 .idea/

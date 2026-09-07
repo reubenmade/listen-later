@@ -1,5 +1,6 @@
 import sqlite3
 import os
+import secrets
 import uuid
 from datetime import datetime, timedelta
 from typing import List, Optional, Dict, Any
@@ -84,6 +85,21 @@ class Database:
             cursor.execute("ALTER TABLE articles ADD COLUMN archived INTEGER DEFAULT 0")
         except Exception:
             pass
+
+        # Conversion quality tracking, and the material an agent needs to redo a
+        # poor conversion: the stored source PDF and a per-article bearer token.
+        for column in (
+            'quality_score INTEGER',
+            'quality_issues TEXT',
+            'conversion_method TEXT',
+            'source_pages INTEGER',
+            'pdf_path TEXT',
+            'agent_token TEXT',
+        ):
+            try:
+                cursor.execute(f'ALTER TABLE articles ADD COLUMN {column}')
+            except Exception:
+                pass  # Column already exists
 
         # Create videos table for temporary MP4 downloads
         cursor.execute('''
@@ -309,7 +325,10 @@ class Database:
         }
 
     def update_article(self, article_id: str, title: str = None, html: str = None,
-                       status: str = None, error_message: str = None):
+                       status: str = None, error_message: str = None,
+                       quality_score: int = None, quality_issues: str = None,
+                       conversion_method: str = None, source_pages: int = None,
+                       pdf_path: str = None, agent_token: str = None):
         """Update article fields after background processing"""
         conn = self.get_connection()
         cursor = conn.cursor()
@@ -323,6 +342,18 @@ class Database:
             updates.append('status = ?'); params.append(status)
         if error_message is not None:
             updates.append('error_message = ?'); params.append(error_message)
+        if quality_score is not None:
+            updates.append('quality_score = ?'); params.append(quality_score)
+        if quality_issues is not None:
+            updates.append('quality_issues = ?'); params.append(quality_issues)
+        if conversion_method is not None:
+            updates.append('conversion_method = ?'); params.append(conversion_method)
+        if source_pages is not None:
+            updates.append('source_pages = ?'); params.append(source_pages)
+        if pdf_path is not None:
+            updates.append('pdf_path = ?'); params.append(pdf_path)
+        if agent_token is not None:
+            updates.append('agent_token = ?'); params.append(agent_token)
 
         if updates:
             params.append(article_id)
@@ -354,6 +385,29 @@ class Database:
         conn.close()
 
         return dict(row) if row else None
+
+    def get_article_for_agent(self, article_id: str, token: str) -> Optional[Dict[str, Any]]:
+        """Look up an article by id and its agent token.
+
+        The token is per-article and grants only: read the stored source PDF,
+        read the current HTML, and replace the HTML of this one article. It is
+        deliberately not the global API key, so a brief can be handed to an
+        agent without giving it the whole service.
+        """
+        if not token:
+            return None
+        conn = self.get_connection()
+        cursor = conn.cursor()
+        cursor.execute('SELECT * FROM articles WHERE id = ?', (article_id,))
+        row = cursor.fetchone()
+        conn.close()
+        if not row:
+            return None
+        article = dict(row)
+        stored = article.get('agent_token')
+        if not stored or not secrets.compare_digest(str(stored), str(token)):
+            return None
+        return article
 
     def get_all_articles(self) -> List[Dict[str, Any]]:
         """Get all non-archived articles for admin view, ordered by creation date (newest first)"""
@@ -612,6 +666,22 @@ class Database:
         cursor.execute('DELETE FROM transcripts WHERE item_id = ?', (item_id,))
         conn.commit()
         conn.close()
+
+    def get_live_pdf_paths(self) -> set:
+        """Stored source PDFs still worth keeping: those belonging to an
+        article that is neither archived nor expired, and so could still be
+        handed to an agent for rework."""
+        conn = self.get_connection()
+        cursor = conn.cursor()
+        cursor.execute('''
+            SELECT pdf_path FROM articles
+            WHERE pdf_path IS NOT NULL
+              AND (archived = 0 OR archived IS NULL)
+              AND datetime(expires_at) > datetime('now')
+        ''')
+        rows = cursor.fetchall()
+        conn.close()
+        return {row['pdf_path'] for row in rows if row['pdf_path']}
 
     def delete_expired_articles(self) -> int:
         """Delete expired articles, returns count of deleted articles"""
