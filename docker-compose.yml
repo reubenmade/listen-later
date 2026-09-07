@@ -56,6 +56,10 @@ services:
     volumes:
       - audio_data:/app/audio
       - db_data:/app/data
+      # Optional: YouTube cookies, only needed if downloads start hitting a bot
+      # check. Export a Netscape-format cookies.txt, drop it next to this file
+      # and set YTDLP_COOKIES_FILE=/app/data/youtube-cookies.txt in .env
+      # - ./youtube-cookies.txt:/app/data/youtube-cookies.txt:ro
     restart: unless-stopped
     command: python worker.py
     depends_on:

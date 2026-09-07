@@ -6,7 +6,8 @@ from logging.handlers import RotatingFileHandler
 import subprocess
 import json
 from pathlib import Path
-from typing import Optional, Dict, Any
+from typing import Optional, Dict, Any, Callable, List
+from urllib.parse import urlparse
 from mutagen.mp3 import MP3
 from mutagen.mp4 import MP4
 from mutagen.oggvorbis import OggVorbis
@@ -45,6 +46,85 @@ if Config.LOG_FILE_PATH:
         logging.getLogger().addHandler(file_handler)
     except Exception as e:
         logger.warning(f"Could not set up file logging: {e}")
+
+
+BROWSER_USER_AGENT = (
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
+    '(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+)
+
+# Failure modes worth a second attempt with a different YouTube client. Anything
+# else (private video, geo-block, deleted) will fail the same way twice.
+RETRYABLE_YOUTUBE_ERRORS = (
+    'http error 403',
+    'forbidden',
+    'sign in to confirm',
+    'not a bot',
+    'unable to download api page',
+    'failed to extract any player response',
+    'nsig extraction failed',
+    'requested format is not available',
+)
+
+
+def is_youtube_url(url: str) -> bool:
+    """True if the URL points at YouTube."""
+    try:
+        host = (urlparse(url).hostname or '').lower()
+    except ValueError:
+        return False
+    if host.startswith('www.'):
+        host = host[4:]
+    return (
+        host == 'youtu.be'
+        or host == 'youtube.com'
+        or host.endswith('.youtube.com')
+        or host == 'youtube-nocookie.com'
+        or host.endswith('.youtube-nocookie.com')
+    )
+
+
+def is_retryable_youtube_error(message: str) -> bool:
+    """True if a yt-dlp failure looks like a YouTube client/bot-check problem."""
+    lowered = (message or '').lower()
+    return any(marker in lowered for marker in RETRYABLE_YOUTUBE_ERRORS)
+
+
+def ytdlp_network_args(url: str, extractor_args: Optional[str] = None) -> List[str]:
+    """
+    Shared network arguments for yt-dlp.
+
+    YouTube is deliberately excluded from the browser-spoofing headers. yt-dlp
+    impersonates a specific InnerTube client, and the client's User-Agent, the
+    headers it sends and the signed googlevideo URL it gets back all belong
+    together. Overriding the User-Agent (or the Referer) makes the media fetch
+    inconsistent with the client that minted the URL, and googlevideo answers
+    403 Forbidden. Other sites still benefit from looking like a browser, so
+    they keep the spoofed headers.
+    """
+    args: List[str] = []
+
+    cookies = Config.YTDLP_COOKIES_FILE
+    if cookies:
+        if os.path.exists(cookies):
+            args += ['--cookies', cookies]
+        else:
+            logger.warning(f"YTDLP_COOKIES_FILE is set but not found: {cookies}")
+
+    if not is_youtube_url(url):
+        args += [
+            '--user-agent', BROWSER_USER_AGENT,
+            '--referer', url,
+            '--add-header', 'Accept-Language:en-US,en;q=0.9',
+            '--add-header', 'Accept:text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+            '--add-header', 'DNT:1',
+            '--no-check-certificates',  # some podcast hosts have broken chains
+        ]
+
+    if extractor_args:
+        args += ['--extractor-args', extractor_args]
+
+    return args
 
 
 class DownloadWorker:
@@ -112,6 +192,46 @@ class DownloadWorker:
             logger.error(f"Failed to process item {item_id}: {error_msg}")
             self.db.update_item_status(item_id, 'failed', error_msg)
 
+    def run_ytdlp(self, build_cmd: Callable[[Optional[str]], List[str]],
+                  url: str, label: str, timeout: int):
+        """
+        Run yt-dlp, retrying once with a fallback YouTube client when the first
+        attempt hits the 403 / bot-check failure mode.
+
+        build_cmd takes the --extractor-args value for the attempt (or None) and
+        returns the full argv.
+        """
+        attempts: List[Optional[str]] = [Config.YTDLP_EXTRACTOR_ARGS or None]
+        fallback = Config.YTDLP_FALLBACK_EXTRACTOR_ARGS
+        if is_youtube_url(url) and fallback and fallback not in attempts:
+            attempts.append(fallback)
+
+        result = None
+        for attempt, extractor_args in enumerate(attempts, start=1):
+            suffix = f" using --extractor-args {extractor_args}" if extractor_args else ""
+            logger.info(
+                f"Running yt-dlp for {label} (attempt {attempt}/{len(attempts)}){suffix}"
+            )
+            result = subprocess.run(
+                build_cmd(extractor_args),
+                capture_output=True,
+                text=True,
+                timeout=timeout
+            )
+
+            if result.returncode == 0:
+                return result
+
+            # Log the whole thing — yt-dlp puts the useful diagnosis (which
+            # client failed, why the format was rejected) in its warnings.
+            output = (result.stderr or result.stdout or "Unknown yt-dlp error").strip()
+            logger.error(f"yt-dlp failed for {label} (attempt {attempt}): {output}")
+
+            if not is_retryable_youtube_error(output):
+                break
+
+        return result
+
     def download_with_ytdlp(self, item: Dict[str, Any]):
         """Download audio using yt-dlp, then convert to MP3"""
         item_id = item['id']
@@ -120,47 +240,35 @@ class DownloadWorker:
         # Output template for downloaded files
         output_template = str(self.audio_dir / f"{item_id}_%(title)s.%(ext)s")
 
-        # yt-dlp command - download audio in whatever format works (no conversion)
-        cmd = [
-            'yt-dlp',
-            # Audio extraction - accept any format
-            '--extract-audio',
-            '--audio-format', 'best',  # Don't convert, just extract whatever audio exists
+        def build_cmd(extractor_args: Optional[str]) -> List[str]:
+            # Download audio in whatever format works (no conversion here)
+            return [
+                'yt-dlp',
+                # Audio extraction - accept any format
+                '--extract-audio',
+                '--audio-format', 'best',  # Don't convert, just extract whatever audio exists
 
-            # Output and metadata
-            '--output', output_template,
-            '--write-info-json',  # save metadata for better extraction
-            '--write-thumbnail',  # save thumbnail for podcast feed
+                # Output and metadata
+                '--output', output_template,
+                '--write-info-json',  # save metadata for better extraction
+                '--write-thumbnail',  # save thumbnail for podcast feed
 
-            # Bypass restrictions
-            '--user-agent', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-            '--referer', url,  # Use source URL as referer
-            '--add-header', 'Accept-Language:en-US,en;q=0.9',
-            '--add-header', 'Accept:text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-            '--add-header', 'Accept-Encoding:gzip, deflate',
-            '--add-header', 'DNT:1',
+                # Headers / cookies / extractor args (YouTube-aware)
+                *ytdlp_network_args(url, extractor_args),
 
-            # Additional options
-            '--no-playlist',  # only download single video, not playlist
-            '--no-warnings',
-            '--no-progress',
-            '--no-check-certificates',  # bypass certificate errors
-            '--format', 'bestaudio/best',  # prefer audio-only formats
+                # Additional options
+                '--no-playlist',  # only download single video, not playlist
+                '--no-progress',
+                '--format', 'bestaudio/best',  # prefer audio-only formats
 
-            # Retry options
-            '--retries', '10',
-            '--fragment-retries', '10',
+                # Retry options
+                '--retries', '10',
+                '--fragment-retries', '10',
 
-            url
-        ]
+                url
+            ]
 
-        logger.info(f"Running yt-dlp for item {item_id}")
-        result = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            timeout=600  # 10 minute timeout
-        )
+        result = self.run_ytdlp(build_cmd, url, f"item {item_id}", timeout=600)
 
         # Check if file was downloaded successfully
         downloaded_file = self.find_downloaded_file(item_id)
@@ -168,12 +276,11 @@ class DownloadWorker:
         if not downloaded_file:
             # Only fail if no file was created
             error_msg = result.stderr or result.stdout or "Unknown yt-dlp error"
-            logger.error(f"yt-dlp failed for item {item_id}: {error_msg}")
             raise Exception(f"yt-dlp error: {error_msg[:500]}")
 
         # Log warnings but don't fail if file exists
         if result.returncode != 0:
-            logger.warning(f"yt-dlp completed with warnings for item {item_id}: {result.stderr[:200]}")
+            logger.warning(f"yt-dlp completed with warnings for item {item_id}")
 
         logger.info(f"Downloaded {downloaded_file.name}, converting to MP3...")
 
@@ -393,50 +500,40 @@ class DownloadWorker:
 
         output_template = str(self.audio_dir / f"video_{video_id}_%(title)s.%(ext)s")
 
-        cmd = [
-            'yt-dlp',
-            # Format: prefer H.264 video + AAC audio in MP4, fall back to best MP4
-            '--format', 'bestvideo[ext=mp4][vcodec^=avc1]+bestaudio[ext=m4a]/bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best',
-            '--merge-output-format', 'mp4',
+        def build_cmd(extractor_args: Optional[str]) -> List[str]:
+            return [
+                'yt-dlp',
+                # Format: prefer H.264 video + AAC audio in MP4, fall back to best MP4
+                '--format', 'bestvideo[ext=mp4][vcodec^=avc1]+bestaudio[ext=m4a]/bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best',
+                '--merge-output-format', 'mp4',
 
-            # Output and metadata
-            '--output', output_template,
-            '--write-info-json',
+                # Output and metadata
+                '--output', output_template,
+                '--write-info-json',
 
-            # Bypass restrictions
-            '--user-agent', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-            '--referer', url,
-            '--add-header', 'Accept-Language:en-US,en;q=0.9',
+                # Headers / cookies / extractor args (YouTube-aware)
+                *ytdlp_network_args(url, extractor_args),
 
-            '--no-playlist',
-            '--no-warnings',
-            '--no-progress',
-            '--no-check-certificates',
+                '--no-playlist',
+                '--no-progress',
 
-            '--retries', '10',
-            '--fragment-retries', '10',
+                '--retries', '10',
+                '--fragment-retries', '10',
 
-            url
-        ]
+                url
+            ]
 
-        logger.info(f"Running yt-dlp (video) for video {video_id}")
-        result = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            timeout=1800  # 30 minute timeout for video
-        )
+        result = self.run_ytdlp(build_cmd, url, f"video {video_id}", timeout=1800)
 
         # Find the downloaded file
         downloaded_file = self.find_downloaded_video(video_id)
 
         if not downloaded_file:
             error_msg = result.stderr or result.stdout or "Unknown yt-dlp error"
-            logger.error(f"yt-dlp video failed for video {video_id}: {error_msg}")
             raise Exception(f"yt-dlp error: {error_msg[:500]}")
 
         if result.returncode != 0:
-            logger.warning(f"yt-dlp completed with warnings for video {video_id}: {result.stderr[:200]}")
+            logger.warning(f"yt-dlp completed with warnings for video {video_id}")
 
         # Extract metadata
         title = downloaded_file.stem.replace(f"video_{video_id}_", "", 1)

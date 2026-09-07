@@ -43,6 +43,12 @@ Example: `curl https://listen.iamareuben.xyz/logs/e62f9c10-c8a7-4809-9b60-b951ef
 - **Cause**: Calibre's PDF reflow engine (`ebook-convert`'s legacy input plugin) has a known bug where `find_header_footer()` in `reflow.py` crashes with `IndexError: list index out of range` on certain PDFs — the page-text list ends up shorter than the heuristic expects. Not fixable from app code; it's inside Calibre itself.
 - **Fix**: `convert_pdf_to_html()` in `pdf_converter.py` now falls back to `pdftotext -layout` (poppler-utils) when `ebook-convert` fails, producing plain paragraph HTML instead. Requires `poppler-utils` in the Docker image (added alongside `calibre`).
 
+### YouTube downloads fail with "HTTP Error 403: Forbidden"
+- **Cause 1 (headers)**: yt-dlp impersonates a specific InnerTube client — the client's User-Agent, the headers it sends and the signed googlevideo URL it gets back all belong together. Passing a global `--user-agent` (or `--referer`) overrode the UA on the media fetch too, so the request no longer matched the client that minted the URL and googlevideo answered 403.
+- **Cause 2 (stale yt-dlp)**: the Docker layer that ran `pip install -r requirements.txt` was cached on the content of `requirements.txt`. Since `yt-dlp>=2025.1.7` never changes, every build restored the cached layer and shipped whatever yt-dlp was current the last time `requirements.txt` was edited — months old, while YouTube breaks extraction every few weeks.
+- **Fix**: `ytdlp_network_args()` in `worker.py` now applies the browser-spoofing headers to non-YouTube sites only; YouTube gets yt-dlp's own defaults. The Dockerfile installs yt-dlp in a separate `CACHE_BUST` layer that CI invalidates on every build, and `docker-build.yml` rebuilds weekly (Mon 04:00 UTC) so a fresh yt-dlp deploys without a code push.
+- **If it breaks again**: check the worker log for the yt-dlp error (warnings are no longer suppressed). Then, without a rebuild, set `YTDLP_EXTRACTOR_ARGS` in `.env` (e.g. `youtube:player_client=tv,web_safari`) and restart, or supply cookies via `YTDLP_COOKIES_FILE`. A failed YouTube download already retries once with `youtube:player_client=tv` automatically.
+
 ### Audio file not found (404)
 - **Cause**: File may have been cleaned up after CLEANUP_DAYS (default 30)
 - **Check**: Look at the `items` table to see if the file was deleted
@@ -60,6 +66,9 @@ Optional:
 - `CLEANUP_DAYS` - Days before files are deleted (default: 30)
 - `LOG_LEVEL` - Logging verbosity (default: INFO)
 - `CLOUDFLARE_TUNNEL_TOKEN` - For cloudflared service
+- `YTDLP_COOKIES_FILE` - Netscape cookies.txt path, for YouTube bot checks
+- `YTDLP_EXTRACTOR_ARGS` - Passed to yt-dlp `--extractor-args` (first attempt)
+- `YTDLP_FALLBACK_EXTRACTOR_ARGS` - Client for the retry after a 403 (default: `youtube:player_client=tv`)
 
 ## Deployment
 

@@ -6,6 +6,11 @@ on:
       - main
     tags:
       - 'v*'
+  # Weekly rebuild so a fresh yt-dlp reaches the server without needing a code
+  # push. YouTube breaks extraction far more often than this repo changes.
+  schedule:
+    - cron: '0 4 * * 1'
+  workflow_dispatch:
 
 env:
   REGISTRY: ghcr.io
@@ -52,6 +57,8 @@ jobs:
           context: .
           platforms: linux/amd64
           push: true
+          build-args: |
+            CACHE_BUST=${{ github.run_id }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha

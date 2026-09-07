@@ -23,6 +23,16 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir -r requirements.txt
 
+# yt-dlp moves fast — YouTube breaks extraction every few weeks, so the image
+# must not ship whatever version happened to be current when the layer above was
+# first cached. CI passes CACHE_BUST (the workflow run id), which invalidates
+# this layer on every build while leaving the expensive requirements layer
+# cached, so every published image gets a current yt-dlp.
+ARG CACHE_BUST=0
+RUN echo "cache bust: ${CACHE_BUST}" \
+    && pip install --no-cache-dir --upgrade yt-dlp \
+    && yt-dlp --version
+
 # Copy application code
 COPY . .
 

@@ -50,6 +50,22 @@ class Config:
     WHISPER_MODEL_DIR = os.environ.get('WHISPER_MODEL_DIR', '/app/data/whisper_models')
     WHISPER_LANGUAGE = os.environ.get('WHISPER_LANGUAGE')  # None = auto-detect
 
+    # yt-dlp configuration
+    # Netscape-format cookies file (mount it into the container). Needed when
+    # YouTube asks to "confirm you're not a bot" or demands a signed-in session.
+    YTDLP_COOKIES_FILE = os.environ.get('YTDLP_COOKIES_FILE')
+
+    # Escape hatch passed straight to yt-dlp's --extractor-args. Set this when
+    # YouTube changes again and a specific InnerTube client is needed, e.g.
+    # "youtube:player_client=tv,web_safari" — no code change or rebuild required.
+    YTDLP_EXTRACTOR_ARGS = os.environ.get('YTDLP_EXTRACTOR_ARGS')
+
+    # Second attempt for YouTube when the first one 403s or trips a bot check.
+    # Set to an empty string to disable the retry.
+    YTDLP_FALLBACK_EXTRACTOR_ARGS = os.environ.get(
+        'YTDLP_FALLBACK_EXTRACTOR_ARGS', 'youtube:player_client=tv'
+    )
+
     # Rate limiting
     RATE_LIMIT_ENABLED = os.environ.get('RATE_LIMIT_ENABLED', 'true').lower() == 'true'
     RATE_LIMIT_SAVE = os.environ.get('RATE_LIMIT_SAVE', '10 per minute')  # /api/save rate limit
