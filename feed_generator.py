@@ -3,9 +3,20 @@ from datetime import datetime, timezone
 from typing import List, Dict, Any
 from config import Config
 from pathlib import Path
+from urllib.parse import quote
 import logging
 
 logger = logging.getLogger(__name__)
+
+
+def audio_url(base_url: str, filename: str) -> str:
+    """Public URL for a file in AUDIO_DIR, percent-encoded.
+
+    Filenames written before items were named by id contain raw titles, and a
+    '#', '?' or '%' in one would otherwise be read as a fragment, query or
+    escape — the podcast app requests a truncated path and gets a 404.
+    """
+    return f"{base_url.rstrip('/')}/audio/{quote(filename)}"
 
 
 class PodcastFeedGenerator:
@@ -59,7 +70,7 @@ class PodcastFeedGenerator:
         fe = fg.add_entry()
 
         # Required fields
-        episode_url = f"{self.base_url}/audio/{item['file_path']}"
+        episode_url = audio_url(self.base_url, item['file_path'])
 
         # Use database ID for stable, unique GUID (prevents duplicate issues)
         # This ensures each episode has a permanent identifier that never changes
@@ -140,7 +151,7 @@ class PodcastFeedGenerator:
             thumbnail = base_path.with_suffix(ext)
             if thumbnail.exists():
                 # Return URL to serve the thumbnail
-                return f"{self.base_url}/audio/{thumbnail.name}"
+                return audio_url(self.base_url, thumbnail.name)
 
         return None
 

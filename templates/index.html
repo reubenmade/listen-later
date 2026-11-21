@@ -145,7 +145,7 @@
                 ` : ''}
                 <div class="item-actions">
                     ${item.status === 'completed' ? `
-                        <a href="/audio/${encodeURIComponent(item.file_path)}" class="btn btn-success btn-sm" download>Download MP3</a>
+                        <a href="/audio/${encodeURIComponent(item.file_path)}" class="btn btn-success btn-sm" download="${escapeHtml(downloadName(item.title, item.file_path))}">Download MP3</a>
                     ` : ''}
                     ${item.status === 'failed' ? `
                         <button class="btn btn-ghost btn-sm" onclick="showManualForm(${item.id})">Try manual URL</button>

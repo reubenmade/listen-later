@@ -100,6 +100,38 @@ Example: `curl https://listen.iamareuben.xyz/logs/e62f9c10-c8a7-4809-9b60-b951ef
 - **Fix**: `ytdlp_network_args()` in `worker.py` now applies the browser-spoofing headers to non-YouTube sites only; YouTube gets yt-dlp's own defaults. The Dockerfile installs yt-dlp in a separate `CACHE_BUST` layer that CI invalidates on every build, and `docker-build.yml` rebuilds weekly (Mon 04:00 UTC) so a fresh yt-dlp deploys without a code push.
 - **If it breaks again**: check the worker log for the yt-dlp error (warnings are no longer suppressed). Then, without a rebuild, set `YTDLP_EXTRACTOR_ARGS` in `.env` (e.g. `youtube:player_client=tv,web_safari`) and restart, or supply cookies via `YTDLP_COOKIES_FILE`. A failed YouTube download already retries once with `youtube:player_client=tv` automatically.
 
+### Feed episode 404s when the title contains `#`, `?` or `%`
+- **Cause**: files used to be named `<id>_<yt-dlp title>.<ext>` and the feed put
+  the raw filename in the URL. A `#` turned the rest into a fragment, so podcast
+  apps requested a truncated path.
+- **Fix**: new downloads are named `<id>.mp3` / `video_<id>.mp4`; the title lives
+  only in the database. `feed_generator.audio_url()` percent-encodes the filename
+  so older title-named files still resolve. The web UI's download links set the
+  `download` attribute to the title so saved files keep a readable name.
+
+### Multi-video tweets download the wrong video
+- **Cause**: yt-dlp returns a tweet with several videos as a playlist (`… #1`,
+  `… #2`) — the tweet's own media first, then the quoted tweet's. `--no-playlist`
+  only applies when the URL names a video (`/video/2`), so every entry downloaded.
+- **Fix**: every yt-dlp call passes `YTDLP_SINGLE_ITEM_ARGS` (`--playlist-items 1`
+  among them), so only the poster's own first video is fetched.
+
+### Leftover files in the audio volume
+- The worker deletes everything matching `<id>.*` except the final file once a
+  download succeeds, and everything matching it when one fails.
+- `cleanup.py` deletes files no `items`/`videos`/`transcripts` row points at once
+  they are older than `ORPHAN_FILE_MAX_AGE_HOURS` (default 24) — old
+  `.info.json`, thumbnails, abandoned `.part` downloads.
+
+### Worker reported "unhealthy"
+- **Cause**: the image's `HEALTHCHECK` fetched `localhost:5000/health`, which only
+  the web container serves.
+- **Fix**: `healthcheck.py` picks its check from `SERVICE_ROLE`. The worker
+  (`SERVICE_ROLE=worker` in compose) touches `WORKER_HEARTBEAT_FILE` every loop,
+  between yt-dlp attempts and per transcription segment, and is unhealthy once
+  that is older than `WORKER_HEARTBEAT_MAX_AGE` (default 2400s). Cleanup is a
+  one-shot job and has its health check disabled.
+
 ### Audio file not found (404)
 - **Cause**: File may have been cleaned up after CLEANUP_DAYS (default 30)
 - **Check**: Look at the `items` table to see if the file was deleted

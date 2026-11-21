@@ -31,6 +31,17 @@ class Config:
     # Worker configuration
     WORKER_INTERVAL = int(os.environ.get('WORKER_INTERVAL', 5))  # seconds between checks
 
+    # Worker liveness. The worker touches this file on every loop iteration and
+    # between long-running steps; healthcheck.py reports unhealthy once it is
+    # older than WORKER_HEARTBEAT_MAX_AGE seconds. The longest single blocking
+    # step is a 30-minute video download, so the default leaves headroom.
+    WORKER_HEARTBEAT_FILE = os.environ.get('WORKER_HEARTBEAT_FILE', '/tmp/listen-later-worker.heartbeat')
+    WORKER_HEARTBEAT_MAX_AGE = int(os.environ.get('WORKER_HEARTBEAT_MAX_AGE', 2400))
+
+    # Files in AUDIO_DIR that no database row points at (yt-dlp sidecars,
+    # abandoned .part downloads) are deleted by cleanup.py once older than this.
+    ORPHAN_FILE_MAX_AGE_HOURS = int(os.environ.get('ORPHAN_FILE_MAX_AGE_HOURS', 24))
+
     # Logging
     LOG_LEVEL = os.environ.get('LOG_LEVEL', 'INFO')
 

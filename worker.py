@@ -127,6 +127,56 @@ def ytdlp_network_args(url: str, extractor_args: Optional[str] = None) -> List[s
     return args
 
 
+# Arguments shared by every yt-dlp download.
+#
+# --playlist-items 1: some URLs resolve to a playlist even with --no-playlist.
+# A tweet with several videos is the motivating case — yt-dlp's Twitter
+# extractor returns the tweet's own media first, then any quoted tweet's media,
+# as entries "#1", "#2", ... and --no-playlist only applies when the URL names
+# a specific video (/video/2). Without this every entry was downloaded and the
+# worker kept whichever one it found first on disk. Entry 1 is the poster's own
+# video. It also stops a podcast RSS URL downloading the whole back catalogue.
+#
+# --no-write-playlist-metafiles: don't write a playlist-level .info.json that
+# would sit next to (or overwrite) the entry's own.
+#
+# --no-mtime: keep file times real, so cleanup.py's age check on unreferenced
+# files never mistakes a just-finished download for an old leftover.
+YTDLP_SINGLE_ITEM_ARGS = [
+    '--no-playlist',
+    '--playlist-items', '1',
+    '--no-write-playlist-metafiles',
+    '--no-mtime',
+]
+
+# Extensions yt-dlp can leave behind as the finished audio file.
+AUDIO_EXTENSIONS = {'.mp3', '.m4a', '.aac', '.ogg', '.opus', '.webm', '.mp4', '.mka', '.flac', '.wav'}
+VIDEO_EXTENSIONS = {'.mp4', '.mkv', '.webm', '.mov'}
+
+
+def remove_files(paths, keep: Optional[Path] = None) -> int:
+    """Delete each path except `keep`. Returns how many were removed."""
+    removed = 0
+    for path in paths:
+        if keep is not None and path == keep:
+            continue
+        try:
+            if path.is_file():
+                path.unlink()
+                removed += 1
+        except OSError as e:
+            logger.warning(f"Could not remove {path}: {e}")
+    return removed
+
+
+def touch_heartbeat():
+    """Record that the worker is alive. Read by healthcheck.py."""
+    try:
+        Path(Config.WORKER_HEARTBEAT_FILE).touch()
+    except OSError as e:
+        logger.debug(f"Could not touch heartbeat file: {e}")
+
+
 class DownloadWorker:
     def __init__(self):
         self.db = Database()
@@ -139,6 +189,7 @@ class DownloadWorker:
         """Main worker loop"""
         logger.info("Worker started")
         while True:
+            touch_heartbeat()
             try:
                 # Check for queued audio items
                 item = self.db.get_next_queued_item()
@@ -191,6 +242,8 @@ class DownloadWorker:
             error_msg = str(e)
             logger.error(f"Failed to process item {item_id}: {error_msg}")
             self.db.update_item_status(item_id, 'failed', error_msg)
+            # Don't leave .part files, thumbnails or info.json behind
+            remove_files(self.audio_dir.glob(f"{item_id}.*"))
 
     def run_ytdlp(self, build_cmd: Callable[[Optional[str]], List[str]],
                   url: str, label: str, timeout: int):
@@ -208,6 +261,7 @@ class DownloadWorker:
 
         result = None
         for attempt, extractor_args in enumerate(attempts, start=1):
+            touch_heartbeat()
             suffix = f" using --extractor-args {extractor_args}" if extractor_args else ""
             logger.info(
                 f"Running yt-dlp for {label} (attempt {attempt}/{len(attempts)}){suffix}"
@@ -237,8 +291,13 @@ class DownloadWorker:
         item_id = item['id']
         url = item['url']
 
-        # Output template for downloaded files
-        output_template = str(self.audio_dir / f"{item_id}_%(title)s.%(ext)s")
+        # Files are named by item id only. The title lives in the database,
+        # never in the filename: yt-dlp titles carry '#', '?', '%', quotes and
+        # full-width punctuation, and '#' in particular truncated the feed URL.
+        # Clear anything left by a previous attempt so a stale file can't be
+        # picked up as this download's result.
+        remove_files(self.audio_dir.glob(f"{item_id}.*"))
+        output_template = str(self.audio_dir / f"{item_id}.%(ext)s")
 
         def build_cmd(extractor_args: Optional[str]) -> List[str]:
             # Download audio in whatever format works (no conversion here)
@@ -250,14 +309,13 @@ class DownloadWorker:
 
                 # Output and metadata
                 '--output', output_template,
-                '--write-info-json',  # save metadata for better extraction
-                '--write-thumbnail',  # save thumbnail for podcast feed
+                '--write-info-json',  # title/description/duration, read then deleted
 
                 # Headers / cookies / extractor args (YouTube-aware)
                 *ytdlp_network_args(url, extractor_args),
 
                 # Additional options
-                '--no-playlist',  # only download single video, not playlist
+                *YTDLP_SINGLE_ITEM_ARGS,
                 '--no-progress',
                 '--format', 'bestaudio/best',  # prefer audio-only formats
 
@@ -289,6 +347,12 @@ class DownloadWorker:
 
         # Extract metadata
         metadata = self.extract_metadata(item_id, final_file)
+
+        # Everything else yt-dlp wrote for this item (info.json, the source
+        # file if conversion replaced it) is now junk.
+        removed = remove_files(self.audio_dir.glob(f"{item_id}.*"), keep=final_file)
+        if removed:
+            logger.info(f"Removed {removed} leftover file(s) for item {item_id}")
 
         # Update database
         file_size = os.path.getsize(final_file)
@@ -345,22 +409,6 @@ class DownloadWorker:
             if source_file.exists() and mp3_file.exists():
                 source_file.unlink()  # Delete original
 
-                # Also clean up .info.json and thumbnail if they exist
-                info_json = source_file.with_suffix('.info.json')
-                if info_json.exists():
-                    # Rename to match new MP3 filename
-                    info_json.rename(mp3_file.with_suffix('.info.json'))
-
-                thumbnail = source_file.with_suffix('.jpg')
-                if thumbnail.exists():
-                    thumbnail.rename(mp3_file.with_suffix('.jpg'))
-                thumbnail = source_file.with_suffix('.png')
-                if thumbnail.exists():
-                    thumbnail.rename(mp3_file.with_suffix('.png'))
-                thumbnail = source_file.with_suffix('.webp')
-                if thumbnail.exists():
-                    thumbnail.rename(mp3_file.with_suffix('.webp'))
-
             return mp3_file
 
         except subprocess.TimeoutExpired:
@@ -390,7 +438,7 @@ class DownloadWorker:
         cmd = [
             'yt-dlp',
             '--output', str(output_file),
-            '--no-playlist',
+            *YTDLP_SINGLE_ITEM_ARGS,
             '--no-progress',
             url
         ]
@@ -428,17 +476,23 @@ class DownloadWorker:
         logger.info(f"Successfully downloaded manual URL for item {item_id}")
 
     def find_downloaded_file(self, item_id: int) -> Optional[Path]:
-        """Find the downloaded audio file for an item"""
-        # Look for files starting with item_id
-        for file in self.audio_dir.glob(f"{item_id}_*"):
-            if file.suffix.lower() in ['.mp3', '.m4a', '.ogg', '.opus', '.webm']:
-                return file
-        return None
+        """Find the downloaded audio file for an item (named <id>.<ext>)"""
+        matches = sorted(
+            f for f in self.audio_dir.glob(f"{item_id}.*")
+            if f.suffix.lower() in AUDIO_EXTENSIONS
+        )
+        if len(matches) > 1:
+            logger.warning(f"Several audio files for item {item_id}: {[m.name for m in matches]}")
+        # Prefer an already-converted MP3, else the first candidate
+        for f in matches:
+            if f.suffix.lower() == '.mp3':
+                return f
+        return matches[0] if matches else None
 
     def extract_metadata(self, item_id: int, audio_file: Path) -> Dict[str, Any]:
         """Extract metadata from downloaded file and info.json"""
         metadata = {
-            'title': audio_file.stem.replace(f"{item_id}_", "", 1),
+            'title': f"Item {item_id}",
             'description': None,
             'duration': None
         }
@@ -492,13 +546,15 @@ class DownloadWorker:
             error_msg = str(e)
             logger.error(f"Failed to process video {video_id}: {error_msg}")
             self.db.update_video_status(video_id, 'failed', error_msg)
+            remove_files(self.audio_dir.glob(f"video_{video_id}.*"))
 
     def download_video_mp4(self, video: Dict[str, Any]):
         """Download video as MP4 (H.264+AAC) for iPad/iPhone compatibility"""
         video_id = video['id']
         url = video['url']
 
-        output_template = str(self.audio_dir / f"video_{video_id}_%(title)s.%(ext)s")
+        remove_files(self.audio_dir.glob(f"video_{video_id}.*"))
+        output_template = str(self.audio_dir / f"video_{video_id}.%(ext)s")
 
         def build_cmd(extractor_args: Optional[str]) -> List[str]:
             return [
@@ -514,7 +570,7 @@ class DownloadWorker:
                 # Headers / cookies / extractor args (YouTube-aware)
                 *ytdlp_network_args(url, extractor_args),
 
-                '--no-playlist',
+                *YTDLP_SINGLE_ITEM_ARGS,
                 '--no-progress',
 
                 '--retries', '10',
@@ -536,7 +592,7 @@ class DownloadWorker:
             logger.warning(f"yt-dlp completed with warnings for video {video_id}")
 
         # Extract metadata
-        title = downloaded_file.stem.replace(f"video_{video_id}_", "", 1)
+        title = f"Video {video_id}"
         duration = None
 
         info_json_path = downloaded_file.with_suffix('.info.json')
@@ -551,6 +607,8 @@ class DownloadWorker:
             except Exception as e:
                 logger.warning(f"Could not parse info.json for video {video_id}: {e}")
 
+        remove_files(self.audio_dir.glob(f"video_{video_id}.*"), keep=downloaded_file)
+
         file_size = os.path.getsize(downloaded_file)
         self.db.update_video_download_info(
             video_id,
@@ -564,10 +622,11 @@ class DownloadWorker:
 
     def find_downloaded_video(self, video_id: int) -> Optional[Path]:
         """Find the downloaded video file"""
-        for file in self.audio_dir.glob(f"video_{video_id}_*"):
-            if file.suffix.lower() in ['.mp4', '.mkv', '.webm'] and not file.suffix.lower().endswith('.json'):
-                return file
-        return None
+        matches = sorted(
+            f for f in self.audio_dir.glob(f"video_{video_id}.*")
+            if f.suffix.lower() in VIDEO_EXTENSIONS
+        )
+        return matches[0] if matches else None
 
     def get_whisper_model(self):
         """Lazy-load and cache the Whisper model"""
@@ -610,7 +669,11 @@ class DownloadWorker:
             segments, info = model.transcribe(str(audio_file), **kwargs)
             logger.info(f"Detected language: {info.language} ({info.language_probability:.0%})")
 
-            text_parts = [seg.text.strip() for seg in segments if seg.text.strip()]
+            text_parts = []
+            for seg in segments:  # generator: transcription happens here
+                touch_heartbeat()
+                if seg.text.strip():
+                    text_parts.append(seg.text.strip())
             full_text = "\n".join(text_parts)
 
             transcript_file = self.audio_dir / f"{item_id}_transcript.txt"

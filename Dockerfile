@@ -42,9 +42,11 @@ RUN mkdir -p /app/audio
 # Expose port
 EXPOSE 5000
 
-# Health check
-HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-    CMD python -c "import requests; requests.get('http://localhost:5000/health').raise_for_status()" || exit 1
+# Health check. healthcheck.py picks the check from SERVICE_ROLE: the web
+# container answers /health, the worker serves no HTTP and is judged by its
+# heartbeat file instead (compose sets SERVICE_ROLE=worker for it).
+HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
+    CMD python healthcheck.py || exit 1
 
 # Default command (can be overridden in docker-compose)
 CMD ["gunicorn", "--bind", "0.0.0.0:5000", "--workers", "2", "--timeout", "120", "app:app"]

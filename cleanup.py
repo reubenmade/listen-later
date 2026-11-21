@@ -5,6 +5,7 @@ Can be run as a cron job or scheduled task.
 """
 
 import sys
+import time
 import logging
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
@@ -36,6 +37,36 @@ if Config.LOG_FILE_PATH:
         logger.warning(f"Could not set up file logging: {e}")
 
 
+def remove_orphaned_audio_files(db: Database, audio_dir: Path, max_age_hours: int) -> int:
+    """
+    Delete files in AUDIO_DIR that no item, video or transcript points at.
+
+    These are leftovers: .info.json and thumbnails from before the worker
+    cleaned up after itself, .part files from interrupted downloads, and extra
+    entries from multi-video tweets. Only files older than max_age_hours go,
+    so a download in progress (whose file isn't in the database yet) is safe.
+    """
+    if not audio_dir.is_dir():
+        return 0
+    keep = db.get_referenced_audio_files()
+    cutoff = time.time() - max_age_hours * 3600
+    removed = 0
+    for path in audio_dir.iterdir():
+        if not path.is_file() or path.name in keep or path.name.startswith('.'):
+            continue
+        try:
+            # ctime as well as mtime: yt-dlp can backdate mtime to the upload date
+            st = path.stat()
+            if max(st.st_mtime, st.st_ctime) > cutoff:
+                continue
+            path.unlink()
+            removed += 1
+            logger.info(f"Deleted orphaned file: {path.name}")
+        except Exception as e:
+            logger.error(f"Error deleting orphaned file {path}: {e}")
+    return removed
+
+
 def main():
     """Run cleanup"""
     logger.info(f"Starting cleanup of files older than {Config.CLEANUP_DAYS} days")
@@ -61,6 +92,10 @@ def main():
                 logger.info(f"Cleaned up expired video {video['id']}")
             except Exception as e:
                 logger.error(f"Error cleaning up video {video['id']}: {e}")
+
+        removed = remove_orphaned_audio_files(db, audio_dir, Config.ORPHAN_FILE_MAX_AGE_HOURS)
+        if removed:
+            logger.info(f"Deleted {removed} orphaned file(s) from {audio_dir}")
 
         # Stored source PDFs are only useful while their article can still be
         # reworked; drop the rest so the volume does not grow without bound.

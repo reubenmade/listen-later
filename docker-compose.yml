@@ -55,6 +55,8 @@ services:
       - AUDIO_DIR=/app/audio
       - DATABASE_PATH=/app/data/listen_later.db
       - LOG_FILE_PATH=/app/data/listen_later.log
+      # Selects the heartbeat-file health check (the worker serves no HTTP)
+      - SERVICE_ROLE=worker
     volumes:
       - audio_data:/app/audio
       - db_data:/app/data
@@ -81,6 +83,9 @@ services:
       - audio_data:/app/audio
       - db_data:/app/data
     command: python cleanup.py
+    # One-shot job: the image's HTTP health check doesn't apply
+    healthcheck:
+      disable: true
     depends_on:
       - web
     # Run cleanup once per day

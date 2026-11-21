@@ -85,7 +85,7 @@
                 ` : ''}
                 <div class="item-actions">
                     ${v.status === 'completed' && v.file_path ? `
-                        <a href="/audio/${encodeURIComponent(v.file_path)}" class="btn btn-success btn-sm" download>Download MP4</a>
+                        <a href="/audio/${encodeURIComponent(v.file_path)}" class="btn btn-success btn-sm" download="${escapeHtml(downloadName(v.title, v.file_path))}">Download MP4</a>
                     ` : ''}
                     <button class="btn btn-danger btn-sm" onclick="deleteVideo(${v.id})">Delete</button>
                 </div>

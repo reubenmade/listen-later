@@ -667,6 +667,19 @@ class Database:
         conn.commit()
         conn.close()
 
+    def get_referenced_audio_files(self) -> set:
+        """Every filename in AUDIO_DIR that a database row still points at:
+        item audio, video downloads and transcripts. Anything else in the
+        directory is a leftover (yt-dlp sidecar, abandoned .part download)."""
+        conn = self.get_connection()
+        cursor = conn.cursor()
+        names = set()
+        for table in ('items', 'videos', 'transcripts'):
+            cursor.execute(f'SELECT file_path FROM {table} WHERE file_path IS NOT NULL')
+            names.update(row['file_path'] for row in cursor.fetchall() if row['file_path'])
+        conn.close()
+        return names
+
     def get_live_pdf_paths(self) -> set:
         """Stored source PDFs still worth keeping: those belonging to an
         article that is neither archived nor expired, and so could still be
