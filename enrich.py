@@ -31,8 +31,16 @@ from datetime import datetime
 
 logger = logging.getLogger(__name__)
 
-MODEL = 'claude-opus-5-5'
+# Cataloguing is a simple, high-volume job: the small model does it well at a
+# fraction of the cost. (The curator, which reasons over the whole library and
+# the reading history, keeps the large one — see curator.MODEL.)
+MODEL = 'claude-haiku-5-5'
+FALLBACK_MODEL = 'claude-opus-5-5'
 SAMPLE_WORDS = 3500   # the opening of the document is what describes it
+# A book is described by its title, author and table of contents; only a short
+# taste of the text is sent.
+BOOK_SAMPLE_WORDS = 400
+BOOK_HEADINGS = 80
 PER_TRIGGER = 3       # documents enriched per client sync (they trickle through)
 
 _db = None
@@ -61,7 +69,7 @@ PROMPT = '''You are cataloguing a document for a personal reading library. Anoth
 
 The stored title is: {title!r}
 Source: {source}
-Total length: {words} words. Below is the opening {shown} words{more}.
+Total length: {words} words. Below is {what}{more}.
 
 <document>
 {text}
@@ -110,31 +118,53 @@ def _text_hash(blocks):
     return hashlib.sha1(norm.encode('utf-8', 'replace')).hexdigest() if len(norm) >= 400 else None
 
 
-def _describe(title, source, blocks):
-    """One Claude call -> the catalogue entry dict. Raises on any failure."""
-    import anthropic
-    words, shown, parts = 0, 0, []
+def _sample(blocks, book=False):
+    """What the model is shown -> (total words, description of it, text)."""
+    limit = BOOK_SAMPLE_WORDS if book else SAMPLE_WORDS
+    words, shown, parts, heads = 0, 0, [], []
     for b in blocks:
         if b['t'] == 'img':
             continue
         n = len(b['text'].split())
         words += n
-        if shown < SAMPLE_WORDS:
-            parts.append(('## ' if b['t'] == 'h' else '') + b['text'])
+        if b['t'] == 'h' and len(heads) < BOOK_HEADINGS:
+            heads.append(b['text'])
+        if shown < limit:
+            body = b['text']
+            if book and shown + n > limit:  # a taste, not the first chapter
+                body = ' '.join(body.split()[:limit - shown]) + ' …'
+                n = limit - shown
+            parts.append(('## ' if b['t'] == 'h' else '') + body)
             shown += n
+    shown = min(shown, words)
+    if book:
+        text = 'Headings:\n' + '\n'.join(f'- {h}' for h in heads) + '\n\nOpening:\n' + '\n\n'.join(parts)
+        return words, shown >= words, f'its headings and the opening {shown} words', text
+    return words, shown >= words, f'the opening {shown} words', '\n\n'.join(parts)
+
+
+def _describe(title, source, blocks, kind='article', author=''):
+    """One Claude call -> the catalogue entry dict. Raises on any failure."""
+    import anthropic
+    book = kind == 'book'
+    words, complete, what, text = _sample(blocks, book)
+    more = '' if complete else ' (the rest is omitted: describe the document from this)'
+    if book:
+        more += f'. It is a book{" by " + author if author else ""}; if you know it, you may draw on that'
     client = anthropic.Anthropic()
-    response = client.beta.messages.create(
-        model=MODEL,
+    request = dict(
         max_tokens=2000,
-        # A policy decline is re-run on a fallback model inside the same call.
-        betas=['server-side-fallback-2026-07-01'],
-        fallbacks='default',
         output_config={'effort': 'low', 'format': {'type': 'json_schema', 'schema': SCHEMA}},
         messages=[{'role': 'user', 'content': PROMPT.format(
-            title=title, source=source or 'unknown', words=words, shown=min(shown, words),
-            more='' if shown >= words else ' (the rest is omitted: describe the document from its opening)',
-            text='\n\n'.join(parts))}],
+            title=title, source=source or 'unknown', words=words, what=what, more=more, text=text)}],
     )
+    try:
+        response = client.messages.create(model=MODEL, **request)
+    except anthropic.BadRequestError as e:
+        # A failed description is not retried until the document changes, so a
+        # request the small model rejects must not leave documents undescribed.
+        logger.warning(f'enrich: {MODEL} rejected the request ({str(e)[:200]}); using {FALLBACK_MODEL}')
+        response = client.messages.create(model=FALLBACK_MODEL, **request)
     if response.stop_reason == 'refusal':
         raise RuntimeError('declined by the model')
     text = next(b.text for b in response.content if b.type == 'text')
@@ -168,7 +198,8 @@ def enrich_one(row, meta, blocks):
         logger.info(f'enrich: {article_id} duplicates {duplicate_of}; archived the newer copy')
     elif configured():
         try:
-            data, model = _describe(row.get('title') or '', meta.get('source'), blocks)
+            data, model = _describe(row.get('title') or '', meta.get('source'), blocks,
+                                     row.get('kind') or 'article', row.get('author') or '')
         except Exception as e:
             error = str(e)[:300]
             logger.warning(f'enrich: describing {article_id} failed: {error}')

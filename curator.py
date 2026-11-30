@@ -38,7 +38,7 @@ bp = Blueprint('curator', __name__)
 _db = None
 _lock = threading.Lock()
 
-MODEL = enrich.MODEL
+MODEL = 'claude-opus-5-5'  # reasons over the whole library; cataloguing (enrich.py) uses a small model
 MIN_GAP_HOURS = 3      # no more often than this, however much changes
 MAX_AGE_HOURS = 24     # at least this often while devices are syncing
 MAX_DOCS = 400
