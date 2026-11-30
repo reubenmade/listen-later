@@ -397,6 +397,9 @@ def _progress_map():
 @bp.route('/api/kobo/sync', methods=['GET'])
 @require_device
 def sync():
+    if os.environ.get('INSTAPAPER_AUTO_SYNC', '').lower() == 'true':
+        import instapaper_sync
+        instapaper_sync.maybe_sync_async()  # background, at most every 20 min
     progress = _progress_map()
     articles = []
     for row in _queue_rows():

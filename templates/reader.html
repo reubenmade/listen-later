@@ -997,7 +997,8 @@ document.addEventListener('selectionchange', debounce(() => {
   const sel = window.getSelection();
   if (!sel || sel.isCollapsed || !sel.rangeCount) {
     // iOS may collapse the selection as the finger lands on the picker: linger
-    if (pendingSel && !editing) { clearTimeout(hideT); hideT = setTimeout(() => { if (!editing) hidePicker(); }, 500); }
+    // (long enough to choose a colour — a tap on the page dismisses it sooner)
+    if (pendingSel && !editing) { clearTimeout(hideT); hideT = setTimeout(() => { if (!editing) hidePicker(); }, 8000); }
     return;
   }
   const rg = sel.getRangeAt(0);
@@ -1013,12 +1014,29 @@ function showPicker(current) {
   const p = $('picker'); p.textContent = '';
   for (const c of HL_COLORS) {
     const b = h('button', { class: 'dot' + (current === c ? ' on' : ''), 'aria-label': 'Highlight ' + c, title: c }, h('i', { class: 'c-' + c }));
-    b.addEventListener('pointerdown', e => e.preventDefault());         // keep the text selection alive
-    b.addEventListener('click', () => (editing ? recolour(c) : addHighlight(c)));
+    pickerAction(b, () => (editing ? recolour(c) : addHighlight(c)));
     p.append(b);
   }
-  if (editing) p.append(h('button', { class: 'del', text: 'Remove', onclick: removeHighlight }));
+  if (editing) { const del = h('button', { class: 'del', text: 'Remove' }); pickerAction(del, removeHighlight); p.append(del); }
   p.hidden = false;
+}
+/* A picker button must act on the finger lifting, not on "click". On iOS a
+   tap made while text is selected is first spent dismissing the selection and
+   the click is not reliably delivered to the button (and cancelling
+   pointerdown, as desktop needs to keep the selection, can swallow it too).
+   The selection itself is not needed by then: its word range was captured in
+   pendingSel when the picker appeared. */
+let pickerActT = 0;
+function pickerAction(btn, fn) {
+  const run = e => {
+    if (e && e.cancelable) e.preventDefault();
+    if (Date.now() - pickerActT < 500) return;       // pointerup + touchend + click all arrive for one tap
+    pickerActT = Date.now(); fn();
+  };
+  btn.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') e.preventDefault(); });
+  btn.addEventListener('pointerup', run);
+  btn.addEventListener('touchend', run);
+  btn.addEventListener('click', run);
 }
 function hidePicker() { $('picker').hidden = true; pendingSel = null; editing = null; }
 function redraw(a, z) {                // re-render the blocks that hold words a..z (metrics do not change)
