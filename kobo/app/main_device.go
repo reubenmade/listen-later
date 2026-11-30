@@ -110,8 +110,8 @@ func (h *handler) ExitScreen(c *image.RGBA) {
 	b := c.Bounds()
 	FillRect(c, b, 255)
 	DrawStringTop(c, H1, "Switching to Kobo", 80, b.Dy()/2-80, 0)
-	DrawStringTop(c, Body, "starting the Kobo home screen — takes ~20 seconds", 80, b.Dy()/2+20, 0)
-	DrawStringTop(c, Small, "come back with NickelMenu > reubenOS", 80, b.Dy()/2+80, 0)
+	DrawStringTop(c, Body, "restarting into the Kobo home screen — about 30 seconds", 80, b.Dy()/2+20, 0)
+	DrawStringTop(c, Small, "come back with NickelMenu > reubenOS, or just restart", 80, b.Dy()/2+80, 0)
 }
 
 func main() {
@@ -124,6 +124,10 @@ func main() {
 	if os.Getenv("REUBENOS") != "" {
 		// The main OS must not quit on a timer; the dead-man is for experiments.
 		cfg.DeadmanMin = 0
+		// The status bar lives in the top corners (it opens the control
+		// center, which is also the way to Kobo): three ordinary taps there
+		// must not quit. Keep a deliberate escape — six taps, top-left only.
+		cfg.CornerTaps, cfg.CornerLeftOnly = 6, true
 	}
 	InitFonts()
 	loadPonderAssets()

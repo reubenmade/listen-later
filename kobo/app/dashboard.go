@@ -35,11 +35,8 @@ func (d *Dashboard) Render(a *App) {
 	y += 30
 
 	d.btns = nil
-	// exit button top-right
-	d.btns = append(d.btns, &Button{
-		R: image.Rect(a.W-m-150, StatusBarH+14, a.W-m, StatusBarH+84), Label: "exit",
-		OnTap: func() { a.Quit = true },
-	})
+	// No exit button: this is the device's home screen. Switching to Kobo
+	// lives in the control center (tap the status bar).
 
 	// today
 	y = d.section(a, "TODAY", y)

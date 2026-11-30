@@ -49,8 +49,9 @@ type Pager struct {
 	nbInk  InkLayer            // notebook ink capture
 	down   map[int]time.Time   // pressed-at per key code (long-press timing)
 
-	attached bool
-	sess     *readSession // the sitting in progress, if a document is open
+	coverHits []coverHit // tap targets on the visible home-stack cover
+	attached  bool
+	sess      *readSession // the sitting in progress, if a document is open
 }
 
 // readSession measures one sitting in one document, for the reading stats:
@@ -332,8 +333,8 @@ func (p *Pager) Render(a *App) {
 		case 1:
 			DrawStatusBar(a)
 			r := contentRect(a).Inset(34)
-			p.hits = RenderIndexPage(a, p.last["index"], r.Inset(26))
-			p.hits = nil // cover: entries are not individually tappable yet
+			p.hits = nil
+			p.coverHits = RenderQueueCover(a, p, r)
 			DrawCoverFrame(a, r)
 		case 2:
 			DrawStatusBar(a)
@@ -403,7 +404,7 @@ func (p *Pager) hint() string {
 	case LvlCategories:
 		switch t.Idx {
 		case 1:
-			return "tap to open · three pages"
+			return "tap continue, or open the queue"
 		case 2:
 			return "tap to open · five threads"
 		}
@@ -506,7 +507,13 @@ func (p *Pager) Touch(a *App, t Touch) {
 			p.dash.Touch(a, t)
 		case 1:
 			if t.Kind == TouchUp {
-				p.push(a, Level{Kind: LvlIndex})
+				for _, h := range p.coverHits {
+					if image.Pt(t.X, t.Y).In(h.R) {
+						h.Act()
+						return
+					}
+				}
+				p.push(a, Level{Kind: LvlIndex}) // anywhere else on the card opens the queue
 			}
 		case 2:
 			if t.Kind == TouchUp {

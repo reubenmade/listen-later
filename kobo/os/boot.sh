@@ -25,6 +25,14 @@ say() { echo "$(date '+%F %T') boot: $*" >> "$R/boot.log"; }
 # keep the log bounded (rootfs)
 [ -f "$R/boot.log" ] && tail -n 200 "$R/boot.log" > "$S/boot.log.t" && cat "$S/boot.log.t" > "$R/boot.log"
 
+# "Switch to Kobo" from an app-booted device is a reboot into Nickel, once.
+if [ -f "$R/nickel-once" ]; then
+    rm -f "$R/nickel-once"
+    sync
+    say "one-shot boot into nickel (switch to Kobo)"
+    exit 1
+fi
+
 [ "$(cat "$R/default" 2>/dev/null)" = app ] || { say "default is nickel"; exit 1; }
 APP="$(cat "$R/app" 2>/dev/null)"
 [ -n "$APP" ] && [ -f "$ADDS/$APP/$APP" ] || { say "app '$APP' not installed -> nickel"; exit 1; }

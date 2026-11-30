@@ -9,6 +9,9 @@ import (
 // StatusBarH is the height reserved at the top of every screen.
 const StatusBarH = 56
 
+// statusTapSlop extends the bar's tap target below its drawn edge.
+const statusTapSlop = 30
+
 // DrawStatusBar renders time / frontlight / battery across the top.
 // Returns the bar's rect so callers can partial-refresh just this region.
 func DrawStatusBar(a *App) image.Rectangle {
@@ -45,7 +48,8 @@ func DrawStatusBar(a *App) image.Rectangle {
 // HandleStatusBarTap: a tap anywhere on the bar opens the control center.
 // Returns true if the tap was consumed.
 func HandleStatusBarTap(a *App, t Touch) bool {
-	if t.Y >= StatusBarH {
+	// A finger aiming at a 56px bar lands below it as often as on it.
+	if t.Y >= StatusBarH+statusTapSlop {
 		return false
 	}
 	a.ShowModal(NewControlCenter(a))

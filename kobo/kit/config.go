@@ -36,6 +36,11 @@ type Config struct {
 
 	// Safety.
 	DeadmanMin int // auto-exit after N minutes; 0 disables
+	// CornerTaps consecutive taps in a top corner exit the app (default 3).
+	// An app with real UI up there (a status bar) raises it and sets
+	// CornerLeftOnly, so ordinary taps can never add up to an exit.
+	CornerTaps     int
+	CornerLeftOnly bool
 
 	// Extra holds every unrecognised key for the experiment to interpret.
 	Extra map[string]string
@@ -48,6 +53,7 @@ func DefaultConfig() Config {
 		PenTouchMin:   30,
 		StateExtended: "0",
 		DeadmanMin:    60,
+		CornerTaps:    3,
 		Extra:         map[string]string{},
 	}
 }
@@ -106,6 +112,10 @@ func (c *Config) Set(k, v string) {
 		c.WakeGPIO = truthy(v)
 	case "state_extended":
 		c.StateExtended = v
+	case "corner_taps":
+		if n, err := strconv.Atoi(v); err == nil && n >= 3 {
+			c.CornerTaps = n
+		}
 	case "deadman_min":
 		if n, err := strconv.Atoi(v); err == nil {
 			c.DeadmanMin = n

@@ -485,7 +485,7 @@ func (s *Article) Touch(a *App, t Touch) {
 			}
 		}
 		// a tap on the running head opens the document menu
-		if pt.Y > StatusBarH && pt.Y < s.top-24 && a.OnDocMenu != nil {
+		if pt.Y >= StatusBarH+statusTapSlop && pt.Y < s.top-10 && a.OnDocMenu != nil {
 			a.OnDocMenu()
 		}
 		// no edge-tap page turns: paging belongs to the physical buttons

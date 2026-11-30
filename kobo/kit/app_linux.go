@@ -273,9 +273,9 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 				if t.Kind == TouchDown {
 					// 3 taps in a top corner exit — the corner set is closed
 					// under any swap/mirror miscalibration.
-					if (t.X < 160 || t.X > W-160) && t.Y < 160 {
+					if (t.X < 160 || (t.X > W-160 && !cfg.CornerLeftOnly)) && t.Y < 160 {
 						corner++
-						if corner >= 3 {
+						if corner >= max(cfg.CornerTaps, 3) {
 							exitClean("corner-exit")
 						}
 					} else {

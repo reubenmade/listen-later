@@ -5,6 +5,7 @@
 # /tmp/reubenos/nickel.env, because a Nickel started from an ssh or udev
 # context otherwise has no dbus session address, NICKEL_HOME or WIFI_MODULE.
 S=/tmp/reubenos
+R=/usr/local/reubenos
 if [ -s "$S/nickel.env" ]; then
     . "$S/nickel.env"
 else
@@ -38,6 +39,18 @@ if [ -f "$S/wifi.pid" ]; then
     kill "$wp" 2>/dev/null
     [ $t -gt 0 ] && echo "nickel.sh: waited ${t}s for wifi bring-up to finish"
     rm -f "$S/wifi.pid"
+fi
+# ...and after two tries at handing a radio we brought up over to a freshly
+# started Nickel (2026-11-30: once fine, once with the chip's Bluetooth side
+# stuck in a reset loop and the load at 7), the reliable way to give Nickel a
+# device it understands is the one it was built for: a boot. boot.sh honours
+# a one-shot flag and starts Nickel; the next boot is ours again.
+if [ -e "$S/wifi-ours" ] && [ -x "$R/boot.sh" ]; then
+    echo "nickel.sh: radio was started by us - rebooting into Nickel (one shot)"
+    touch "$R/nickel-once"
+    sync
+    reboot
+    exit 0
 fi
 if [ -e "$S/wifi-ours" ]; then
     echo "nickel.sh: tearing down our wifi before starting nickel"
