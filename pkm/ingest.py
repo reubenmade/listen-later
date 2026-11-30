@@ -1,0 +1,215 @@
+"""Turning what an agent sends into the HTML the reader pipeline expects
+(kobo_sync.html_to_blocks flattens it into paragraph blocks).
+
+    text / Markdown  -> converted here (no dependency; the device keeps block
+                        structure only, so inline emphasis is dropped)
+    URL              -> a PDF or EPUB goes through the existing converters;
+                        a web page is fetched and its main text extracted
+    file             -> PDF (pdf_converter, in the background, like an upload)
+                        or EPUB (epub_import)
+
+Outbound fetches refuse private, loopback and link-local addresses so an
+agent cannot make the server probe its own network.
+"""
+
+import html as htmlmod
+import ipaddress
+import logging
+import re
+import socket
+from urllib.parse import urlparse
+
+from .store import Invalid
+
+logger = logging.getLogger(__name__)
+
+MAX_FETCH = 30 * 1024 * 1024
+MAX_TEXT = 2_000_000  # characters of text/Markdown in one document
+
+
+# ------------------------------------------------------------------ markdown
+
+_INLINE = [
+    (re.compile(r'!\[([^\]]*)\]\([^)]*\)'), r'\1'),          # images -> alt text
+    (re.compile(r'\[([^\]]+)\]\([^)]*\)'), r'\1'),           # links -> their text
+    (re.compile(r'`([^`]+)`'), r'\1'),
+    (re.compile(r'(\*\*|__)(.+?)\1'), r'\2'),
+    (re.compile(r'(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?!\w)'), r'\1'),
+    (re.compile(r'(?<![\w_])_(?!\s)(.+?)(?<!\s)_(?!\w)'), r'\1'),
+]
+
+
+def _inline(s):
+    for rx, rep in _INLINE:
+        s = rx.sub(rep, s)
+    return htmlmod.escape(s.strip(), quote=False)
+
+
+def markdown_to_html(md, title=''):
+    """CommonMark-ish block structure: ATX/setext headings, paragraphs,
+    -/*/+ and 1. lists, > quotes, fenced code, horizontal rules."""
+    lines = (md or '').replace('\r\n', '\n').replace('\r', '\n').split('\n')
+    out, para, i = [], [], 0
+
+    def flush():
+        if para:
+            out.append('<p>' + _inline(' '.join(p.strip() for p in para)) + '</p>')
+            para.clear()
+
+    while i < len(lines):
+        line = lines[i]
+        s = line.strip()
+        if not s:
+            flush()
+            i += 1
+            continue
+        if s.startswith('```') or s.startswith('~~~'):
+            flush()
+            fence, body = s[:3], []
+            i += 1
+            while i < len(lines) and not lines[i].strip().startswith(fence):
+                body.append(lines[i])
+                i += 1
+            out.append('<pre>' + htmlmod.escape('\n'.join(body)) + '</pre>')
+            i += 1
+            continue
+        m = re.match(r'^(#{1,6})\s+(.*?)\s*#*\s*$', s)
+        if m:
+            flush()
+            n = len(m.group(1))
+            out.append(f'<h{n}>{_inline(m.group(2))}</h{n}>')
+            i += 1
+            continue
+        if re.match(r'^([-*_])(\s*\1){2,}$', s):
+            flush()
+            i += 1
+            continue
+        if para and re.match(r'^(=+|-+)$', s):  # setext heading under a paragraph line
+            n = 1 if s[0] == '=' else 2
+            text = ' '.join(p.strip() for p in para)
+            para.clear()
+            out.append(f'<h{n}>{_inline(text)}</h{n}>')
+            i += 1
+            continue
+        if re.match(r'^([-*+]|\d+[.)])\s+', s):
+            flush()
+            ordered = bool(re.match(r'^\d', s))
+            items = []
+            while i < len(lines) and lines[i].strip():
+                t = lines[i].strip()
+                mm = re.match(r'^([-*+]|\d+[.)])\s+(.*)$', t)
+                if mm:
+                    items.append(mm.group(2))
+                elif items:
+                    items[-1] += ' ' + t  # continuation line
+                i += 1
+            tag = 'ol' if ordered else 'ul'
+            out.append(f'<{tag}>' + ''.join(f'<li>{_inline(t)}</li>' for t in items) + f'</{tag}>')
+            continue
+        if s.startswith('>'):
+            flush()
+            body = []
+            while i < len(lines) and lines[i].strip().startswith('>'):
+                body.append(lines[i].strip()[1:].strip())
+                i += 1
+            for chunk in re.split(r'\n\s*\n', '\n'.join(body)):
+                if chunk.strip():
+                    out.append('<blockquote>' + _inline(' '.join(chunk.split())) + '</blockquote>')
+            continue
+        para.append(line)
+        i += 1
+    flush()
+    head = f'<h1>{htmlmod.escape(title)}</h1>' if title else ''
+    return f'<html><body>{head}{"".join(out)}</body></html>'
+
+
+def text_to_html(text, title=''):
+    """Plain text: paragraphs are separated by blank lines; nothing else is
+    interpreted."""
+    paras = [' '.join(p.split()) for p in re.split(r'\n\s*\n', (text or '').replace('\r\n', '\n'))]
+    body = ''.join(f'<p>{htmlmod.escape(p, quote=False)}</p>' for p in paras if p)
+    head = f'<h1>{htmlmod.escape(title)}</h1>' if title else ''
+    return f'<html><body>{head}{body}</body></html>'
+
+
+def first_heading(md):
+    m = re.search(r'^\s*#\s+(.+?)\s*#*\s*$', md or '', re.M)
+    return m.group(1).strip() if m else None
+
+
+# ------------------------------------------------------------------ fetching
+
+def _public_host(host):
+    try:
+        infos = socket.getaddrinfo(host, None)
+    except socket.gaierror:
+        raise Invalid(f'cannot resolve {host}')
+    for info in infos:
+        ip = ipaddress.ip_address(info[4][0].split('%')[0])
+        if not ip.is_global or ip.is_multicast:
+            raise Invalid(f'{host} is not a public address')
+
+
+def safe_get(url, max_bytes=MAX_FETCH, timeout=20, accept=None):
+    """GET a public https/http URL, following up to 5 redirects, each hop
+    re-checked. Returns (final_url, content_type, bytes)."""
+    import requests
+    for _ in range(6):
+        u = urlparse(url)
+        if u.scheme not in ('http', 'https') or not u.hostname:
+            raise Invalid('url must be http(s)')
+        _public_host(u.hostname)
+        r = requests.get(url, timeout=timeout, stream=True, allow_redirects=False,
+                         headers={'User-Agent': 'Mozilla/5.0 (listen-later reader)',
+                                  **({'Accept': accept} if accept else {})})
+        if r.is_redirect or r.status_code in (301, 302, 303, 307, 308):
+            loc = r.headers.get('Location')
+            r.close()
+            if not loc:
+                raise Invalid('redirect without a location')
+            from urllib.parse import urljoin
+            url = urljoin(url, loc)
+            continue
+        if r.status_code >= 400:
+            r.close()
+            raise Invalid(f'fetching {url} failed: HTTP {r.status_code}')
+        data = b''
+        for chunk in r.iter_content(65536):
+            data += chunk
+            if len(data) > max_bytes:
+                r.close()
+                raise Invalid(f'{url} is larger than {max_bytes // (1024 * 1024)} MB')
+        return url, (r.headers.get('Content-Type') or '').lower(), data
+    raise Invalid('too many redirects')
+
+
+_DROP = ('script', 'style', 'nav', 'header', 'footer', 'aside', 'form', 'noscript', 'svg', 'button', 'iframe')
+
+
+def extract_page(raw, url):
+    """(title, html) of a web page's main text. Deliberately simple: the
+    largest of <article>, <main>, [role=main] or <body>, minus page furniture."""
+    from bs4 import BeautifulSoup
+    from pdf_converter import sanitize_article_html
+    soup = BeautifulSoup(raw, 'lxml')
+    title = ''
+    og = soup.find('meta', attrs={'property': 'og:title'})
+    if og and og.get('content'):
+        title = og['content'].strip()
+    elif soup.title and soup.title.string:
+        title = soup.title.string.strip()
+    for tag in soup(_DROP):
+        tag.decompose()
+    candidates = soup.find_all(['article', 'main']) + soup.select('[role=main]') + ([soup.body] if soup.body else [])
+    best = max(candidates, key=lambda n: len(n.get_text(' ', strip=True)), default=soup)
+    html = sanitize_article_html(f'<html><body>{best}</body></html>')
+    return title[:300], html
+
+
+def guess_kind(url, content_type, data):
+    path = urlparse(url).path.lower()
+    if 'pdf' in content_type or path.endswith('.pdf') or data[:5] == b'%PDF-':
+        return 'pdf'
+    if 'epub' in content_type or path.endswith('.epub') or (data[:2] == b'PK' and b'mimetypeapplication/epub+zip' in data[:100]):
+        return 'epub'
+    return 'html'

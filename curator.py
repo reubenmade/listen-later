@@ -179,11 +179,9 @@ def _set(key, value):
 
 
 def _threads():
-    conn = _db.get_connection()
-    rows = conn.execute('SELECT id, name, summary, members FROM curator_threads ORDER BY position').fetchall()
-    conn.close()
-    return [{'id': r['id'], 'name': r['name'], 'summary': r['summary'] or '',
-             'members': json.loads(r['members'] or '[]')} for r in rows]
+    """The curator's threads: its collections of kind "thread" (pkm.collections)."""
+    import pkm.collections
+    return pkm.collections.curator_threads()
 
 
 def _kept_ids():
@@ -311,20 +309,8 @@ def _store(docs, out, model, usage, fp):
     prune = picks('prune', 8, lambda d: d['id'] not in kept and not d['engagement']['highlights']
                   and not (0 < d['engagement']['progress'] < 1 and not d['engagement']['finished']))
 
-    conn = _db.get_connection()
-    cur = conn.cursor()
-    cur.execute('DELETE FROM curator_threads')
-    for pos, t in enumerate(threads):
-        cur.execute('INSERT INTO curator_threads (id, name, summary, members, position, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
-                    (t['id'], t['name'], t['summary'], json.dumps(t['members']), pos, now))
-    # "next" is what every client already shows as suggestions
     note = str(out.get('note') or '')[:1000]
-    cur.execute('DELETE FROM agent_suggestions')
-    for rank, s in enumerate(nxt, 1):
-        cur.execute('INSERT INTO agent_suggestions (article_id, rank, reason, note, agent, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-                    (s['id'], rank, s['reason'], note, 'curator', now))
-    conn.commit()
-    conn.close()
+    _publish(threads, nxt, prune, note, now)
     _set('prune', prune)
     _set('note', note)
     # what the model actually returned, by size: tells "it said nothing" from "we filtered it"
@@ -333,6 +319,43 @@ def _store(docs, out, model, usage, fp):
     _set('last', {'at': now, 'model': model, 'usage': usage, 'documents': len(docs), 'threads': len(threads),
                   'next': len(nxt), 'prune': len(prune), 'fingerprint': fp, 'error': None})
     logger.info(f'curator: {len(docs)} documents -> {len(threads)} threads, {len(nxt)} next, {len(prune)} to prune ({usage})')
+
+
+def _publish(threads, nxt, prune, note, now):
+    """Act as the agent `curator` through the service layer: threads ->
+    collections, next -> its suggestion set, prune -> archive proposals, the
+    note -> a brief card. One transaction; audited like any agent. The old
+    tables are still written so a rollback of this code loses nothing."""
+    import pkm.cards
+    import pkm.collections
+    import pkm.organise
+    import pkm.principals
+    import pkm.store
+    me = pkm.principals.curator()
+    with pkm.store.tx() as cur:
+        keep = set()
+        for pos, t in enumerate(threads):
+            pkm.collections.upsert(me, id=t['id'], name=t['name'], description=t['summary'], kind='thread',
+                                   position=pos, cur=cur)
+            pkm.collections.set_items(me, t['id'], t['members'], 'replace', cur=cur)
+            keep.add(t['id'])
+        for r in cur.execute("SELECT id FROM collections WHERE owner = 'curator' AND kind = 'thread' AND deleted_at IS NULL")\
+                .fetchall():
+            if r['id'] not in keep:
+                pkm.collections.remove(me, r['id'], cur=cur)
+        # "next" is what every client already shows as suggestions
+        pkm.organise.set_suggestions(me, [{'article_id': s['id'], 'reason': s['reason']} for s in nxt], note,
+                                     label='curator', cur=cur)
+        pkm.organise.replace_proposals(me, prune, cur=cur)
+        if note:
+            text = note if len(note) <= 600 else note[:597].rsplit(' ', 1)[0] + '…'
+            pkm.cards.upsert(me, 'curator-note', 'brief', 'From the curator', body={'text': text}, priority=40,
+                             cur=cur)
+        # legacy mirror (pre-service-layer readers, and rollback safety)
+        cur.execute('DELETE FROM curator_threads')
+        for pos, t in enumerate(threads):
+            cur.execute('INSERT INTO curator_threads (id, name, summary, members, position, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+                        (t['id'], t['name'], t['summary'], json.dumps(t['members']), pos, now))
 
 
 def run(force=False):
@@ -351,6 +374,9 @@ def run(force=False):
                     return {'ran': False, 'why': 'already running'}
             except ValueError:
                 pass
+        import pkm.principals
+        if not pkm.principals.is_active('curator'):
+            return {'ran': False, 'why': 'the curator is disconnected (see /agents)'}
         lib = _library()
         fp = _fingerprint(lib)
         if not force and last.get('at'):
@@ -399,9 +425,15 @@ def for_sync():
             for m in t['members']:
                 per_doc.setdefault(m, []).append(t['name'])
         last = _get('last') or {}
+        import pkm.organise
+        # every agent's open archive proposals; the curator's first, in its order
+        # (other agents' carry an extra "agent" field)
+        prune = [dict({'id': p['article_id'], 'reason': p['reason'] or ''},
+                      **({} if p['agent'] == 'curator' else {'agent': p['agent']}))
+                 for p in pkm.organise.open_proposals()]
         return per_doc, {'threads': [{'id': t['id'], 'name': t['name'], 'summary': t['summary'], 'ids': t['members']}
                                      for t in threads],
-                         'prune': _get('prune') or [], 'note': _get('note') or '', 'updated_at': last.get('at')}
+                         'prune': prune, 'note': _get('note') or '', 'updated_at': last.get('at')}
     except Exception:
         logger.debug('curator: nothing to sync yet', exc_info=True)
         return {}, {'threads': [], 'prune': [], 'note': '', 'updated_at': None}

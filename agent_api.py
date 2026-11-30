@@ -27,7 +27,7 @@ from collections import defaultdict
 from datetime import datetime
 from functools import wraps
 
-from flask import Blueprint, Response, jsonify, request
+from flask import Blueprint, Response, g, jsonify, request
 
 from config import Config
 import enrich
@@ -68,15 +68,22 @@ def agent_token():
 
 
 def require_agent(f):
+    """The legacy AGENT_TOKEN (principal `legacy`) or any named agent token
+    with the read scope (pkm.principals). Revoking `legacy` on /agents turns
+    the old token off."""
     @wraps(f)
     def wrapped(*args, **kwargs):
-        expected = agent_token()
-        if not expected:
-            return jsonify({'error': 'agent API not configured'}), 503
+        import pkm.principals
         header = request.headers.get('Authorization', '')
         given = header[7:] if header.startswith('Bearer ') else ''
-        if not hmac.compare_digest(given, expected):
+        principal = pkm.principals.authenticate_token(given, 'legacy') if given else None
+        if principal is None:
+            if not agent_token():
+                return jsonify({'error': 'agent API not configured'}), 503
             return jsonify({'error': 'bad token'}), 401
+        if 'read' not in principal.scopes:
+            return jsonify({'error': 'this token lacks the read scope'}), 403
+        g.agent_principal = principal
         return f(*args, **kwargs)
     return wrapped
 
@@ -230,23 +237,18 @@ def document_text(article_id):
 @bp.route('/api/agent/suggestions', methods=['POST'])
 @require_agent
 def put_suggestions():
+    import pkm.organise
+    from pkm.store import PkmError
     body = request.get_json(silent=True) or {}
     items = body.get('items')
     if not isinstance(items, list):
         return jsonify({'error': 'items list required'}), 400
-    now = datetime.utcnow().isoformat() + 'Z'
-    conn = _db.get_connection()
-    cur = conn.cursor()
-    known = {r['id'] for r in cur.execute('SELECT id FROM articles').fetchall()}
-    kept = [i for i in items if isinstance(i, dict) and i.get('article_id') in known][:20]
-    cur.execute('DELETE FROM agent_suggestions')
-    for rank, i in enumerate(kept, 1):
-        cur.execute('INSERT INTO agent_suggestions (article_id, rank, reason, note, agent, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-                    (i['article_id'], rank, str(i.get('reason') or '')[:500], str(body.get('note') or '')[:1000],
-                     str(body.get('agent') or '')[:80], now))
-    conn.commit()
-    conn.close()
-    return jsonify({'stored': len(kept), 'ignored': len(items) - len(kept)})
+    try:
+        # replaces this agent's set only (each agent keeps its own; clients show the latest)
+        return jsonify(pkm.organise.set_suggestions(g.agent_principal, items, body.get('note'),
+                                                    label=str(body.get('agent') or '')[:80]))
+    except PkmError as e:
+        return jsonify({'error': e.message}), e.status
 
 
 @bp.route('/api/kobo/enrich/status', methods=['GET'])
@@ -281,12 +283,8 @@ def enrich_run():
 @bp.route('/api/kobo/suggestions', methods=['GET'])
 @kobo_sync.require_device
 def get_suggestions():
-    conn = _db.get_connection()
-    cur = conn.cursor()
-    cur.execute('''SELECT s.article_id, s.rank, s.reason, s.note, s.agent, s.created_at, a.title
-                   FROM agent_suggestions s JOIN articles a ON a.id = s.article_id
-                   WHERE a.archived = 0 OR a.archived IS NULL ORDER BY s.rank''')
-    rows = [dict(r) for r in cur.fetchall()]
-    conn.close()
+    import pkm.organise
+    keys = ('article_id', 'rank', 'reason', 'note', 'agent', 'created_at', 'title')
+    rows = [{k: r[k] for k in keys} for r in pkm.organise.current_suggestions(include_archived=False)]
     return jsonify({'suggestions': rows, 'note': rows[0]['note'] if rows else '',
                     'updated_at': rows[0]['created_at'] if rows else None})

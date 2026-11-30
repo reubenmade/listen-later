@@ -62,6 +62,18 @@ def main():
             except Exception as e:
                 logger.error(f"Error cleaning up video {video['id']}: {e}")
 
+        # Agent-sent documents whose expiry has passed and that the owner never
+        # engaged with are archived (soft; restorable). Also runs at each sync.
+        try:
+            import pkm
+            import pkm.documents
+            pkm.init(db)
+            result = pkm.documents.expire_due()
+            if result['expired'] or result['kept']:
+                logger.info(f"Expiry: {len(result['expired'])} archived, {len(result['kept'])} kept")
+        except Exception as e:
+            logger.error(f"Document expiry failed: {e}")
+
         # Stored source PDFs are only useful while their article can still be
         # reworked; drop the rest so the volume does not grow without bound.
         pdf_dir = Path(Config.PDF_DIR)

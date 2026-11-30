@@ -107,6 +107,10 @@ limiter.exempt(agent_api.bp)
 import voice
 voice.init_app(app, kobo_sync.require_device)
 limiter.exempt(voice.bp)
+# The service layer every agent surface goes through (docs/AGENT-NATIVE.md):
+# migrations, then REST /api/agent/v1, MCP /mcp, OAuth, and the /agents page.
+import pkm
+pkm.init_app(app, db, limiter)
 
 # Web reader (/read): the phone/tablet client of the same API.
 import reader_web

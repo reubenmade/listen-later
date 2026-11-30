@@ -17,6 +17,14 @@ A self-hosted "listen later" service for podcasts and web audio. Save URLs from 
 - **🌐 IPv6 DDNS**: Built-in support for dynamic DNS providers (DuckDNS, Cloudflare, etc.)
 - **📦 CI/CD**: Auto-builds and pushes to GitHub Container Registry
 
+## Reading system and agents
+
+The same server runs a reading library for a Kobo e-reader (`kobo_sync.py`)
+that AI agents (Claude.ai, Claude Code, scripts) can use through one service
+layer (`pkm/`): REST at `/api/agent/v1`, MCP at `/mcp` with OAuth, and an
+owner's control page at `/agents`. See [docs/AGENT-NATIVE.md](docs/AGENT-NATIVE.md).
+Tests: `pip install -r requirements-dev.txt && pytest tests`.
+
 ## Quick Start
 
 ### Using Docker (Recommended)

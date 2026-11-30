@@ -1,0 +1,264 @@
+"""The agent surface, defined once. Each tool is one service function with a
+JSON Schema and a description written for a model that knows nothing about
+this system. MCP serves this list as-is; the REST routes call the same
+handlers; tests call them directly."""
+
+from dataclasses import dataclass
+from typing import Callable
+
+from . import annotations, cards, collections, documents, events, organise, reading
+from .store import Invalid
+
+INSTRUCTIONS = """\
+You are connected to the owner's personal reading library. They read on an e-ink \
+e-reader (a Kobo, 1264x1680 pixels, black and white) and a phone. The library holds \
+articles, PDFs and books; the owner highlights and writes in the margins with a pen. \
+You act as their executive assistant: you can send them things to read, organise the \
+library, annotate passages, and keep a few cards on the e-reader's home screen.
+
+Etiquette:
+- Everything you do is recorded with your name and the owner can undo it.
+- Nothing is archived without the owner. You may propose archiving (archive_propose); \
+they answer Keep or Drop on the device. The one exception: a document YOU send with an \
+expiry (document_add with ttl or expires_at) is archived when it expires, unless the owner \
+engages with it first (highlights it, keeps it, or reads a quarter of it) -- then it stays \
+for good and you get a document.kept event. Use an expiry for things that go stale \
+(today's news, a meeting pack); leave it off for things worth keeping.
+- To comment on a passage, quote its exact words in note_add; the server finds them. \
+Check the returned "anchor": exact or normalized means it attached to the words; block or \
+document means it did not find them exactly.
+- You can reply to the owner's highlights and notes (note_reply). You can never change \
+or delete theirs.
+- Home-screen cards: prefer updating a card (same key) over adding a new one. Keep them \
+short and plain text -- the screen is small and slow to refresh. A morning brief is one \
+card with key "brief" rewritten each morning, not a new card each day. The server decides \
+what fits on the screen; at most 3 of your cards show at once.
+- Poll events_since with the cursor it returns to hear back: list items ticked, \
+questions answered, notes the owner wrote to you (kind "ask": a note starting with "?" or \
+"@your-name"), documents opened, finished, kept or expired.
+- Document ids are UUIDs; get them from library_search. Block numbers (from \
+document_text) address paragraphs.
+"""
+
+
+@dataclass
+class Tool:
+    name: str
+    scope: str
+    description: str
+    schema: dict
+    fn: Callable
+    read_only: bool = False
+    title: str = ''
+
+
+def _obj(props, required=()):
+    return {'type': 'object', 'properties': props, 'required': list(required), 'additionalProperties': False}
+
+
+S = {'type': 'string'}
+I = {'type': 'integer'}
+B = {'type': 'boolean'}
+DOC_ID = {'type': 'string', 'description': 'Document id (a UUID from library_search).'}
+EXPIRY = {
+    'ttl': {'type': 'string', 'description': 'Expire after this long: "36h", "7d", "2w" or ISO 8601 "PT6H". At least 1 hour.'},
+    'expires_at': {'type': 'string', 'description': 'Expire at this time (ISO 8601). At least 1 hour from now.'},
+}
+
+CARD_BODY_HELP = '''Kind-specific content (plain text only):
+- brief: {"text": "..."} (<= 600 chars)
+- list: {"items": [{"id": "1", "text": "...", "checked": false}], "checkable": true} (1-12 items, <= 120 chars each). Ticks come back as card.checked events.
+- agenda: {"date": "Tue 3 Dec", "rows": [{"time": "09:30", "label": "Standup", "detail": "Room 2"}]} (1-12 rows)
+- document: {"article_id": "<id>", "reason": "why now"} (<= 200 chars)
+- quote: {"article_id": "<id>", "text": "the passage", "annotation_id": "<optional highlight id>", "note": "optional"}
+- question: {"question": "...", "choices": ["Yes", "No"], "allow_text": false} (<= 6 choices of <= 40 chars; allow_text lets them write an answer). The answer comes back as a card.answered event.'''
+
+
+def _search(p, a):
+    return documents.search(p, q=a.get('query'), kind=a.get('kind'), status=a.get('status'),
+                            archived=a.get('archived', False), added_by=a.get('added_by'),
+                            collection=a.get('collection'), limit=a.get('limit', 25), cursor=a.get('cursor'))
+
+
+def _add(p, a):
+    return documents.add(p, url=a.get('url'), text=a.get('text'), markdown=a.get('markdown'),
+                         file_base64=a.get('file_base64'), filename=a.get('filename'), title=a.get('title'),
+                         author=a.get('author'), kind=a.get('kind'), note=a.get('note'),
+                         expires_at=a.get('expires_at'), ttl=a.get('ttl'), meta=a.get('meta'))
+
+
+def _update(p, a):
+    out = {}
+    if any(k in a for k in ('title', 'author', 'meta', 'note')):
+        out = documents.update(p, a['id'], title=a.get('title'), author=a.get('author'), meta=a.get('meta'),
+                               note=a.get('note'))
+    if a.get('clear_expiry') or a.get('ttl') or a.get('expires_at'):
+        exp = documents.set_expiry(p, a['id'], expires_at=a.get('expires_at'), ttl=a.get('ttl'),
+                                   clear=bool(a.get('clear_expiry')))
+        out = dict(out or {'id': a['id']}, expires_at=exp['expires_at'])
+    if not out:
+        raise Invalid('nothing to change: give title, author, meta, note, ttl, expires_at or clear_expiry')
+    return out
+
+
+def _upsert_collection(p, a):
+    c = collections.upsert(p, id=a.get('id'), name=a.get('name'), description=a.get('description'),
+                           kind=a.get('kind'), pinned=a.get('pinned'), position=a.get('position'))
+    if 'items' in a:
+        c = dict(c, items=collections.set_items(p, c['id'], a['items'], 'replace')['items'])
+    return c
+
+
+TOOLS = [
+    Tool('library_search', 'read', 'Find documents in the library. Every word of `query` must match the title, '
+         'author, summary or topics. With no query, lists the newest first. Returns compact entries (id, title, '
+         'author, kind, words, minutes, progress 0-1, finished, topics, summary, added_by, expires_at) and a '
+         'next_cursor for the next page. Archived documents are excluded unless archived is true or "any".',
+         _obj({'query': S, 'status': {'type': 'string', 'enum': ['unread', 'reading', 'finished']},
+               'kind': {'type': 'string', 'enum': ['article', 'book']},
+               'archived': {'description': 'false (default), true, or "any"', 'type': ['boolean', 'string']},
+               'added_by': {'type': 'string', 'description': '"user" for what the owner saved, or an agent id'},
+               'collection': {'type': 'string', 'description': 'Only documents in this collection id'},
+               'limit': {'type': 'integer', 'minimum': 1, 'maximum': 100}, 'cursor': S}),
+         _search, read_only=True, title='Search the library'),
+    Tool('document_get', 'read', 'Everything known about one document: metadata, table of contents (block numbers '
+         'of headings), catalogue summary and topics, engagement (progress, finished, opens, active reading '
+         'seconds, the owner\'s annotations), who added it and why, its expiry, and its collections.',
+         _obj({'id': DOC_ID}, ['id']), lambda p, a: documents.get(p, a['id']), read_only=True, title='Get a document'),
+    Tool('document_text', 'read', 'The text of a document as numbered blocks ("[12] text"; headings start with #, '
+         'list items with -, quotes with >). Long documents come in pages: pass next_block back as from_block. '
+         'Block numbers are how positions and notes address paragraphs.',
+         _obj({'id': DOC_ID, 'from_block': {'type': 'integer', 'minimum': 0},
+               'max_chars': {'type': 'integer', 'minimum': 1000, 'maximum': 100000}}, ['id']),
+         lambda p, a: documents.text(p, a['id'], a.get('from_block', 0), a.get('max_chars', 20000)),
+         read_only=True, title='Read a document'),
+    Tool('document_add', 'documents:write', 'Send the owner something to read. Give exactly one of: url (a web page, '
+         'PDF or EPUB link), markdown, text (plain paragraphs separated by blank lines), or file_base64 + filename '
+         '(a PDF or EPUB). PDFs convert in the background (status "pending", then "ready"). If it is already in the '
+         'library nothing is added and duplicate_of names the existing id. `note` is shown with it: say why you are '
+         'sending it. Add ttl or expires_at only for things that go stale: it is archived at expiry unless the '
+         'owner engages with it first.',
+         _obj({'url': S, 'markdown': S, 'text': S, 'file_base64': S, 'filename': S,
+               'title': {'type': 'string', 'maxLength': 300}, 'author': {'type': 'string', 'maxLength': 200},
+               'kind': {'type': 'string', 'enum': ['article', 'book']},
+               'note': {'type': 'string', 'maxLength': 500, 'description': 'Why you are sending this (shown to the owner).'},
+               **EXPIRY, 'meta': {'type': 'object', 'description': 'Your own metadata (<= 4 KB JSON).'}}),
+         _add, title='Add a document'),
+    Tool('document_update', 'documents:write', 'Change a document\'s title, author or your metadata (meta is merged; '
+         'a key set to null is removed), or the note on a document you sent. For a document YOU sent, also move its '
+         'expiry (ttl / expires_at) or make it permanent (clear_expiry: true). You cannot archive anything: use '
+         'archive_propose.',
+         _obj({'id': DOC_ID, 'title': S, 'author': S, 'meta': {'type': 'object'}, 'note': S, **EXPIRY,
+               'clear_expiry': B}, ['id']), _update, title='Update a document'),
+    Tool('annotations_list', 'read', 'The owner\'s highlights, notes and ink, and agents\' notes, newest first. '
+         'Filter by document, by author ("user" for the owner, or an agent id) or by time (since, ISO 8601). Each '
+         'has text (the passage), note, block and start/end word indices, author and parent_id (for replies). Ink '
+         'entries have no text.',
+         _obj({'article_id': S, 'author': S, 'since': S, 'limit': {'type': 'integer', 'minimum': 1, 'maximum': 500}}),
+         lambda p, a: annotations.list_(p, a.get('article_id'), a.get('author'), a.get('since'), a.get('limit', 100)),
+         read_only=True, title='List annotations'),
+    Tool('note_add', 'notes:write', 'Write a note in the margin of a document. Anchor it by quoting the exact words '
+         'it is about (a sentence or phrase, as it appears in document_text); `block` disambiguates when the words '
+         'appear more than once, or anchors to a whole paragraph when you give no quote. With neither, the note is '
+         'on the document as a whole. The result says how it anchored: exact, normalized (matched after folding '
+         'case/quotes/dashes/punctuation), block or document.',
+         _obj({'article_id': DOC_ID, 'body': {'type': 'string', 'maxLength': 2000, 'description': 'The note.'},
+               'quote': {'type': 'string', 'maxLength': 2000}, 'block': {'type': 'integer', 'minimum': 0}},
+              ['article_id', 'body']),
+         lambda p, a: annotations.note_add(p, a['article_id'], a['body'], a.get('quote'), a.get('block')),
+         title='Add a margin note'),
+    Tool('note_reply', 'notes:write', 'Reply to an annotation (the owner\'s highlight or note, or another note). '
+         'Use it to answer an "ask" event. The reply sits where its parent is.',
+         _obj({'annotation_id': S, 'body': {'type': 'string', 'maxLength': 2000}}, ['annotation_id', 'body']),
+         lambda p, a: annotations.note_reply(p, a['annotation_id'], a['body']), title='Reply to an annotation'),
+    Tool('collections_list', 'read', 'Collections: named, ordered groups of documents (kind thread, list or '
+         'project), each with an owner (an agent id, "curator" for the built-in curator) and its items.',
+         _obj({'owner': S, 'kind': {'type': 'string', 'enum': ['thread', 'list', 'project']}}),
+         lambda p, a: collections.list_(p, a.get('owner'), a.get('kind')), read_only=True, title='List collections'),
+    Tool('collection_upsert', 'organise', 'Create or change one of YOUR collections. Without an id, the name makes '
+         'one (ids look like "<your-id>/<slug>"). If items is given it replaces the membership, in reading order. '
+         'You cannot change other agents\' collections.',
+         _obj({'id': S, 'name': {'type': 'string', 'maxLength': 80}, 'description': {'type': 'string', 'maxLength': 500},
+               'kind': {'type': 'string', 'enum': ['thread', 'list', 'project']}, 'pinned': B, 'position': I,
+               'items': {'type': 'array', 'items': {'anyOf': [S, _obj({'article_id': S, 'note': S}, ['article_id'])]}}}),
+         _upsert_collection, title='Create or update a collection'),
+    Tool('collection_set_items', 'organise', 'Change the documents in one of your collections. mode replace (the '
+         'new order), append (add to the end) or remove.',
+         _obj({'id': S, 'items': {'type': 'array', 'items': {'anyOf': [S, _obj({'article_id': S, 'note': S}, ['article_id'])]}},
+               'mode': {'type': 'string', 'enum': ['replace', 'append', 'remove']}}, ['id', 'items']),
+         lambda p, a: collections.set_items(p, a['id'], a['items'], a.get('mode', 'replace')),
+         title='Set collection items'),
+    Tool('reading_suggest', 'organise', 'Set YOUR list of what the owner should read next, best first (at most 20), '
+         'each with a short concrete reason (one line, no flattery). It replaces your previous list; the e-reader '
+         'shows the most recently written agent\'s list.',
+         _obj({'items': {'type': 'array', 'items': _obj({'article_id': S, 'reason': {'type': 'string', 'maxLength': 160}},
+                                                        ['article_id'])},
+               'note': {'type': 'string', 'maxLength': 1000}}, ['items']),
+         lambda p, a: organise.set_suggestions(p, a['items'], a.get('note')), title='Suggest what to read next'),
+    Tool('archive_propose', 'organise', 'Propose that a document leave the reading list, with a one-line reason. '
+         'Nothing is archived: the owner answers Keep or Drop on the device and you get an archive.resolved event. '
+         'Refused for documents the owner kept, annotated or is partway through.',
+         _obj({'article_id': DOC_ID, 'reason': {'type': 'string', 'maxLength': 200}}, ['article_id', 'reason']),
+         lambda p, a: organise.propose_archive(p, a['article_id'], a['reason']), title='Propose archiving'),
+    Tool('feed_get', 'read', 'The e-reader home screen as the owner sees it now: the composed, ordered cards from '
+         'every agent (pinned first, then priority, then recency; at most 8, at most 3 per agent). Also returns '
+         'your own cards including ones not shown, done or dismissed, with the owner\'s responses.',
+         _obj({}), lambda p, a: {'feed': cards.feed(p), 'mine': cards.mine(p)['cards']}, read_only=True,
+         title='Get the home-screen feed'),
+    Tool('card_upsert', 'feed:write', 'Put a card on the e-reader home screen, or update the one you wrote under '
+         'the same key (preferred over adding new ones). Plain text only. title <= 80 chars; text (<= 280) is the '
+         'fallback a simple client shows -- derived from the body if omitted. priority 0-100 (50 normal). '
+         'not_before / expires_at (or ttl) bound when it shows. Rewriting a dismissed card with changed content '
+         'shows it again.\n' + CARD_BODY_HELP,
+         _obj({'key': {'type': 'string', 'description': 'Your stable name for this card, e.g. "brief" or "todo-today".'},
+               'kind': {'type': 'string', 'enum': list(cards.KINDS)}, 'title': {'type': 'string', 'maxLength': 80},
+               'text': {'type': 'string', 'maxLength': 280}, 'body': {'type': 'object'},
+               'priority': {'type': 'integer', 'minimum': 0, 'maximum': 100}, 'pinned': B,
+               'not_before': S, 'expires_at': S, 'ttl': S,
+               'actions': {'type': 'array', 'items': {'type': 'string', 'enum': list(cards.ACTIONS)}}},
+              ['key', 'kind', 'title', 'body']),
+         lambda p, a: cards.upsert(p, a['key'], a['kind'], a['title'], a.get('text'), a.get('body'),
+                                   a.get('priority', 50), a.get('pinned', False), a.get('not_before'),
+                                   a.get('expires_at'), a.get('ttl'), a.get('actions')),
+         title='Write a home-screen card'),
+    Tool('card_remove', 'feed:write', 'Take one of your cards off the home screen.',
+         _obj({'key': S}, ['key']), lambda p, a: cards.remove(p, a['key']), title='Remove a card'),
+    Tool('events_since', 'read', 'What happened since your last look, oldest first. Start with cursor 0 (or omit it) '
+         'and pass next_cursor back each time. kinds filters by exact kind or prefix ending in "." (e.g. ["card.", '
+         '"ask"]). mine: only events by you or addressed to you. Kinds include reading.open/finish/session/keep/drop, '
+         'annotation.created, ask, card.checked/unchecked/answered/dismissed/done, document.added/updated/expired/'
+         'kept, collection.changed, archive.proposed/resolved, suggestions.set, audit.undone.',
+         _obj({'cursor': I, 'kinds': {'type': 'array', 'items': S}, 'limit': {'type': 'integer', 'minimum': 1, 'maximum': 500},
+               'mine': B}),
+         lambda p, a: events.since(p, a.get('cursor', 0), a.get('kinds'), a.get('limit', 100), a.get('mine', False)),
+         read_only=True, title='Poll events'),
+    Tool('reading_stats', 'read', 'Reading time rolled up: totals, by day and by document, and recent sittings, '
+         'over the last `days` (default 30).',
+         _obj({'days': {'type': 'integer', 'minimum': 1, 'maximum': 3650}}),
+         lambda p, a: reading.stats(a.get('days', 30), p), read_only=True, title='Reading statistics'),
+]
+
+BY_NAME = {t.name: t for t in TOOLS}
+
+
+def visible(principal):
+    return [t for t in TOOLS if t.scope in principal.scopes]
+
+
+def call(principal, name, args):
+    t = BY_NAME.get(name)
+    if t is None:
+        raise Invalid(f'unknown tool {name!r}')
+    if args is None:
+        args = {}
+    if not isinstance(args, dict):
+        raise Invalid('arguments must be an object')
+    allowed = set(t.schema['properties'])
+    extra = set(args) - allowed
+    if extra:
+        raise Invalid(f'unknown argument(s) for {name}: {", ".join(sorted(extra))}')
+    missing = [k for k in t.schema.get('required', []) if args.get(k) in (None, '')]
+    if missing:
+        raise Invalid(f'missing argument(s): {", ".join(missing)}')
+    principal.need(t.scope)
+    return t.fn(principal, args)
