@@ -1313,7 +1313,7 @@ func (s *Article) Touch(a *App, t Touch) {
 					// a button-tap (no drag) on a highlight opens that
 					// highlight's menu: colour, note, remove
 					if h, ok := s.highlightAt(a, lo); ok && lo == hi {
-						s.showSelectionActions(a, h.Start, h.End, &h)
+						s.openNote(a, h)
 						return
 					}
 					// A highlight made in two passes is one highlight: anything
@@ -1453,7 +1453,7 @@ func (s *Article) Touch(a *App, t Touch) {
 		// with the side button held.
 		if w := s.wordAt(pt); w != nil {
 			if h, ok := s.highlightAt(a, w.Idx); ok {
-				s.openNoteEditor(a, h)
+				s.openNote(a, h)
 				return
 			}
 			if n, ok := s.agentNoteAt(w.Idx); ok { // a passage an agent wrote about

@@ -53,126 +53,76 @@ func hitButtons(a *App, t Touch, btns []*Button) bool {
 
 // ---------------------------------------------------------------- keyboard
 
-// Keyboard is a modal on-screen keyboard filling the bottom of the screen.
+// Keyboard is the modal one-line text entry (a password, a reply, an
+// answer): a title, a field, and the system keys (keys.go) under them.
 type Keyboard struct {
 	Title  string
 	Text   string
 	OnDone func(text string) // called with "" on cancel
 	rect   image.Rectangle
-	keys   []*kbKey
-	caps   bool
-	sym    bool // the symbols layer is showing
-	// dictation: 0 idle, 1 the microphone is coming up, 2 listening,
-	// 3 waiting for the words
-	micPhase  int
-	micStatus string
+	keys   *Keys
+	mic    dictation
+	btns   []*Button
 }
 
 type kbKey struct {
 	R     image.Rectangle
 	Label string
-	Code  string // "char" payload or special: shift, bksp, done, cancel, space
+	Code  string // the character, or: shift, sym, mic, space, bksp, enter
 }
 
 func NewKeyboard(a *App, title string, onDone func(string)) *Keyboard {
 	k := &Keyboard{Title: title, OnDone: onDone}
-	k.rect = image.Rect(0, a.H*45/100, a.W, a.H)
-	k.layout(a)
+	k.keys = NewKeys(a)
+	k.keys.Enter = "DONE"
+	k.keys.layout(a)
+	k.rect = image.Rect(0, k.keys.Rect.Min.Y-136, a.W, a.H)
+	k.keys.NeedSpace = func() bool { return textNeedsSpace(k.Text) }
+	k.keys.OnText = func(s string) image.Rectangle {
+		k.Text += s
+		return k.drawField(a)
+	}
+	k.keys.OnSwap = func(n int, s string) image.Rectangle {
+		r := []rune(k.Text)
+		k.Text = string(r[:max(len(r)-n, 0)]) + s
+		return k.drawField(a)
+	}
+	k.keys.OnKey = func(code string) image.Rectangle {
+		switch code {
+		case "bksp":
+			if r := []rune(k.Text); len(r) > 0 {
+				k.Text = string(r[:len(r)-1])
+			}
+			return k.drawField(a)
+		case "enter":
+			k.finish(a, true)
+		case "mic":
+			k.mic.tap(a, func() { k.repaint(a) }, func(words string) {
+				if k.Text != "" && !strings.HasSuffix(k.Text, " ") {
+					k.Text += " "
+				}
+				k.Text += words
+				k.repaint(a)
+			})
+		}
+		return image.Rectangle{}
+	}
 	return k
 }
 
 func (k *Keyboard) Rect() image.Rectangle { return k.rect }
 
-func (k *Keyboard) layout(a *App) {
-	k.keys = nil
-	rows := []string{"1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm.,?"}
-	if k.sym {
-		rows = []string{"!@#$%^&*()", "-_=+[]{}\\|", ";:'\"<>/~`", ".,?"}
-	}
-	pad := 8
-	kw := (a.W - pad*11) / 10
-	kh := 100
-	y := k.rect.Min.Y + 140
-	for _, row := range rows {
-		x := (a.W - (kw+pad)*len(row) + pad) / 2
-		for _, ch := range row {
-			k.keys = append(k.keys, &kbKey{
-				R: image.Rect(x, y, x+kw, y+kh), Label: string(ch), Code: string(ch),
-			})
-			x += kw + pad
-		}
-		y += kh + pad
-	}
-	// Bottom row: shift, symbols, (mic,) space, backspace, cancel, done
-	symLabel := "#+="
-	if k.sym {
-		symLabel = "abc"
-	}
-	bottom := [][2]string{{"aA", "shift"}, {symLabel, "sym"}}
-	if Mic != nil && Mic.Available() {
-		bottom = append(bottom, [2]string{"mic", "mic"})
-	}
-	bottom = append(bottom, [][2]string{{"space", "space"}, {"del", "bksp"}, {"cancel", "cancel"}, {"DONE", "done"}}...)
-	bw := (a.W - pad*(len(bottom)+1)) / len(bottom)
-	x := pad
-	for _, sp := range bottom {
-		k.keys = append(k.keys, &kbKey{R: image.Rect(x, y, x+bw, y+kh), Label: sp[0], Code: sp[1]})
-		x += bw + pad
+func (k *Keyboard) finish(a *App, save bool) {
+	k.mic.end()
+	a.CloseModal()
+	if save {
+		k.OnDone(strings.TrimSpace(k.Text))
+	} else {
+		k.OnDone("")
 	}
 }
 
-func (k *Keyboard) fieldRect(a *App) image.Rectangle {
-	return image.Rect(30, k.rect.Min.Y+64, a.W-30, k.rect.Min.Y+128)
-}
-
-func (k *Keyboard) Render(a *App) {
-	c := a.D.Canvas()
-	FillRect(c, k.rect, 255)
-	HLine(c, 0, a.W, k.rect.Min.Y, 5, 0)
-	k.drawTitle(a)
-	fr := k.fieldRect(a)
-	StrokeRect(c, fr, 2, 0)
-	txt := k.Text
-	for Measure(Body, txt+"_") > fr.Dx()-20 && len(txt) > 0 {
-		txt = txt[1:]
-	}
-	DrawString(c, Body, txt+"_", fr.Min.X+10, fr.Min.Y+(fr.Dy()+Body.Asc)/2-4, 0)
-	for _, key := range k.keys {
-		lbl := key.Label
-		if k.caps && key.Code != "shift" && len(key.Code) == 1 {
-			lbl = strings.ToUpper(lbl)
-		}
-		g := uint8(0)
-		if key.Code == "mic" && k.micPhase == 2 { // live: the key is filled
-			FillRect(c, key.R, 0)
-			g = 255
-		} else {
-			StrokeRect(c, key.R, 2, 0)
-		}
-		tw := Measure(Key, lbl)
-		DrawString(c, Key, lbl, key.R.Min.X+(key.R.Dx()-tw)/2, key.R.Min.Y+(key.R.Dy()+Key.Asc)/2-4, g)
-	}
-}
-
-// titleRect is the strip above the text field: the title, or what the
-// microphone is doing.
-func (k *Keyboard) titleRect(a *App) image.Rectangle {
-	return image.Rect(0, k.rect.Min.Y+8, a.W, k.rect.Min.Y+60)
-}
-
-func (k *Keyboard) drawTitle(a *App) {
-	c := a.D.Canvas()
-	FillRect(c, k.titleRect(a), 255)
-	line := k.Title
-	if k.micStatus != "" {
-		line = k.micStatus
-	}
-	DrawStringTop(c, H2, fitText(H2, line, a.W-60), 30, k.rect.Min.Y+16, 0)
-}
-
-// micShow updates the status line and the mic key.
-func (k *Keyboard) micShow(a *App, phase int, status string) {
-	k.micPhase, k.micStatus = phase, status
+func (k *Keyboard) repaint(a *App) {
 	if a.modal != Modal(k) {
 		return
 	}
@@ -180,54 +130,41 @@ func (k *Keyboard) micShow(a *App, phase int, status string) {
 	a.D.Refresh(k.rect, RefreshAuto)
 }
 
-// micTap: the mic key starts a dictation, finishes one, or calls one off
-// while the microphone is still coming up.
-func (k *Keyboard) micTap(a *App) {
-	switch k.micPhase {
-	case 0:
-		k.micShow(a, 1, micStatus("starting"))
-		Mic.Start(a, func(s string) {
-			if k.micPhase != 1 && k.micPhase != 2 {
-				return // called off, or already finishing
-			}
-			phase := 1
-			if strings.HasPrefix(s, "listening") {
-				phase = 2
-			}
-			if strings.HasPrefix(s, "error") {
-				Mic.Cancel()
-				phase = 0
-			}
-			k.micShow(a, phase, micStatus(s))
-		})
-	case 1:
-		Mic.Cancel()
-		k.micShow(a, 0, "")
-	case 2:
-		k.micShow(a, 3, "Transcribing…")
-		Mic.Stop(a, func(text string, err error) {
-			switch {
-			case err != nil:
-				k.micShow(a, 0, "Mic: "+shortErr(err))
-			case text == "":
-				k.micShow(a, 0, "Mic: heard nothing")
-			default:
-				if k.Text != "" && !strings.HasSuffix(k.Text, " ") {
-					k.Text += " "
-				}
-				k.Text += text
-				k.micShow(a, 0, "")
-			}
-		})
-	}
+func (k *Keyboard) fieldRect(a *App) image.Rectangle {
+	return image.Rect(30, k.rect.Min.Y+64, a.W-30, k.rect.Min.Y+124)
 }
 
-// micEnd calls off any dictation when the keyboard goes away.
-func (k *Keyboard) micEnd() {
-	if k.micPhase != 0 && Mic != nil {
-		Mic.Cancel()
+// drawField repaints the text field and returns its area.
+func (k *Keyboard) drawField(a *App) image.Rectangle {
+	c := a.D.Canvas()
+	fr := k.fieldRect(a)
+	FillRect(c, fr, 255)
+	StrokeRect(c, fr, 2, 0)
+	txt := []rune(k.Text)
+	for Measure(Body, string(txt)+"_") > fr.Dx()-20 && len(txt) > 0 {
+		txt = txt[1:]
 	}
-	k.micPhase = 0
+	DrawString(c, Body, string(txt)+"_", fr.Min.X+10, fr.Min.Y+(fr.Dy()+Body.Asc)/2-4, 0)
+	return fr
+}
+
+func (k *Keyboard) Render(a *App) {
+	c := a.D.Canvas()
+	FillRect(c, k.rect, 255)
+	HLine(c, 0, a.W, k.rect.Min.Y, 4, 0)
+	line := k.Title
+	if k.mic.status != "" {
+		line = k.mic.status
+	}
+	DrawStringTop(c, Bold, fitText(Bold, line, a.W-260), 30, k.rect.Min.Y+14, 0)
+	k.btns = []*Button{{R: image.Rect(a.W-30-160, k.rect.Min.Y+8, a.W-30, k.rect.Min.Y+58), Label: "cancel",
+		OnTap: func() { k.finish(a, false) }}}
+	for _, b := range k.btns {
+		b.Draw(c)
+	}
+	k.drawField(a)
+	k.keys.MicLive = k.mic.phase == 2
+	k.keys.Render(a)
 }
 
 // Type takes a key press from an external keyboard: text goes in, Enter
@@ -235,14 +172,10 @@ func (k *Keyboard) micEnd() {
 func (k *Keyboard) Type(a *App, text, key string) {
 	switch key {
 	case "enter":
-		k.micEnd()
-		a.CloseModal()
-		k.OnDone(strings.TrimSpace(k.Text))
+		k.finish(a, true)
 		return
 	case "esc":
-		k.micEnd()
-		a.CloseModal()
-		k.OnDone("")
+		k.finish(a, false)
 		return
 	case "backspace", "delete":
 		if r := []rune(k.Text); len(r) > 0 {
@@ -255,83 +188,14 @@ func (k *Keyboard) Type(a *App, text, key string) {
 	default:
 		return
 	}
-	c := a.D.Canvas()
-	fr := k.fieldRect(a)
-	FillRect(c, fr, 255)
-	StrokeRect(c, fr, 2, 0)
-	txt := k.Text
-	for Measure(Body, txt+"_") > fr.Dx()-20 && len(txt) > 0 {
-		txt = txt[1:]
-	}
-	DrawString(c, Body, txt+"_", fr.Min.X+10, fr.Min.Y+(fr.Dy()+Body.Asc)/2-4, 0)
-	a.D.Refresh(fr, RefreshPen)
+	a.D.Refresh(k.drawField(a), RefreshPen)
 }
 
-// Touch fires on touch-DOWN (like a real keyboard) and issues exactly one
-// e-ink refresh per keystroke so fast typing can't back up the queue.
 func (k *Keyboard) Touch(a *App, t Touch) {
-	if t.Kind != TouchDown {
+	if hitButtons(a, t, k.btns) {
 		return
 	}
-	for _, key := range k.keys {
-		if !image.Pt(t.X, t.Y).In(key.R) {
-			continue
-		}
-		switch key.Code {
-		case "shift":
-			k.caps = !k.caps
-			k.Render(a)
-			a.D.Refresh(k.rect, RefreshFast)
-			return
-		case "sym":
-			k.sym = !k.sym
-			k.layout(a)
-			k.Render(a)
-			a.D.Refresh(k.rect, RefreshFast)
-			return
-		case "space":
-			k.Text += " "
-		case "bksp":
-			if len(k.Text) > 0 {
-				k.Text = k.Text[:len(k.Text)-1]
-			}
-		case "mic":
-			k.micTap(a)
-			return
-		case "cancel":
-			k.micEnd()
-			a.CloseModal()
-			k.OnDone("")
-			return
-		case "done":
-			k.micEnd()
-			a.CloseModal()
-			k.OnDone(strings.TrimSpace(k.Text))
-			return
-		default:
-			ch := key.Code
-			if k.caps {
-				ch = strings.ToUpper(ch)
-			}
-			k.Text += ch
-		}
-		// One refresh: flash the key + updated text field together. The
-		// canvas invert is undone immediately after (no extra refresh) so
-		// the flash clears on the next update that touches the key.
-		c := a.D.Canvas()
-		InvertRect(c, key.R)
-		fr := k.fieldRect(a)
-		FillRect(c, fr, 255)
-		StrokeRect(c, fr, 2, 0)
-		txt := k.Text
-		for Measure(Body, txt+"_") > fr.Dx()-20 && len(txt) > 0 {
-			txt = txt[1:]
-		}
-		DrawString(c, Body, txt+"_", fr.Min.X+10, fr.Min.Y+(fr.Dy()+Body.Asc)/2-4, 0)
-		a.D.Refresh(fr.Union(key.R), RefreshPen)
-		InvertRect(c, key.R)
-		return
-	}
+	k.keys.Touch(a, t)
 }
 
 // ---------------------------------------------------------------- pen pad

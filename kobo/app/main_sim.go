@@ -138,11 +138,42 @@ func main() {
 	a.Dispatch(Touch{Kind: TouchDown, X: 100, Y: 520, Button: true, Pen: true})
 	a.Dispatch(Touch{Kind: TouchMove, X: 450, Y: 525, Button: true, Pen: true})
 	a.Dispatch(Touch{Kind: TouchUp, X: 800, Y: 530, Button: true, Pen: true})
-	// side button + tap on the highlight opens its menu
-	a.Dispatch(Touch{Kind: TouchDown, X: 400, Y: 525, Button: true, Pen: true})
-	a.Dispatch(Touch{Kind: TouchUp, X: 400, Y: 525, Button: true, Pen: true})
-	d.Snap("article-popover")
-	tap(307, 635) // green swatch (position verified against the popover log)
+	// side button + tap on the highlight opens its note
+	if n := len(store.Highlights); n > 0 {
+		if w := pg.top().Art.pageWordIndex()[store.Highlights[n-1].Start]; w != nil {
+			x, y := mid(w.R)
+			a.Dispatch(Touch{Kind: TouchDown, X: x, Y: y, Button: true, Pen: true})
+			a.Dispatch(Touch{Kind: TouchUp, X: x, Y: y, Button: true, Pen: true})
+		}
+	}
+	d.Snap("note-empty")
+	if nv, ok := a.modal.(*NoteView); ok { // the note for that highlight: colour, keys, a swiped word, close
+		tap(mid(nv.swatches[1]))
+		for _, b := range nv.btns {
+			if b.Label == "keys" {
+				tap(mid(b.R))
+			}
+		}
+		nv.text = "This is the first paragraph of a longer note, written to see how it sets.\nAnd a second one."
+		if nv.keys != nil {
+			cen, _ := nv.keys.centres()
+			var pts [][2]int
+			for _, ch := range "paper" {
+				pts = append(pts, [2]int{int(cen[byte(ch)].x), int(cen[byte(ch)].y)})
+			}
+			a.Dispatch(Touch{Kind: TouchDown, X: pts[0][0], Y: pts[0][1]})
+			for i := 1; i < len(pts); i++ {
+				for s := 1; s <= 8; s++ {
+					a.Dispatch(Touch{Kind: TouchMove, X: pts[i-1][0] + (pts[i][0]-pts[i-1][0])*s/8, Y: pts[i-1][1] + (pts[i][1]-pts[i-1][1])*s/8})
+				}
+			}
+			a.Dispatch(Touch{Kind: TouchUp, X: pts[len(pts)-1][0], Y: pts[len(pts)-1][1]})
+		}
+		a.Render(RefreshAuto)
+		d.Snap("note-typing")
+		log.Printf("sim: note text now %q", nv.text)
+		nv.close(a)
+	}
 	d.Snap("article-highlight")
 
 	// push the right margin of the paragraph at y=500 in by two tab stops
@@ -226,26 +257,25 @@ func main() {
 	}
 	d.Snap("wifi")
 	tap(mid(wp.rows[4].r)) // a new secured network: the password keyboard
-	if kb, ok := a.modal.(*Keyboard); ok {
-		for _, k := range kb.keys {
-			if k.Code == "sym" {
-				a.Dispatch(Touch{Kind: TouchDown, X: k.R.Min.X + 10, Y: k.R.Min.Y + 10})
+	keyTap := func(kb *Keyboard, code string) {
+		for _, k := range kb.keys.keys {
+			if k.Code == code {
+				tap(k.R.Min.X+10, k.R.Min.Y+10)
+				return
 			}
 		}
 	}
+	if kb, ok := a.modal.(*Keyboard); ok {
+		keyTap(kb, "sym")
+	}
 	d.Snap("wifi-password")
 	if kb, ok := a.modal.(*Keyboard); ok { // dictation: mic on, mic off, the words land in the field
-		for _, k := range kb.keys {
-			if k.Code == "mic" {
-				a.Dispatch(Touch{Kind: TouchDown, X: k.R.Min.X + 10, Y: k.R.Min.Y + 10})
-				a.DrainAsync()
-				d.Snap("mic-listening")
-				a.Dispatch(Touch{Kind: TouchDown, X: k.R.Min.X + 10, Y: k.R.Min.Y + 10})
-				a.DrainAsync()
-				d.Snap("mic-text")
-				break
-			}
-		}
+		keyTap(kb, "mic")
+		a.DrainAsync()
+		d.Snap("mic-listening")
+		keyTap(kb, "mic")
+		a.DrainAsync()
+		d.Snap("mic-text")
 	}
 	a.CloseModal()
 	wp.close(a)
