@@ -138,6 +138,9 @@ highlighted, or one on the keep list.
 note: Two or three plain sentences to the reader, second person. What their recent \
 reading has been about, one thing worth noticing in the numbers, nothing motivational.
 
+The reader never sees the document numbers: refer to a document by its title or a \
+short description, never as "doc 6". Keep the note under 45 words.
+
 Fill in all four. "next" must name at least three documents unless fewer than three are \
 unfinished, and "note" must not be empty. Only "prune" may be an empty list."""
 
