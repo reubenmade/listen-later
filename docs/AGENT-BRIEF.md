@@ -80,6 +80,7 @@ Knowing this will stop you from designing for a phone.
 | Suggest removing something | `archive_propose` | He taps Keep or Drop |
 | Put something on the home screen | `card_upsert`, `card_remove`, `feed_get` | See "Cards" below |
 | Hear back | `events_since` | Keep the cursor it returns |
+| Report on the interface itself | `feedback_give` | A tool surprised you, an error didn't help, something is missing, or something works well |
 
 ### Cards
 

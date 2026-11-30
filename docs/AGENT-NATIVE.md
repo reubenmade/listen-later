@@ -366,6 +366,7 @@ Server `instructions` (the etiquette) are in `pkm/tools.py` (`INSTRUCTIONS`).
 | `card_remove` | feed:write | remove your card |
 | `events_since` | read | poll the event log |
 | `reading_stats` | read | reading time by day / document |
+| `feedback_give` | read | tell the owner how this interface is working (kind, message, tool?, detail?); shown on `/agents` |
 
 ---
 

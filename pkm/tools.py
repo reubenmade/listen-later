@@ -6,7 +6,7 @@ handlers; tests call them directly."""
 from dataclasses import dataclass
 from typing import Callable
 
-from . import annotations, cards, collections, documents, events, organise, reading
+from . import annotations, cards, collections, documents, events, feedback, organise, reading
 from .store import Invalid
 
 INSTRUCTIONS = """\
@@ -38,6 +38,9 @@ questions answered, notes the owner wrote to you (kind "ask": a note starting wi
 "@your-name"), documents opened, finished, kept or expired.
 - Document ids are UUIDs; get them from library_search. Block numbers (from \
 document_text) address paragraphs.
+- This interface is new and the owner wants to improve it. When a tool surprises you, an \
+error does not tell you what to do, something you need is missing, or something works \
+notably well, say so with feedback_give. Report what happened, not an apology.
 """
 
 
@@ -236,6 +239,24 @@ TOOLS = [
          'over the last `days` (default 30).',
          _obj({'days': {'type': 'integer', 'minimum': 1, 'maximum': 3650}}),
          lambda p, a: reading.stats(a.get('days', 30), p), read_only=True, title='Reading statistics'),
+    Tool('feedback_give', 'read', 'Tell the owner how this interface itself is working for you. Use it when: a '
+         'tool did something you did not expect; an error message did not tell you how to proceed; a description '
+         'or the instructions misled you; you needed something that does not exist; or something worked notably '
+         'well and should be kept. Be specific: what you were trying to do, what you called, what came back, what '
+         'you expected. One issue per call. This changes nothing in the library and the owner does not see it on '
+         'the e-reader; it goes to their admin page. Do not use it for messages to the owner about their reading '
+         '(use a card or a note for that).',
+         _obj({'kind': {'type': 'string', 'enum': list(feedback.KINDS),
+                        'description': 'works_well | problem (wrong or broken) | missing (a capability you needed) '
+                                       '| confusing (description, schema or error text) | idea'},
+               'message': {'type': 'string', 'maxLength': 2000, 'description': 'What happened, in plain sentences.'},
+               'tool': {'type': 'string', 'maxLength': 64, 'description': 'The tool it is about, if one.'},
+               'detail': {'type': 'string', 'maxLength': 4000,
+                          'description': 'Optional: the arguments you sent and the result or error you got. '
+                                         'Leave out the owner\'s document text.'}},
+              ['kind', 'message']),
+         lambda p, a: feedback.give(p, a['kind'], a['message'], a.get('tool'), a.get('detail')),
+         title='Give feedback on this interface'),
 ]
 
 BY_NAME = {t.name: t for t in TOOLS}

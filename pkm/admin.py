@@ -8,7 +8,7 @@ import secrets
 from flask import Blueprint, flash, get_flashed_messages, redirect, render_template_string, request, session, url_for
 from flask_login import login_required
 
-from . import audit, cards, principals, store
+from . import audit, cards, feedback, principals, store
 from .principals import SCOPES, SCOPE_HELP
 from .store import PkmError
 
@@ -56,6 +56,12 @@ Name <input name="name" required maxlength="60" placeholder="GrokBot">
 </table>{% else %}<p class="muted">No actions yet.</p>{% endif %}
 </div>{% endif %}{% endfor %}
 
+<h2>Feedback from agents</h2>
+{% if feedback %}<table>{% for f in feedback %}<tr><td>{{ f.agent }}<div class="muted">{{ f.created_at[:16] }}</div></td>
+<td>{{ f.kind }}{% if f.tool %}<div class="muted">{{ f.tool }}</div>{% endif %}</td>
+<td>{{ f.message }}{% if f.detail %}<div class="muted" style="white-space:pre-wrap">{{ f.detail }}</div>{% endif %}</td>
+<td><form method="post" action="/agents/feedback/{{ f.id }}/resolve"><input type="hidden" name="csrf" value="{{ csrf }}"><button>done</button></form></td></tr>{% endfor %}</table>
+{% else %}<p class="muted">Nothing open. Agents report here with the feedback_give tool.</p>{% endif %}
 <h2>Home screen now</h2>
 {% if feed %}<table>{% for c in feed %}<tr><td>{{ c.agent_name }}</td><td>{{ c.kind }}</td><td><b>{{ c.title }}</b><div class="muted">{{ c.text }}</div></td>
 <td class="muted">p{{ c.priority }}{% if c.pinned %} · pinned{% endif %}</td></tr>{% endfor %}</table>
@@ -96,6 +102,7 @@ def agents_page():
     new_token = session.pop('pkm_new_token', None)
     return render_template_string(_PAGE, agents=principals.list_all(), actions=actions, scopes=SCOPES, help=SCOPE_HELP,
                                   csrf=_csrf(), new_token=new_token, feed=cards.feed(),
+                                  feedback=feedback.recent(limit=100, open_only=True),
                                   messages=get_flashed_messages(), mcp_url=oauth.mcp_resource())
 
 
@@ -106,6 +113,12 @@ def _act(fn):
     except PkmError as e:
         flash(e.message)
     return redirect(url_for('pkm_admin.agents_page'))
+
+
+@bp.route('/agents/feedback/<int:fid>/resolve', methods=['POST'])
+@login_required
+def feedback_resolve(fid):
+    return _act(lambda: feedback.resolve(principals.owner(), fid))
 
 
 @bp.route('/agents/create', methods=['POST'])

@@ -22,6 +22,11 @@ logger = logging.getLogger(__name__)
 SCHEMA_VERSION = 2  # what /api/kobo/sync reports as "schema" (1 = before this layer)
 
 TABLES = [
+    # what agents say about this interface itself (pkm/feedback.py)
+    '''CREATE TABLE IF NOT EXISTS agent_feedback (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        agent TEXT NOT NULL, via TEXT, kind TEXT NOT NULL, tool TEXT,
+        message TEXT NOT NULL, detail TEXT, created_at TEXT, resolved_at TEXT)''',
     # every principal that can act: the owner, the device, built-in and
     # external agents. Tokens are stored only as sha256 hashes.
     '''CREATE TABLE IF NOT EXISTS agents (

@@ -11,7 +11,7 @@ from functools import wraps
 
 from flask import Blueprint, g, jsonify, request
 
-from . import annotations, audit, cards, collections, documents, events, organise, principals, reading, tools
+from . import annotations, audit, cards, collections, documents, events, feedback, organise, principals, reading, tools
 from .store import PkmError, Unauthorized
 from .web import error_response, principal_for
 
@@ -200,6 +200,13 @@ def card_one(p, key):
 def events_list(p):
     kinds = request.args.getlist('kind') or q('kinds')
     return events.since(p, q('cursor', 0), kinds, q('limit', 100), bool(qbool('mine')))
+
+
+@bp.route('/feedback', methods=['POST'])
+@authed
+def give_feedback(p):
+    b = body()
+    return feedback.give(p, b.get('kind'), b.get('message'), b.get('tool'), b.get('detail'))
 
 
 @bp.route('/stats', methods=['GET'])
