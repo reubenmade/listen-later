@@ -616,6 +616,15 @@ def upload():
                     'chapters': len(meta['toc']), 'images': meta['images']})
 
 
+@bp.route('/api/kobo/feedback', methods=['GET'])
+@require_device
+def agent_feedback():
+    """What agents have said about the agent interface (pkm/feedback.py) --
+    the same list the /agents page shows, for the owner's own tools."""
+    from pkm import feedback
+    return jsonify({'feedback': feedback.recent(limit=200, open_only=request.args.get('all') != '1')})
+
+
 @bp.route('/api/kobo/annotations', methods=['GET'])
 @require_device
 def annotations():

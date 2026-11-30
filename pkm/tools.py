@@ -74,7 +74,8 @@ CARD_BODY_HELP = '''Kind-specific content (plain text only):
 - agenda: {"date": "Tue 3 Dec", "rows": [{"time": "09:30", "label": "Standup", "detail": "Room 2"}]} (1-12 rows)
 - document: {"article_id": "<id>", "reason": "why now"} (<= 200 chars)
 - quote: {"article_id": "<id>", "text": "the passage", "annotation_id": "<optional highlight id>", "note": "optional"}
-- question: {"question": "...", "choices": ["Yes", "No"], "allow_text": false} (<= 6 choices of <= 40 chars; allow_text lets them write an answer). The answer comes back as a card.answered event.'''
+- question: {"question": "...", "choices": ["Yes", "No"], "allow_text": false} (<= 6 choices of <= 40 chars; allow_text lets them write an answer). The answer comes back as a card.answered event.
+- weather: {"place": "Wellington", "unit": "C", "now": {"temp": 14, "condition": "showers", "feels_like": 11}, "today": {"high": 16, "low": 9, "rain_chance": 70, "summary": "Showers easing by evening"}, "hours": [{"time": "12", "temp": 15, "condition": "showers", "rain_chance": 60}], "days": [{"day": "Wed", "high": 17, "low": 10, "condition": "partly_cloudy"}], "updated": "07:10"}. Only now is required; up to 8 hours and 5 days. condition is one of: clear, partly_cloudy, cloudy, fog, drizzle, rain, showers, storm, snow, wind (the e-reader draws an icon for each -- map your source onto these). Keep one weather card (key "weather") and rewrite it; give it an expiry so a stale forecast does not sit there.'''
 
 
 def _search(p, a):

@@ -241,6 +241,7 @@ unique per agent — **writing the same key updates the card**), `kind`, `title`
 | `document` | `{"article_id","reason" ≤ 200}` | open, dismiss |
 | `quote` | `{"article_id","text" ≤ 400,"annotation_id"?,"note"? ≤ 200}` | open, dismiss |
 | `question` | `{"question" ≤ 280,"choices":[≤ 6 × ≤ 40],"allow_text"}` | answer, dismiss |
+| `weather` | `{"place"? ≤ 40,"unit" C\|F,"now":{"temp","condition","feels_like"?},"today"?:{"high","low","rain_chance"?,"summary"? ≤ 140},"hours"?:[≤ 8 × {"time" ≤ 8,"temp","condition","rain_chance"?}],"days"?:[≤ 5 × {"day" ≤ 12,"high","low","condition","rain_chance"?}],"updated"? ≤ 24}`; `condition` ∈ clear, partly_cloudy, cloudy, fog, drizzle, rain, showers, storm, snow, wind | dismiss |
 
 Limits are sized for the 1264×1680 e-ink screen: a card is a few lines, the
 screen holds about eight. Rewriting a dismissed/done card with **changed**

@@ -28,7 +28,11 @@ import uuid
 from . import audit, events, store
 from .store import Forbidden, Invalid, NotFound
 
-KINDS = ('brief', 'list', 'agenda', 'document', 'quote', 'question')
+KINDS = ('brief', 'list', 'agenda', 'document', 'quote', 'question', 'weather')
+
+# Weather conditions the e-reader has a drawing for. Anything else is refused,
+# so an agent maps its source's wording onto these.
+WEATHER = ('clear', 'partly_cloudy', 'cloudy', 'fog', 'drizzle', 'rain', 'showers', 'storm', 'snow', 'wind')
 STATES = ('active', 'done', 'dismissed')
 ACTIONS = ('dismiss', 'done', 'open', 'check', 'answer')
 
@@ -48,6 +52,7 @@ DEFAULT_ACTIONS = {
     'document': ['open', 'dismiss'],
     'quote': ['open', 'dismiss'],
     'question': ['answer', 'dismiss'],
+    'weather': ['dismiss'],
 }
 
 
@@ -123,7 +128,99 @@ def _validate_body(kind, body, cur):
         if not choices and not allow_text:
             raise Invalid('a question needs choices or allow_text')
         return {'question': q, 'choices': choices, 'allow_text': allow_text}, q
+    if kind == 'weather':
+        return _validate_weather(body)
     raise Invalid(f'kind must be one of {", ".join(KINDS)}')
+
+
+def _temp(v, field, required=False):
+    if v is None:
+        if required:
+            raise Invalid(f'{field} is required')
+        return None
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not -90 <= v <= 60:
+        raise Invalid(f'{field} must be a temperature (a number)')
+    return round(float(v), 1)
+
+
+def _condition(v, field, required=False):
+    if v is None or v == '':
+        if required:
+            raise Invalid(f'{field} is required: one of {", ".join(WEATHER)}')
+        return None
+    if v not in WEATHER:
+        raise Invalid(f'{field} must be one of {", ".join(WEATHER)}')
+    return v
+
+
+def _validate_weather(body):
+    """{place?, unit?, now: {temp, condition, feels_like?}, today?: {high, low,
+    rain_chance?, summary?}, hours?: [{time, temp, condition, rain_chance?}],
+    days?: [{day, high, low, condition, rain_chance?}], updated?}"""
+    def chance(v, field):
+        if v is None:
+            return None
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 <= v <= 100:
+            raise Invalid(f'{field} must be a percentage 0-100')
+        return int(round(v))
+
+    def put(d, key, value):
+        if value is not None and value != '':
+            d[key] = value
+
+    unit = body.get('unit') or 'C'
+    if unit not in ('C', 'F'):
+        raise Invalid('body.unit must be "C" or "F"')
+    now = body.get('now')
+    if not isinstance(now, dict):
+        raise Invalid('body.now is required: {temp, condition}')
+    clean = {'unit': unit, 'now': {'temp': _temp(now.get('temp'), 'now.temp', True),
+                                   'condition': _condition(now.get('condition'), 'now.condition', True)}}
+    put(clean['now'], 'feels_like', _temp(now.get('feels_like'), 'now.feels_like'))
+    put(clean, 'place', _s(body.get('place'), 'body.place', 40))
+    put(clean, 'updated', _s(body.get('updated'), 'body.updated', 24))
+    today = body.get('today')
+    if today is not None:
+        if not isinstance(today, dict):
+            raise Invalid('body.today must be an object')
+        t = {}
+        put(t, 'high', _temp(today.get('high'), 'today.high'))
+        put(t, 'low', _temp(today.get('low'), 'today.low'))
+        put(t, 'rain_chance', chance(today.get('rain_chance'), 'today.rain_chance'))
+        put(t, 'summary', _s(today.get('summary'), 'today.summary', 140))
+        clean['today'] = t
+    hours = body.get('hours') or []
+    if not isinstance(hours, list) or len(hours) > 8:
+        raise Invalid('body.hours: at most 8')
+    if hours:
+        clean['hours'] = []
+        for h in hours:
+            if not isinstance(h, dict):
+                raise Invalid('each hour is {time, temp, condition, rain_chance?}')
+            row = {'time': _s(h.get('time'), 'hour time', 8, required=True), 'temp': _temp(h.get('temp'), 'hour temp', True),
+                   'condition': _condition(h.get('condition'), 'hour condition', True)}
+            put(row, 'rain_chance', chance(h.get('rain_chance'), 'hour rain_chance'))
+            clean['hours'].append(row)
+    days = body.get('days') or []
+    if not isinstance(days, list) or len(days) > 5:
+        raise Invalid('body.days: at most 5')
+    if days:
+        clean['days'] = []
+        for dd in days:
+            if not isinstance(dd, dict):
+                raise Invalid('each day is {day, high, low, condition, rain_chance?}')
+            row = {'day': _s(dd.get('day'), 'day name', 12, required=True), 'high': _temp(dd.get('high'), 'day high', True),
+                   'low': _temp(dd.get('low'), 'day low', True), 'condition': _condition(dd.get('condition'), 'day condition', True)}
+            put(row, 'rain_chance', chance(dd.get('rain_chance'), 'day rain_chance'))
+            clean['days'].append(row)
+    n = clean['now']
+    text = f"{n['temp']:g}°{unit} {n['condition'].replace('_', ' ')}"
+    t = clean.get('today') or {}
+    if 'high' in t and 'low' in t:
+        text += f" · {t['low']:g}–{t['high']:g}°"
+    if t.get('summary'):
+        text += f" · {t['summary']}"
+    return clean, text
 
 
 def _view(r, names=None):
