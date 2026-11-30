@@ -41,8 +41,18 @@ type handler struct {
 
 func (h *handler) Start() {
 	h.app.Push(NewPager()) // Push renders + refreshes
-	h.lastTick = time.Now()
+	h.lastTick = time.Now().Round(0) // wall clock: counts time spent dozing
 	h.syncAt = time.Now().Add(4 * time.Second)
+}
+
+// CanLightSleep: the device may doze whenever a screen is simply being
+// looked at — nothing open over it, nothing being touched, and no sync or
+// rotation in flight. (The kit wakes at least once a minute, which keeps the
+// status bar clock right.)
+func (h *handler) CanLightSleep() bool {
+	a := h.app
+	return a.modal == nil && !a.touching && pendingTurn < 0 && !a.syncing &&
+		!wifiBusy.Load() && h.syncAt.IsZero() && a.top() != nil
 }
 
 // Orient: kit reports how the device is being held.
@@ -98,7 +108,7 @@ func (h *handler) Step() {
 	// Keep the status bar clock/battery fresh without disturbing whatever
 	// the user is doing.
 	if time.Since(h.lastTick) >= 30*time.Second {
-		h.lastTick = time.Now()
+		h.lastTick = time.Now().Round(0) // wall clock: counts time spent dozing
 		if a.modal == nil && a.top() != nil && !a.immersive() { // nothing to update while it's hidden
 			a.top().Render(a)
 			a.D.Refresh(image.Rect(0, 0, a.W, StatusBarH), RefreshAuto)
@@ -150,6 +160,9 @@ func main() {
 	LoadWifiPolicy(filepath.Join(base, "data"))
 	if os.Getenv("REUBENOS") != "" && !cfg.AutoSleepSet {
 		cfg.AutoSleepMin = 10 // a main OS that never sleeps is a flat battery
+	}
+	if os.Getenv("REUBENOS") != "" && !cfg.LightSleepSet {
+		cfg.LightSleepSec = 4
 	}
 	cfg.IdleTickMs = 100 // nothing here animates without input; don't spin while a page is being read
 

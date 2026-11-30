@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -241,5 +242,52 @@ func enableWakeup(nameFragment string) {
 		} else {
 			log.Printf("pm: wakeup enabled for %q (was %s)", name, strings.TrimSpace(string(prev)))
 		}
+	}
+}
+
+// lightSleep suspends with every wake source armed (state-extended 0: touch,
+// pen, page buttons, tilt, power button, cover) and returns when something
+// wakes the device, or after alarmSec. The screen keeps its image and the
+// frontlight stays on: to the reader nothing happens. It returns how long the
+// device was down and whether the kernel accepted the suspend at all — it
+// refuses while the e-ink controller is still finishing an update, with Wi-Fi
+// up, or on charge (where suspending hangs this kernel, so it is not tried).
+func lightSleep(alarmSec int) (time.Duration, bool) {
+	// Charging STATUS only: the charger's "online" bit reads 1 permanently on
+	// this PMIC (see suspendRitual).
+	if isCharging() || wifiIsUp() {
+		return 0, false
+	}
+	const rtc = "/sys/class/rtc/rtc0/wakealarm"
+	os.WriteFile("/sys/power/state-extended", []byte("0"), 0o644)
+	os.WriteFile(rtc, []byte("0"), 0o644)
+	os.WriteFile(rtc, []byte("+"+strconv.Itoa(alarmSec)), 0o644)
+	t0 := wallNow()
+	err := os.WriteFile("/sys/power/state", []byte("mem"), 0o644)
+	os.WriteFile(rtc, []byte("0"), 0o644)
+	if err != nil {
+		return 0, false
+	}
+	return wallNow().Sub(t0), true
+}
+
+var lightN, lightRefused int
+var lightTotal time.Duration
+var lightLogged time.Time
+
+// lightStats keeps a running tally and logs it at most once a minute (a
+// line per doze would be thousands a day).
+func lightStats(slept time.Duration, ok bool) {
+	if ok {
+		lightN++
+		lightTotal += slept
+	} else {
+		lightRefused++
+	}
+	if lightN == 1 && ok || time.Since(lightLogged) >= time.Minute {
+		irq, _ := os.ReadFile("/sys/power/pm_wakeup_irq")
+		log.Printf("light sleep: %d dozes, %s asleep in total, %d refused; last %s, wake irq %s",
+			lightN, lightTotal.Round(time.Second), lightRefused, slept.Round(time.Millisecond), strings.TrimSpace(string(irq)))
+		lightLogged = time.Now()
 	}
 }

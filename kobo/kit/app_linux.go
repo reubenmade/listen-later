@@ -57,6 +57,17 @@ func (rt *Runtime) RefreshAll(m RefreshMode)                 { rt.FB.Refresh(rt.
 func (rt *Runtime) Turn() int     { return rt.FB.Turn() }
 func (rt *Runtime) SetTurn(k int) { rt.FB.SetTurn(k) }
 
+// LightSleeper is an optional Handler extension: CanLightSleep says whether
+// right now is a moment the device may doze (a page is simply being read,
+// nothing is in flight). See Config.LightSleepSec.
+type LightSleeper interface {
+	CanLightSleep() bool
+}
+
+// wallNow is the time without its monotonic reading, so differences count
+// time spent suspended.
+func wallNow() time.Time { return time.Now().Round(0) }
+
 // Orienter is an optional Handler extension: Orient is called when the
 // device has been physically held in a new orientation for a moment, with
 // the quarter-turn that would put the canvas upright. The handler decides
@@ -270,8 +281,9 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 
 	corner := 0
 	powerGrace := time.Now()
-	lastInput := time.Now()  // for auto-sleep; the monotonic clock pauses in suspend
-	lastActive := time.Now() // any input at all, hover included: sets the loop's pace
+	lastInput := wallNow()                             // for auto-sleep; wall clock, the monotonic one pauses in suspend
+	lastActive := time.Now()                           // any input at all, hover included: sets the loop's pace
+	lightNotBefore := time.Now().Add(20 * time.Second) // no dozing straight after launch
 
 	onTouch := func(t Touch, ok bool) {
 		if !ok {
@@ -281,7 +293,7 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 		t.X, t.Y = fb.FromBase(t.X, t.Y)
 		W := fb.Bounds().Dx()
 		if t.Kind != TouchHover {
-			lastInput = time.Now()
+			lastInput = wallNow()
 		}
 		if t.Kind == TouchDown {
 			// 3 taps in a top corner exit — the corner set is closed
@@ -304,11 +316,11 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 	}
 	onKey := func(code int) {
 		log.Printf("key: %d", code)
-		lastInput, lastActive = time.Now(), time.Now()
+		lastInput, lastActive = wallNow(), time.Now()
 		if (code == KeyPower || code == KeyCoverClosed) && time.Now().After(powerGrace) {
 			doSleep()
 			powerGrace = time.Now().Add(3 * time.Second)
-			lastInput = time.Now()
+			lastInput = wallNow()
 		} else {
 			h.Key(code)
 		}
@@ -322,15 +334,15 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 		if rt.sleepReq.Swap(false) {
 			doSleep()
 			powerGrace = time.Now().Add(3 * time.Second)
-			lastInput = time.Now()
+			lastInput = wallNow()
 		}
 		if cfg.AutoSleepMin > 0 && time.Since(lastInput) >= time.Duration(cfg.AutoSleepMin)*time.Minute {
-			lastInput = time.Now()
+			lastInput = wallNow()
 			if !isCharging() { // suspend is refused while charging; don't flash a sleep screen for nothing
 				log.Printf("auto-sleep: %d min without input", cfg.AutoSleepMin)
 				doSleep()
 				powerGrace = time.Now().Add(3 * time.Second)
-				lastInput = time.Now()
+				lastInput = wallNow()
 			}
 		}
 	drain:
@@ -352,6 +364,31 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 		// the input channels instead: 300 wake-ups a second keep the CPU out
 		// of its idle state and cost tens of mA for nothing. Input still
 		// wakes it at once (the pen hovers before it lands).
+		// Light sleep: nothing has happened for a few seconds and the handler
+		// says the screen is just being read. Suspend; a touch, the pen
+		// coming near, a button or a tilt wakes it in milliseconds.
+		if ls, ok := h.(LightSleeper); ok && cfg.LightSleepSec > 0 &&
+			time.Since(lastActive) > time.Duration(cfg.LightSleepSec)*time.Second &&
+			time.Now().After(lightNotBefore) && ls.CanLightSleep() {
+			// wake in time for the real (sleep-screen) auto-sleep
+			alarm := 30 * 60
+			if cfg.AutoSleepMin > 0 {
+				alarm = cfg.AutoSleepMin*60 - int(time.Since(lastInput).Seconds())
+			}
+			// ...and at least once a minute, so a clock on screen stays right
+			// and the handler's housekeeping (sync timers) gets a turn
+			alarm = min(alarm, 60)
+			if alarm > 2 {
+				beat()
+				slept, ok := lightSleep(alarm)
+				lightNotBefore = time.Now().Add(400 * time.Millisecond) // let whatever woke us be read
+				if !ok {
+					lightNotBefore = time.Now().Add(2 * time.Second) // screen still settling, or refused
+				}
+				lightStats(slept, ok)
+				continue
+			}
+		}
 		if cfg.IdleTickMs > 0 && time.Since(lastActive) > 1500*time.Millisecond {
 			idle := time.NewTimer(time.Duration(cfg.IdleTickMs) * time.Millisecond)
 			select {

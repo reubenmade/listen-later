@@ -45,6 +45,12 @@ type Config struct {
 	// accelerometer's +x, -x, +y, -y (config: accel_map = 1,3,2,0).
 	AccelMap     [4]int
 	AutoSleepSet bool // auto_sleep_min was given explicitly
+	// LightSleepSec: when > 0 and the handler allows it (LightSleeper), the
+	// device suspends after this many seconds without input and wakes on the
+	// next touch, pen hover, button or tilt — the page stays on screen, the
+	// frontlight stays lit. Config: light_sleep_sec (0 = off).
+	LightSleepSec int
+	LightSleepSet bool
 
 	// Safety.
 	DeadmanMin int // auto-exit after N minutes; 0 disables
@@ -134,6 +140,10 @@ func (c *Config) Set(k, v string) {
 	case "auto_sleep_min":
 		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
 			c.AutoSleepMin, c.AutoSleepSet = n, true
+		}
+	case "light_sleep_sec":
+		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
+			c.LightSleepSec, c.LightSleepSet = n, true
 		}
 	case "corner_taps":
 		if n, err := strconv.Atoi(v); err == nil && n >= 3 {
