@@ -200,9 +200,21 @@ device and agent tokens.
 - **Auto-sleep**: suspends after 10 idle minutes (`auto_sleep_min` in
   `config.cfg`; kit default is off, the app turns it on under reubenOS).
   Never while charging.
+- **Wi-Fi networks panel** (`app/wifi.go`, backend `app/wifi_device.go`): the
+  control center's Wi-Fi tile opens it. Scan, join (password on the on-screen
+  keyboard, which gained a symbols layer), forget, and the "keep on 4 h"
+  toggle that used to be the tile itself. It drives wpa_supplicant through
+  `wpa_cli` with Nickel's own `wpa_supplicant.conf`, so networks are shared
+  with Kobo mode. A failed join removes the attempt and goes back to the
+  network that was in use (verified on device with a made-up network). After
+  a join every saved network is left enabled (Nickel leaves only one), so the
+  radio picks whichever known network is in range. Not supported: username
+  logins (eduroam), WEP, hidden networks, sign-in pages. WPA3-only is written
+  but untested. `listenlater wifitest [bogus]` over ssh exercises the backend.
+  **Joining a real new network has not been tried yet.**
 - **Wi-Fi policy** (`app/wifipolicy.go`): the radio is off by default and
   raised only for a sync (launch, a wake after 30+ minutes, "Sync now"), then
-  dropped 90s later. The control center's Wi-Fi tile toggles "kept on" for
+  dropped 90s later. The Wi-Fi panel toggles "kept on" for
   4 hours (development: ssh needs it), with a warning in the panel and
   "wifi kept on" in the status bar while it lasts. With the radio down, the
   USB cable is the dev channel.

@@ -75,7 +75,7 @@ func wifiSet(a *App, on bool, then func()) {
 // wifiPolicyTick is called every few seconds by the device loop: drop the
 // radio once nothing needs it.
 func wifiPolicyTick(a *App) {
-	if WifiKept() || a.syncing || wifiBusy.Load() || !WifiUp() {
+	if WifiKept() || a.syncing || wifiBusy.Load() || wifiPanelOpen || !WifiUp() {
 		return
 	}
 	if time.Since(wifiLastUse) < wifiGrace {

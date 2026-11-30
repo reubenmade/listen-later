@@ -141,6 +141,10 @@ func (h *handler) ExitScreen(c *image.RGBA) {
 
 func main() {
 	base := "/mnt/onboard/.adds/listenlater"
+	if len(os.Args) > 1 && os.Args[1] == "wifitest" {
+		wifiSelfTest() // `listenlater wifitest` over ssh: list networks, no UI
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "bttest" {
 		btSelfTest() // `listenlater bttest` over ssh: exercise the backend, no UI
 		return

@@ -61,6 +61,7 @@ type Keyboard struct {
 	rect   image.Rectangle
 	keys   []*kbKey
 	caps   bool
+	sym    bool // the symbols layer is showing
 }
 
 type kbKey struct {
@@ -81,6 +82,9 @@ func (k *Keyboard) Rect() image.Rectangle { return k.rect }
 func (k *Keyboard) layout(a *App) {
 	k.keys = nil
 	rows := []string{"1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm.,?"}
+	if k.sym {
+		rows = []string{"!@#$%^&*()", "-_=+[]{}\\|", ";:'\"<>/~`", ".,?"}
+	}
 	pad := 8
 	kw := (a.W - pad*11) / 10
 	kh := 100
@@ -95,10 +99,14 @@ func (k *Keyboard) layout(a *App) {
 		}
 		y += kh + pad
 	}
-	// Bottom row: shift, space, backspace, cancel, done
-	bw := (a.W - pad*6) / 5
+	// Bottom row: shift, symbols, space, backspace, cancel, done
+	bw := (a.W - pad*7) / 6
 	x := pad
-	for _, sp := range [][2]string{{"aA", "shift"}, {"space", "space"}, {"del", "bksp"}, {"cancel", "cancel"}, {"DONE", "done"}} {
+	symLabel := "#+="
+	if k.sym {
+		symLabel = "abc"
+	}
+	for _, sp := range [][2]string{{"aA", "shift"}, {symLabel, "sym"}, {"space", "space"}, {"del", "bksp"}, {"cancel", "cancel"}, {"DONE", "done"}} {
 		k.keys = append(k.keys, &kbKey{R: image.Rect(x, y, x+bw, y+kh), Label: sp[0], Code: sp[1]})
 		x += bw + pad
 	}
@@ -179,6 +187,12 @@ func (k *Keyboard) Touch(a *App, t Touch) {
 		switch key.Code {
 		case "shift":
 			k.caps = !k.caps
+			k.Render(a)
+			a.D.Refresh(k.rect, RefreshFast)
+			return
+		case "sym":
+			k.sym = !k.sym
+			k.layout(a)
 			k.Render(a)
 			a.D.Refresh(k.rect, RefreshFast)
 			return

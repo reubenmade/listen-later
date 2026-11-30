@@ -135,7 +135,7 @@ func (cc *ControlCenter) Render(a *App) {
 			onTap: func() { a.SetAutoRotate(!AutoRotate); a.Render(RefreshAuto) }},
 		{label: "Wi-Fi", sub: wifiSub, active: WifiKept(),
 			icon:  func(c *image.RGBA, cx, cy int, g uint8) { drawWifiIcon(c, cx, cy+16, 34, g, true) },
-			onTap: func() { cc.toggleWifi(a) }},
+			onTap: func() { a.ShowModal(NewWifiPanel(a)) }},
 		{label: "Bluetooth", sub: btSub, active: btOn.Load(),
 			icon:  func(c *image.RGBA, cx, cy int, g uint8) { drawBTIcon(c, cx, cy, 30, g, false) },
 			onTap: func() { a.ShowModal(NewBTPanel(a)) }},
@@ -228,7 +228,7 @@ func (cc *ControlCenter) Render(a *App) {
 	y += 20
 	net := "Wi-Fi off (comes on by itself to sync)"
 	if WifiKept() {
-		net = "Wi-Fi KEPT ON until " + wifiKeepUntil.Format("15:04") + " — drains battery; tap Wi-Fi to stop"
+		net = "Wi-Fi KEPT ON until " + wifiKeepUntil.Format("15:04") + " — drains battery; stop it under Wi-Fi"
 	} else if in.WifiOn {
 		net = "Wi-Fi  " + in.SSID
 		if in.IP != "" {
@@ -364,29 +364,6 @@ func (cc *ControlCenter) Touch(a *App, t Touch) {
 		cc.confirm = ""
 		a.Render(RefreshAuto)
 	}
-}
-
-// toggleWifi switches between the two Wi-Fi modes: automatic (up only for a
-// sync) and kept on for a few hours (development). The radio itself moves off
-// the UI thread; the panel repaints when it lands.
-func (cc *ControlCenter) toggleWifi(a *App) {
-	if wifiBusy.Load() {
-		return
-	}
-	keep := !WifiKept()
-	setWifiKeep(keep)
-	repaint := func() {
-		cc.info = ReadSysInfo()
-		if a.modal == Modal(cc) {
-			a.Render(RefreshAuto)
-		}
-	}
-	if keep && !WifiUp() {
-		wifiSet(a, true, repaint)
-	} else if !keep && WifiUp() {
-		wifiSet(a, false, repaint)
-	}
-	a.Render(RefreshAuto)
 }
 
 // fitText truncates s with an ellipsis to fit maxW.

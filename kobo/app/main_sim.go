@@ -209,6 +209,24 @@ func main() {
 	a.ShowModal(NewBTPanel(a))
 	d.Snap("bluetooth")
 	a.CloseModal()
+	wp := NewWifiPanel(a)
+	a.ShowModal(wp)
+	time.Sleep(200 * time.Millisecond)
+	for len(a.Async) > 0 {
+		(<-a.Async)()
+	}
+	d.Snap("wifi")
+	tap(mid(wp.rows[4].r)) // a new secured network: the password keyboard
+	if kb, ok := a.modal.(*Keyboard); ok {
+		for _, k := range kb.keys {
+			if k.Code == "sym" {
+				a.Dispatch(Touch{Kind: TouchDown, X: k.R.Min.X + 10, Y: k.R.Min.Y + 10})
+			}
+		}
+	}
+	d.Snap("wifi-password")
+	a.CloseModal()
+	wp.close(a)
 
 	// ---- rotation: annotate in portrait, turn the device, the ink follows
 	press(nextBtn)

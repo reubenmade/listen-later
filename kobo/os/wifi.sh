@@ -4,8 +4,8 @@
 #   chip powered down     -> Nickel does this as it dies / we do it for suspend
 #   cold (Nickel never ran this boot) -> the MediaTek modules aren't even
 #                            loaded; Nickel normally insmods them on demand
-# Known networks come from Nickel's own wpa_supplicant.conf — join a new
-# network by switching to Kobo once.
+# Known networks come from Nickel's own wpa_supplicant.conf; the app's Wi-Fi
+# panel adds to it through wpa_cli.
 IF=wlan0
 up() { [ "$(cat /sys/class/net/$IF/operstate 2>/dev/null)" = up ]; }
 up && exit 0
