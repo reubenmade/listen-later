@@ -86,9 +86,8 @@ import kobo_sync
 kobo_sync.init_app(app, db)
 limiter.exempt(kobo_sync.bp)
 
-# Instapaper -> queue (sign-in scrape; see instapaper_sync.py). Manual-only
-# until its dry run has been checked against the live site: set
-# INSTAPAPER_AUTO_SYNC=true to let client syncs trigger it.
+# Instapaper <-> queue (see instapaper_sync.py). Manual until automatic runs
+# are switched on with POST /api/kobo/instapaper/auto?on=1.
 import instapaper_sync
 instapaper_sync.init_app(app, db, kobo_sync.require_device)
 limiter.exempt(instapaper_sync.bp)
