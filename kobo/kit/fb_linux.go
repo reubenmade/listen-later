@@ -121,6 +121,15 @@ func (f *FB) Close() {
 	syscall.Close(f.fd)
 }
 
+// BaseSize is the size of the upright canvas, whatever the current turn. The
+// touch reader is calibrated against this.
+func (f *FB) BaseSize() (int, int) {
+	if f.base%2 == 1 {
+		return f.fbH, f.fbW
+	}
+	return f.fbW, f.fbH
+}
+
 // Turn is how many quarter-turns the canvas is rotated from upright (0..3).
 func (f *FB) Turn() int { return (f.rot - f.base + 4) % 4 }
 

@@ -134,7 +134,10 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 	h.Start()
 	log.Printf("first paint done, grabbing input")
 
-	touch, err := OpenTouch(cfg, fb.Bounds().Dx(), fb.Bounds().Dy())
+	// Upright size, not the current one: the handler may already have turned
+	// the canvas in Start (a saved landscape orientation).
+	bw, bh := fb.BaseSize()
+	touch, err := OpenTouch(cfg, bw, bh)
 	if err != nil {
 		log.Fatalf("touch: %v", err)
 	}
