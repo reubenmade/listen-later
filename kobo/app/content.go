@@ -38,6 +38,8 @@ var mockLoop = []struct{ Text, Src string }{
 }
 
 type ArticleDef struct {
+	AddedBy, AddedNote, ExpiresAt string // set when an agent sent it
+
 	ID       string
 	Title    string
 	Byline   string

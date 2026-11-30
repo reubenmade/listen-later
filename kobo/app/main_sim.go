@@ -31,6 +31,9 @@ func main() {
 	if lib := os.Getenv("KOBO_LIBRARY"); lib != "" {
 		LoadLibrary(lib, store)
 	}
+	if os.Getenv("KOBO_LIBRARY") == "" {
+		simFeed()
+	}
 	a := NewApp(d, store)
 	a.stack = append(a.stack, NewPager())
 	a.Render(RefreshFull)
@@ -122,6 +125,11 @@ func main() {
 	}
 	press(nextBtn)
 	d.Snap("article-p2")
+	if n := threadsFor(articles[0].ID); len(n) > 0 { // an agent's note on this document
+		showAgentNote(a, n[0])
+		d.Snap("agent-note")
+		a.CloseModal()
+	}
 	press(prevBtn)
 
 	// drag-select words -> colour popover -> highlight

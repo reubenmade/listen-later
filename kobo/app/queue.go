@@ -327,6 +327,13 @@ func docRow(a *App, c *image.RGBA, row image.Rectangle, d *ArticleDef, note stri
 	if sub == "" {
 		sub = cleanByline(d.Byline)
 	}
+	if d.AddedBy != "" { // an agent sent it; say so, and when it goes
+		from := "from " + authorName(d.AddedBy)
+		if lbl := expiryLabel(d.ExpiresAt); lbl != "" {
+			from += ", " + lbl
+		}
+		sub = from + "  ·  " + sub
+	}
 	subY, subW := row.Min.Y+14+face.Line+2, row.Max.X-x
 	if st == "reading" {
 		const bw = 132

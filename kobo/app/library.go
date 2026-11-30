@@ -42,6 +42,10 @@ type libMeta struct {
 	Topics  []string `json:"topics,omitempty"`
 	DocType string   `json:"doc_type,omitempty"`
 	Summary string   `json:"summary,omitempty"`
+	// Set when an agent sent the document (absent = the owner saved it).
+	AddedBy   string `json:"added_by,omitempty"`
+	AddedNote string `json:"added_note,omitempty"`
+	ExpiresAt string `json:"expires_at,omitempty"` // leaves the list then, unless kept
 }
 
 type libBlock struct {
@@ -102,7 +106,8 @@ func LoadLibrary(dataDir string, store *Store) int {
 		}
 		def := ArticleDef{ID: m.ID, Title: m.Title, Byline: m.Source, Mins: m.Mins, Dek: m.Dek,
 			Kind: m.Kind, Words: m.Words, TOC: art.TOC, Imgs: map[int]string{},
-			Source: m.Source, Topics: m.Topics, DocType: m.DocType, Summary: m.Summary, Threads: m.Threads}
+			Source: m.Source, Topics: m.Topics, DocType: m.DocType, Summary: m.Summary, Threads: m.Threads,
+			AddedBy: m.AddedBy, AddedNote: m.AddedNote, ExpiresAt: m.ExpiresAt}
 		if def.Kind == "" {
 			def.Kind = "article"
 		}
@@ -131,6 +136,8 @@ func LoadLibrary(dataDir string, store *Store) int {
 		return 0
 	}
 	articles = out
+	loadFeed(dataDir)
+	loadAgentNotes(dataDir)
 	topicN = nil
 	suggested = nil
 	if data, err := os.ReadFile(filepath.Join(libDir(dataDir), "suggestions.json")); err == nil {

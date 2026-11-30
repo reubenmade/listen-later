@@ -276,6 +276,23 @@ func (p *Pager) docMenu(a *App) {
 			a.ShowModal(NewListSheet(a, "Contents", toc))
 		}})
 	}
+	if n := len(threadsFor(def.ID)); n > 0 {
+		items = append(items, sheetItem{Label: "Notes from agents", Sub: plural(n, "note"), OnTap: func() { p.notesMenu(a, t.Art) }})
+	}
+	if lbl := expiryLabel(def.ExpiresAt); lbl != "" {
+		items = append(items, sheetItem{Label: "Keep this", Sub: lbl + " unless kept  ·  sent by " + authorName(def.AddedBy), OnTap: func() {
+			a.Store.Event("keep", def.ID, nil)
+			for i := range articles {
+				if articles[i].ID == def.ID {
+					articles[i].ExpiresAt = ""
+				}
+			}
+			t.Art.def.ExpiresAt = ""
+			a.modal = nil
+			a.Render(RefreshAuto)
+			Toast(a, "Kept — it won't expire")
+		}})
+	}
 	if pr := a.Store.Progress[def.ID]; pr == nil || !pr.Finished {
 		items = append(items, sheetItem{Label: "Mark as finished", OnTap: func() {
 			a.Store.SetProgress(def.ID, t.Art.blockAt(t.Idx), t.Art.pct(t.Idx), true)
@@ -340,13 +357,15 @@ func (a *App) atIndex() bool {
 }
 
 func NewPager() *Pager {
-	return &Pager{
+	p := &Pager{
 		levels: []Level{{Kind: LvlCategories}},
 		dash:   NewDashboard(),
 		arts:   map[string]*Article{},
 		last:   map[string]int{},
 		down:   map[int]time.Time{},
 	}
+	p.dash.pager = p
+	return p
 }
 
 func (p *Pager) top() *Level { return &p.levels[len(p.levels)-1] }

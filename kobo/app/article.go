@@ -53,6 +53,7 @@ type page struct {
 type Article struct {
 	def        ArticleDef
 	titleLines []string // the title set above page one, when the text lacks it
+	sentNote   []string // an agent's "why I'm sending you this", under the title
 	pages      []page
 	cur        int
 	m          int                       // left margin
@@ -242,6 +243,14 @@ func (s *Article) paginate(a *App) {
 	if s.def.Kind != "book" && !s.opensWithTitle() {
 		s.titleLines = wrapLines(rdHeads[1], s.def.Title, s.textW)
 		y += len(s.titleLines)*rdHeads[1].Line + Small.Line + rdBody.Line
+		s.sentNote = nil
+		if s.def.AddedNote != "" {
+			s.sentNote = wrapLines(Small, authorName(s.def.AddedBy)+": "+s.def.AddedNote, s.textW)
+			if len(s.sentNote) > 4 {
+				s.sentNote = s.sentNote[:4]
+			}
+			y += len(s.sentNote)*Small.Line + 8
+		}
 	}
 	gw := 0       // global word counter
 	prevHead := 0 // level of the heading the previous block was, if it was one
@@ -477,6 +486,11 @@ func (s *Article) Render(a *App) {
 			y += rdHeads[1].Line
 		}
 		DrawStringTop(c, Small, fitText(Small, cleanByline(s.def.Byline), s.textW), s.m, y+6, 60)
+		y += Small.Line + 14
+		for _, ln := range s.sentNote { // why the agent sent it
+			DrawStringTop(c, Small, ln, s.m, y, 0)
+			y += Small.Line
+		}
 	}
 	// figures first (words never overlap them)
 	for _, f := range p.figs {
@@ -593,6 +607,7 @@ func (s *Article) Render(a *App) {
 			}
 		}
 	}
+	s.drawAgentNotes(a)
 }
 
 // drawAsterisk marks "there is a note here" in the margin.
@@ -1439,6 +1454,10 @@ func (s *Article) Touch(a *App, t Touch) {
 		if w := s.wordAt(pt); w != nil {
 			if h, ok := s.highlightAt(a, w.Idx); ok {
 				s.openNoteEditor(a, h)
+				return
+			}
+			if n, ok := s.agentNoteAt(w.Idx); ok { // a passage an agent wrote about
+				showAgentNote(a, n)
 				return
 			}
 		}

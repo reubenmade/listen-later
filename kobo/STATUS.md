@@ -200,6 +200,25 @@ device and agent tokens.
 - **Auto-sleep**: suspends after 10 idle minutes (`auto_sleep_min` in
   `config.cfg`; kit default is off, the app turns it on under reubenOS).
   Never while charging.
+- **Agent-native server + home feed** (listen-later `pkm/`, `docs/AGENT-NATIVE.md`;
+  device: `app/feed.go`, `app/notes.go`). The home screen is a feed of cards
+  the server composes from what agents write (brief, list, agenda, document,
+  quote, question; unknown kinds fall back to title + text). Ticks, answers,
+  dismissals and opens go back as `card-action` ops. Agent notes arrive with
+  the annotations (`kind: note`), are kept in `library/agent-notes.json`, drawn
+  as a dashed underline + margin diamond, opened by a tap, answered with
+  `reply` ops; the document menu lists them all. Documents an agent sent show
+  "from X, expires in N h" and have a Keep item in the document menu. Verified
+  on device: the live feed (the curator's brief) draws after a sync. NOT yet
+  exercised with real data: every card kind other than brief, card actions
+  reaching an agent, agent notes, expiry labels.
+- **Dictation** (`app/mic*.go`, listen-later `voice.py`, `experiments/btmic/`):
+  a mic key on the keyboard; audio from a Bluetooth hands-free microphone via
+  an injected gateway role (libhfag in btservice) and a kernel module
+  (btcvsd.ko -> /dev/btcvsd), relayed in chunks, transcribed on the server.
+  Capture + decode proven end to end with a silent clip; the helper the app
+  drives (`micd.sh`, `hfmic --serve`) is still being built, so the key does
+  not appear yet. Full sleep switches Bluetooth off and waking restores it.
 - **Wi-Fi networks panel** (`app/wifi.go`, backend `app/wifi_device.go`): the
   control center's Wi-Fi tile opens it. Scan, join (password on the on-screen
   keyboard, which gained a symbols layer), forget, and the "keep on 4 h"

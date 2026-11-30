@@ -47,6 +47,7 @@ type SyncResult struct {
 	Images           int         // figures downloaded
 	Total            int         // documents in the library
 	Remote           []Highlight // highlights the server holds (merged on the UI thread)
+	FeedChanged      bool        // the home-screen cards or agent notes are different
 	LayoutChanged    bool        // reader settings were changed on another device
 }
 
@@ -198,6 +199,7 @@ func SyncNow(dataDir string) (SyncResult, error) {
 		Articles    []libMeta       `json:"articles"`
 		Suggestions []suggestion    `json:"suggestions"`
 		Curator     json.RawMessage `json:"curator"`
+		Feed        json.RawMessage `json:"feed"` // home-screen cards, composed by the server
 		Settings    struct {
 			Reader json.RawMessage `json:"reader"`
 			TS     string          `json:"ts"`
@@ -252,6 +254,9 @@ func SyncNow(dataDir string) (SyncResult, error) {
 	if len(index.Curator) > 0 {
 		writeFileAtomic(filepath.Join(libDir(dataDir), "curator.json"), index.Curator)
 	}
+	if len(index.Feed) > 0 { // absent on a server from before the feed existed
+		res.FeedChanged = replaceIfChanged(filepath.Join(libDir(dataDir), "feed.json"), index.Feed)
+	}
 	if sg, err := json.Marshal(index.Suggestions); err == nil {
 		writeFileAtomic(filepath.Join(libDir(dataDir), "suggestions.json"), sg)
 	}
@@ -266,13 +271,24 @@ func SyncNow(dataDir string) (SyncResult, error) {
 			Data json.RawMessage `json:"data"`
 		} `json:"annotations"`
 	}
-	if err := c.do("GET", "/api/kobo/annotations", nil, &ann); err != nil {
-		log.Printf("sync: annotations: %v", err)
+	annErr := c.do("GET", "/api/kobo/annotations", nil, &ann)
+	if annErr != nil {
+		log.Printf("sync: annotations: %v", annErr)
 	}
+	notes := []json.RawMessage{}
 	for _, an := range ann.Annotations {
 		var h Highlight
 		if an.Kind == "highlight" && json.Unmarshal(an.Data, &h) == nil && h.ID != "" {
 			res.Remote = append(res.Remote, h)
+		}
+		if an.Kind == "note" { // written by an agent, or a reply in such a thread
+			notes = append(notes, an.Data)
+		}
+	}
+	if annErr == nil {
+		if data, e := json.Marshal(notes); e == nil &&
+			replaceIfChanged(filepath.Join(libDir(dataDir), "agent-notes.json"), data) {
+			res.FeedChanged = true
 		}
 	}
 
@@ -289,7 +305,8 @@ func SyncNow(dataDir string) (SyncResult, error) {
 			if i := strings.Index(name, "-img"); i > 0 && strings.HasSuffix(name, ".dat") {
 				id = name[:i]
 			}
-			if name == "suggestions.json" || name == "curator.json" { // not documents
+			if name == "suggestions.json" || name == "curator.json" ||
+				name == "feed.json" || name == "agent-notes.json" { // not documents
 				continue
 			}
 			if name != "index.json" && !keep[id] {
@@ -299,6 +316,14 @@ func SyncNow(dataDir string) (SyncResult, error) {
 	}
 	log.Printf("sync: ok — %s (%d figures, %d remote highlights)", res, res.Images, len(res.Remote))
 	return res, nil
+}
+
+// replaceIfChanged writes data to path unless that is what it already holds.
+func replaceIfChanged(path string, data []byte) bool {
+	if old, err := os.ReadFile(path); err == nil && bytes.Equal(old, data) {
+		return false
+	}
+	return writeFileAtomic(path, data) == nil
 }
 
 func park(dataDir, path string) {
@@ -345,7 +370,7 @@ func (a *App) StartSync(announce bool) {
 			if res.LayoutChanged && a.OnLayoutChange != nil {
 				a.OnLayoutChange()
 			}
-			if n > 0 && a.modal == nil && (res.Fetched > 0 || res.LayoutChanged || newHl > 0 || a.atIndex()) {
+			if n > 0 && a.modal == nil && (res.Fetched > 0 || res.LayoutChanged || newHl > 0 || res.FeedChanged || a.atIndex()) {
 				a.Render(RefreshAuto)
 			}
 			if announce {
