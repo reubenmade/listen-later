@@ -124,9 +124,17 @@ func main() {
 		a.Dispatch(Touch{Kind: TouchMove, X: (x0 + x1) / 2, Y: y, Button: true})
 		a.Dispatch(Touch{Kind: TouchUp, X: x1, Y: y, Button: true})
 	}
-	swipeBtn(1000, 500, 800)
-	swipeBtn(1000, 500, 800)
+	// (the strokes start beside the text — in the right margin — which is
+	// what makes them margin pushes rather than highlights)
+	swipeBtn(1230, 600, 1040)
+	swipeBtn(1230, 600, 1040)
 	d.Snap("article-margin-pushed")
+	// side button + drag ON the text: an instant highlight, no menu
+	a.Dispatch(Touch{Kind: TouchDown, X: 120, Y: 1000, Button: true})
+	a.Dispatch(Touch{Kind: TouchMove, X: 400, Y: 1005, Button: true})
+	a.Dispatch(Touch{Kind: TouchMove, X: 700, Y: 1050, Button: true})
+	a.Dispatch(Touch{Kind: TouchUp, X: 700, Y: 1050, Button: true})
+	d.Snap("article-button-highlight")
 	scribble(1075, 560, 110, 50)
 	scribble(1075, 700, 110, 40)
 	d.Snap("article-margin-ink")

@@ -58,11 +58,12 @@ device and agent tokens.
   finishes are recorded and pushed.
 - Index filters (to read / reading / finished / all, kind, length); a
   designed queue cover on the home stack.
-- **Even margins + margin push**: the text column is centred. Holding the
-  pen's side button and swiping sideways over a paragraph pushes that
-  paragraph's left or right edge in by one tab stop (84px) per swipe — left
-  half of the screen works the left edge, right half the right edge; swipe
-  the other way to pull it back. Stored per paragraph (`shifts.json`, op
+- **Pen side button, two modes** by where the stroke starts. *On a word*:
+  drag across text and it is highlighted on release in the last colour used,
+  no menu. *Beside the text*: a sideways swipe pushes that paragraph's left
+  or right edge in by one tab stop (84px) — left half of the screen works
+  the left edge, right half the right edge; swipe the other way to pull it
+  back. The text column itself is centred, with even margins. Stored per paragraph (`shifts.json`, op
   `para-margin`).
 - **Margin ink is anchored to its line**: a stroke that starts beside the
   text (not on a word) is ink, tied to the first word of the nearest line, so

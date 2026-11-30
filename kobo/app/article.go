@@ -65,16 +65,23 @@ type Article struct {
 	inkFlush time.Time
 
 	// side-button swipe (push a paragraph's margin) and eraser bookkeeping
-	btnSwipe bool
-	btnAt    image.Point
-	erased   bool
-	inkBox   image.Rectangle // bounds of the stroke being drawn
+	btnMode int // what the side-button stroke in progress is doing
+	btnAt   image.Point
+	erased  bool
+	inkBox  image.Rectangle // bounds of the stroke being drawn
 
 	imgCache map[string]*image.RGBA // scaled figures, by file
 	nWords   int                    // total words (for percent read)
 }
 
 const figHeight = 420
+
+// Side-button stroke modes.
+const (
+	btnNone = iota
+	btnHighlight
+	btnMargin
+)
 
 // tabW is one stop of the margin push: how far a paragraph's edge moves in
 // per side-button swipe.
@@ -558,17 +565,47 @@ func (s *Article) nearestPara(y int) int {
 func (s *Article) Touch(a *App, t Touch) {
 	pt := image.Pt(t.X, t.Y)
 
-	// Pen side button held: a sideways swipe pushes the margin of the
-	// paragraph under it, one tab stop per swipe. Nothing else happens while
-	// the button is down — no selection, no ink.
-	if t.Button || s.btnSwipe {
+	// Pen side button held. Two modes, chosen by where the stroke starts:
+	//   on a word        -> highlight: drag across the text and it is
+	//                       highlighted on release, in the last colour used,
+	//                       with no menu (tap the highlight later to change
+	//                       it or add a note)
+	//   beside the text  -> push the margin of the paragraph alongside, one
+	//                       tab stop per sideways swipe
+	if t.Button || s.btnMode != btnNone {
 		switch t.Kind {
 		case TouchDown:
-			s.btnSwipe, s.btnAt = true, pt
-			s.selAnchor, s.inkCur, s.dragging = -1, nil, false
+			s.inkCur, s.dragging = nil, false
+			s.btnAt = pt
+			if w := s.wordAt(pt); w != nil {
+				s.btnMode = btnHighlight
+				s.selAnchor, s.selCur = w.Idx, w.Idx
+				s.invertSel(a, w.Idx, w.Idx, false)
+			} else {
+				s.btnMode = btnMargin
+				s.selAnchor = -1
+			}
+		case TouchMove:
+			if s.btnMode == btnHighlight && s.selAnchor >= 0 {
+				if w := s.wordAt(pt); w != nil && w.Idx != s.selCur {
+					old := s.selCur
+					s.selCur = w.Idx
+					s.updateSelDelta(a, old)
+				}
+			}
 		case TouchUp:
-			if s.btnSwipe {
-				s.btnSwipe = false
+			mode := s.btnMode
+			s.btnMode = btnNone
+			switch mode {
+			case btnHighlight:
+				if s.selAnchor >= 0 {
+					lo, hi := s.selRange()
+					s.selAnchor = -1
+					a.Store.Add(Highlight{Article: s.def.ID, Start: lo, End: hi,
+						Text: s.selectedText(lo, hi), Color: hlPalette[lastHlColor].Name})
+					a.Render(RefreshAuto)
+				}
+			case btnMargin:
 				dx, dy := pt.X-s.btnAt.X, pt.Y-s.btnAt.Y
 				if abs(dx) >= 70 && abs(dx) > 2*abs(dy) {
 					s.pushMargin(a, s.btnAt, dx)
