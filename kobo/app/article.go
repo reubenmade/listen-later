@@ -51,14 +51,15 @@ type page struct {
 // tap-to-page and no on-screen nav — tap is reserved for the pager's
 // descend gesture, which a leaf ignores.
 type Article struct {
-	def    ArticleDef
-	pages  []page
-	cur    int
-	m      int                       // left margin
-	shift  func(para int) (int, int) // pushed-in tab stops for a paragraph
-	textW  int
-	top    int // content area top
-	bottom int // content area bottom
+	def        ArticleDef
+	titleLines []string // the title set above page one, when the text lacks it
+	pages      []page
+	cur        int
+	m          int                       // left margin
+	shift      func(para int) (int, int) // pushed-in tab stops for a paragraph
+	textW      int
+	top        int // content area top
+	bottom     int // content area bottom
 
 	// active selection (word index range, -1 = none)
 	selAnchor int
@@ -177,6 +178,49 @@ func NewArticle(a *App, def ArticleDef) *Article {
 	return s
 }
 
+// opensWithTitle: the first text block is already the document's title.
+func (s *Article) opensWithTitle() bool {
+	norm := func(t string) string {
+		return strings.Join(strings.Fields(strings.ToLower(t)), " ")
+	}
+	title := norm(s.def.Title)
+	for pi, para := range s.def.Paras {
+		if s.def.kindOf(pi) == "img" {
+			continue
+		}
+		first := norm(para)
+		if title == "" || first == "" {
+			return title == ""
+		}
+		if len(first) > 200 {
+			return false
+		}
+		return strings.HasPrefix(title, first) || strings.HasPrefix(first, title)
+	}
+	return true
+}
+
+// wrapLines breaks text into lines no wider than w.
+func wrapLines(f Face, text string, w int) []string {
+	var lines []string
+	line := ""
+	for _, word := range strings.Fields(text) {
+		if line != "" && Measure(f, line+" "+word) > w {
+			lines = append(lines, line)
+			line = word
+			continue
+		}
+		if line != "" {
+			line += " "
+		}
+		line += word
+	}
+	if line != "" {
+		lines = append(lines, line)
+	}
+	return lines
+}
+
 const (
 	liIndent    = 46
 	quoteIndent = 40
@@ -191,6 +235,14 @@ func (s *Article) paginate(a *App) {
 	s.pages = nil
 	cur := page{}
 	y := s.top
+	// Most saved articles carry their title only as metadata: the text opens
+	// on the dateline. Set it above the first page (it is not a paragraph,
+	// so word and paragraph numbering are untouched).
+	s.titleLines = nil
+	if s.def.Kind != "book" && !s.opensWithTitle() {
+		s.titleLines = wrapLines(rdHeads[1], s.def.Title, s.textW)
+		y += len(s.titleLines)*rdHeads[1].Line + Small.Line + rdBody.Line
+	}
 	gw := 0       // global word counter
 	prevHead := 0 // level of the heading the previous block was, if it was one
 	newPage := func() {
@@ -418,6 +470,14 @@ func (s *Article) Render(a *App) {
 	defer s.drawHead(a) // over the top of the page, only while called up
 
 	p := s.pages[s.cur]
+	if s.cur == 0 && len(s.titleLines) > 0 {
+		y := s.top
+		for _, ln := range s.titleLines {
+			DrawStringTop(c, rdHeads[1], ln, s.m, y, 0)
+			y += rdHeads[1].Line
+		}
+		DrawStringTop(c, Small, fitText(Small, cleanByline(s.def.Byline), s.textW), s.m, y+6, 60)
+	}
 	// figures first (words never overlap them)
 	for _, f := range p.figs {
 		if f.Path != "" {
