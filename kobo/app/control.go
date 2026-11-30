@@ -107,18 +107,28 @@ func (cc *ControlCenter) Render(a *App) {
 	case wifiBusy.Load():
 		wifiSub = "working…"
 	case WifiKept():
-		wifiSub = "kept on till " + wifiKeepUntil.Format("15:04")
+		wifiSub = "on till " + wifiKeepUntil.Format("15:04")
 	case in.WifiOn:
-		wifiSub = "auto · on for sync"
+		wifiSub = "auto · on"
 	}
-	btSub := "Kobo mode only"
-	rotSub := "locked"
+	btSub := "Kobo only"
+	autoSub := "off"
 	if AutoRotate {
-		rotSub = "follows the device"
+		autoSub = "on"
 	}
+	rotSub := []string{"upright", "turned left", "upside down", "turned right"}[a.D.Turn()%4]
 	cc.tiles = []tile{
-		{label: "Rotate", sub: rotSub, active: AutoRotate,
-			icon:  func(c *image.RGBA, cx, cy int, g uint8) { drawRotateIcon(c, cx, cy, 26, g) },
+		// A quarter-turn per tap. Turning by hand switches auto off, or the
+		// sensor would turn it straight back.
+		{label: "Rotate", sub: rotSub,
+			icon: func(c *image.RGBA, cx, cy int, g uint8) { drawRotateIcon(c, cx, cy, 26, g) },
+			onTap: func() {
+				a.SetAutoRotate(false)
+				a.SetTurn(a.D.Turn() + 1)
+				a.ShowModal(NewControlCenter(a)) // rebuilt for the new shape
+			}},
+		{label: "Auto", sub: autoSub, active: AutoRotate,
+			icon:  func(c *image.RGBA, cx, cy int, g uint8) { drawAutoRotateIcon(c, cx, cy, 26, g) },
 			onTap: func() { a.SetAutoRotate(!AutoRotate); a.Render(RefreshAuto) }},
 		{label: "Wi-Fi", sub: wifiSub, active: WifiKept(),
 			icon:  func(c *image.RGBA, cx, cy int, g uint8) { drawWifiIcon(c, cx, cy+16, 34, g, true) },
@@ -126,10 +136,10 @@ func (cc *ControlCenter) Render(a *App) {
 		{label: "Bluetooth", sub: btSub,
 			icon:  func(c *image.RGBA, cx, cy int, g uint8) { drawBTIcon(c, cx, cy, 30, g, false) },
 			onTap: func() { Toast(a, "Bluetooth is only available in Kobo mode for now") }},
-		{label: "Sleep", sub: "power button too",
+		{label: "Sleep", sub: "now",
 			icon:  func(c *image.RGBA, cx, cy int, g uint8) { drawMoonIcon(c, cx, cy, 26, g) },
 			onTap: func() { a.CloseModal(); a.RequestSleep() }},
-		{label: "Kobo", sub: "switch to Nickel",
+		{label: "Kobo", sub: "to Nickel",
 			icon:  func(c *image.RGBA, cx, cy int, g uint8) { drawBookIcon(c, cx, cy, 30, g) },
 			onTap: func() { a.Quit = true }},
 	}
@@ -454,4 +464,13 @@ func drawRotateIcon(c *image.RGBA, cx, cy, r int, g uint8) {
 	Line(c, cx+r, cy-r/2, cx+r, cy+r/2, 3, g)
 	Line(c, cx+r, cy+r/2, cx+r-8, cy+r/2-10, 3, g)
 	Line(c, cx+r, cy+r/2, cx+r+8, cy+r/2-10, 3, g)
+}
+
+// drawAutoRotateIcon: a tilted page — the device deciding for itself.
+func drawAutoRotateIcon(c *image.RGBA, cx, cy, r int, g uint8) {
+	pts := [][2]int{{cx - r/5, cy - r}, {cx + r, cy - r/5}, {cx + r/5, cy + r}, {cx - r, cy + r/5}}
+	for i := range pts {
+		q := pts[(i+1)%4]
+		Line(c, pts[i][0], pts[i][1], q[0], q[1], 3, g)
+	}
 }
