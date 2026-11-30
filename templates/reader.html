@@ -1,0 +1,1201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Reader">
+<meta name="theme-color" content="#FBF9F6" id="themeColor">
+<link rel="manifest" href="/read/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/read/icon-180.png">
+<link rel="icon" href="/read/icon-192.png">
+<title>Reader</title>
+{% raw %}
+<!--
+  Web reader: one self-contained page (no build step, no CDN — the CSP is 'self').
+  It is a client of /api/kobo/* exactly like the Kobo; see kobo_sync.py.
+
+  Script sections, in order:
+    1 utilities          5 library            9 progress sync
+    2 api + outbox       6 document model    10 reading sessions
+    3 prefs + settings   7 reader rendering  11 highlights
+    4 theme              8 pagination        12 toc / settings sheet / stats / upload / router
+-->
+<style>
+/* ── tokens ─────────────────────────────────────────────────────────── */
+:root, :root[data-theme="light"] {
+  --bg:#FBF9F6; --surface:#FFFFFF; --ink:#1E1812; --ink2:#6B5E4F; --ink3:#958676;
+  --line:#E5D9CC; --accent:#C4622A; --accent-ink:#FFFFFF; --soft:rgba(196,98,42,.10);
+  --hl-a:.50; --shadow:0 8px 30px rgba(30,24,18,.18);
+}
+:root[data-theme="sepia"] {
+  --bg:#F4ECD8; --surface:#FBF5E6; --ink:#3A2E1F; --ink2:#6F5F48; --ink3:#928064;
+  --line:#DDCFB2; --accent:#B4561F; --accent-ink:#FFFFFF; --soft:rgba(180,86,31,.12);
+  --hl-a:.50; --shadow:0 8px 30px rgba(58,46,31,.20);
+}
+:root[data-theme="dark"] {
+  --bg:#121110; --surface:#1D1B19; --ink:#D9D3CA; --ink2:#A39A8E; --ink3:#7C746A;
+  --line:#322E2A; --accent:#E0834A; --accent-ink:#1A1410; --soft:rgba(224,131,74,.16);
+  --hl-a:.34; --shadow:0 8px 30px rgba(0,0,0,.6);
+}
+:root {
+  --ui: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --serif: Charter, "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px);
+  --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px);
+}
+
+/* ── base ───────────────────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--ink); font: 17px/1.4 var(--ui);
+  overflow: hidden; overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;            /* no double-tap zoom anywhere */
+  -webkit-user-select: none; user-select: none;
+}
+button, select, input { font: inherit; color: inherit; touch-action: manipulation; }
+button { background: none; border: 0; padding: 0; cursor: pointer; }
+[hidden] { display: none !important; }
+.view { position: fixed; inset: 0; display: none; flex-direction: column; background: var(--bg); }
+.view.on { display: flex; }
+svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ── shell: library + stats ─────────────────────────────────────────── */
+.top { padding: calc(var(--st) + 10px) calc(var(--sr) + 16px) 6px calc(var(--sl) + 16px); display: flex; align-items: center; gap: 8px; }
+.top h1 { font: 700 28px/1.2 var(--serif); margin: 0; flex: 1; letter-spacing: -.01em; }
+.iconbtn { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; color: var(--ink2); }
+.iconbtn:active { background: var(--soft); }
+.chips { display: flex; gap: 8px; overflow-x: auto; padding: 4px calc(var(--sr) + 16px) 4px calc(var(--sl) + 16px); scrollbar-width: none; align-items: center; }
+.chips::-webkit-scrollbar { display: none; }
+.chip { flex: none; min-height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid var(--line); background: var(--surface); color: var(--ink2); font-size: 16px; white-space: nowrap; }
+.chip.on { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+.chips .sep { flex: none; width: 1px; height: 22px; background: var(--line); }
+.summary { padding: 2px calc(var(--sr) + 18px) 4px calc(var(--sl) + 18px); font-size: 13px; color: var(--ink3); display: flex; align-items: center; gap: 8px; min-height: 40px; }
+.summary span { flex: 1; }
+.summary select { -webkit-appearance: none; appearance: none; background: none; border: 0; min-height: 40px; font-size: 16px; color: var(--ink2); text-align: right; padding: 0; }
+.scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.list { max-width: 780px; margin: 0 auto; padding: 0 calc(var(--sr) + 12px) 24px calc(var(--sl) + 12px); }
+.item { position: relative; border-radius: 14px; margin-bottom: 10px; background: var(--accent); overflow: hidden; }
+.item .archlabel { position: absolute; right: 18px; top: 50%; transform: translateY(-50%); color: var(--accent-ink); font-weight: 600; font-size: 15px; }
+.card { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 6px 12px 16px; display: flex; gap: 4px; touch-action: pan-y; cursor: pointer; }
+.card .body { flex: 1; min-width: 0; }
+.card .kind { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--ink3); }
+.card h2 { font: 600 19px/1.25 var(--serif); margin: 2px 0 4px; overflow-wrap: anywhere; }
+.card .dek { font-size: 14.5px; color: var(--ink2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.card .meta { font-size: 13px; color: var(--ink3); margin-top: 8px; display: flex; gap: 10px; align-items: center; }
+.card .meta .bar { flex: 1; max-width: 140px; }
+.bar { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--accent); border-radius: 2px; }
+.card .arch { align-self: flex-start; color: var(--ink3); margin-top: -6px; }
+.empty { text-align: center; color: var(--ink3); padding: 56px 24px; font-size: 16px; }
+.tabs { display: flex; border-top: 1px solid var(--line); background: var(--surface); padding: 0 var(--sr) var(--sb) var(--sl); }
+.tabs button { flex: 1; min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 11.5px; color: var(--ink3); }
+.tabs button.on { color: var(--accent); }
+
+/* ── stats ──────────────────────────────────────────────────────────── */
+.stats { max-width: 780px; margin: 0 auto; padding: 4px calc(var(--sr) + 16px) 32px calc(var(--sl) + 16px); }
+.tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+@media (min-width: 640px) { .tiles { grid-template-columns: repeat(4, 1fr); } }
+.tile { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; }
+.tile b { display: block; font: 700 24px/1.2 var(--serif); }
+.tile span { font-size: 13px; color: var(--ink3); }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-top: 12px; }
+.panel h3 { margin: 0 0 2px; font-size: 16px; }
+.panel .sub { font-size: 13px; color: var(--ink3); min-height: 18px; }
+/* minutes-per-day chart: one series, thin bars on a shared baseline */
+.chart { display: flex; align-items: flex-end; gap: 2px; height: 140px; margin-top: 10px; border-bottom: 1px solid var(--line); position: relative; }
+.chart .col { flex: 1; height: 100%; display: flex; align-items: flex-end; justify-content: center; cursor: pointer; }
+.chart .col i { display: block; width: 100%; max-width: 14px; background: var(--accent); border-radius: 4px 4px 0 0; min-height: 0; }
+.chart .col.zero i { height: 0; }
+.chart .col.sel i { outline: 2px solid var(--ink); outline-offset: 1px; }
+.chart .ymax { position: absolute; left: 0; top: -2px; font-size: 11px; color: var(--ink3); border-top: 1px dashed var(--line); width: 100%; padding-top: 2px; pointer-events: none; }
+.xaxis { display: flex; justify-content: space-between; font-size: 11px; color: var(--ink3); margin-top: 4px; }
+.row { display: flex; gap: 10px; align-items: baseline; padding: 10px 0; border-top: 1px solid var(--line); font-size: 15px; }
+.row:first-of-type { border-top: 0; }
+.row .t { flex: 1; min-width: 0; }
+.row .t div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .t .bar { margin-top: 6px; }
+.row .n { flex: none; color: var(--ink2); font-variant-numeric: tabular-nums; text-align: right; font-size: 14px; }
+.row small { color: var(--ink3); font-size: 12.5px; }
+
+/* ── reader ─────────────────────────────────────────────────────────── */
+#vReader { padding-top: var(--st); }
+#stage { flex: 1; min-height: 0; position: relative; overflow: hidden; overflow: clip; }
+#stage.scroll { overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.flow { -webkit-user-select: text; user-select: text; overflow-wrap: break-word; }
+.flow.just { -webkit-hyphens: auto; hyphens: auto; }   /* hyphenate only when justified, to avoid rivers */
+/* Paginated: a CSS multi-column box exactly one screen wide; later columns
+   overflow to the right and the whole box is translated one screen per page. */
+.flow.paged { position: absolute; top: 0; left: 0; height: 100%; padding-top: 14px; padding-bottom: 6px; column-fill: auto; orphans: 2; widows: 2; will-change: transform; }
+.flow.scrolled { max-width: 40em; margin: 0 auto; padding-top: 18px; padding-bottom: 40vh; }
+.flow p, .flow .li, .flow blockquote, .flow h2, .flow h3, .flow h4, .flow figure { margin: 0 0 .85em; }
+.flow h2, .flow h3, .flow h4 { line-height: 1.22; text-align: left; -webkit-hyphens: none; hyphens: none; break-after: avoid; break-inside: avoid; margin-top: .4em; }
+.flow h2 { font-size: 1.4em; } .flow h3 { font-size: 1.18em; } .flow h4 { font-size: 1em; }
+.flow .li { position: relative; padding-left: 1.2em; }
+.flow .li::before { content: "•"; position: absolute; left: .2em; color: var(--ink3); }
+.flow blockquote { padding-left: .9em; border-left: 3px solid var(--line); color: var(--ink2); }
+.flow figure { break-inside: avoid; text-align: center; }
+.flow figure img { display: block; margin: 0 auto; max-width: 100%; height: auto; max-height: var(--imgh, 70vh); object-fit: contain; border-radius: 4px; }
+.flow figcaption { font: 13px/1.35 var(--ui); color: var(--ink3); margin-top: 6px; -webkit-user-select: none; user-select: none; }
+.flow .more, .flow .end { display: block; margin: 0 auto 1.2em; text-align: center; font: 15px var(--ui); color: var(--ink3); -webkit-user-select: none; user-select: none; }
+.flow .more { min-height: 44px; padding: 0 18px; border: 1px solid var(--line); border-radius: 22px; }
+mark.hl { color: inherit; background: rgba(255,222,70,var(--hl-a)); -webkit-box-decoration-break: clone; box-decoration-break: clone; border-radius: 2px; cursor: pointer; }
+mark.hl.green { background: rgba(120,214,120,var(--hl-a)); }
+mark.hl.blue { background: rgba(110,180,255,var(--hl-a)); }
+mark.hl.pink { background: rgba(255,140,195,var(--hl-a)); }
+mark.hl.orange { background: rgba(255,165,70,var(--hl-a)); }
+.rbar { position: absolute; top: 0; left: 0; right: 0; z-index: 5; display: flex; align-items: center; gap: 2px;
+  padding: calc(var(--st) + 4px) calc(var(--sr) + 6px) 4px calc(var(--sl) + 6px);
+  background: var(--surface); border-bottom: 1px solid var(--line); transition: transform .18s ease; }
+.rbar.off { transform: translateY(-110%); }
+.rbar .title { flex: 1; min-width: 0; font: 600 16px var(--ui); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rfoot { flex: none; padding: 0 calc(var(--sr) + 18px) calc(var(--sb) * .6) calc(var(--sl) + 18px); font-size: 12.5px; color: var(--ink3); cursor: pointer; }
+.rfoot .bar { height: 2px; margin: 0 0 5px; }
+.rfoot .txt { display: flex; gap: 12px; min-height: 22px; align-items: center; padding-bottom: 6px; }
+.rfoot .where { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rfoot .pos { flex: none; font-variant-numeric: tabular-nums; }
+.msg { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink3); padding: 24px; text-align: center; }
+
+/* highlight colour picker */
+.picker { position: fixed; left: 50%; bottom: calc(var(--sb) + 44px); transform: translateX(-50%); z-index: 20; display: flex; align-items: center; gap: 6px; padding: 6px 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 28px; box-shadow: var(--shadow); }
+.picker .dot { width: 44px; height: 44px; display: grid; place-items: center; }
+.picker .dot i { width: 30px; height: 30px; border-radius: 50%; border: 1px solid rgba(0,0,0,.18); }
+.picker .dot.on i { outline: 2px solid var(--ink); outline-offset: 2px; }
+.picker .del { min-height: 44px; padding: 0 12px; font-size: 16px; color: var(--accent); }
+.c-yellow { background: #FFDE46; } .c-green { background: #78D678; } .c-blue { background: #6EB4FF; } .c-pink { background: #FF8CC3; } .c-orange { background: #FFA546; }
+
+/* sheets (settings, toc) */
+.backdrop { position: fixed; inset: 0; z-index: 30; background: rgba(0,0,0,.32); }
+.sheet { position: fixed; z-index: 31; left: 0; right: 0; bottom: 0; max-height: 86%; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+  background: var(--surface); border-radius: 18px 18px 0 0; box-shadow: var(--shadow);
+  padding: 8px calc(var(--sr) + 16px) calc(var(--sb) + 16px) calc(var(--sl) + 16px); }
+@media (min-width: 700px) { .sheet { left: auto; right: 16px; bottom: 16px; width: 400px; border-radius: 18px; max-height: 80%; } .sheet.toc { right: auto; left: 16px; } }
+.sheet h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink3); margin: 14px 0 6px; font-weight: 600; }
+.seg { display: flex; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.seg button { flex: 1; min-height: 44px; font-size: 16px; color: var(--ink2); border-left: 1px solid var(--line); }
+.seg button:first-child { border-left: 0; }
+.seg button.on { background: var(--ink); color: var(--bg); }
+.step { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.step button { width: 64px; min-height: 44px; font-size: 20px; color: var(--ink2); }
+.step button:disabled { opacity: .3; }
+.step .val { flex: 1; text-align: center; font-size: 16px; display: flex; gap: 5px; justify-content: center; }
+.step .val i { width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
+.step .val i.on { background: var(--ink); }
+.sheet .note { font-size: 12.5px; color: var(--ink3); margin-top: 12px; }
+.toc button { display: block; width: 100%; text-align: left; min-height: 46px; padding: 8px 4px; font-size: 16px; border-top: 1px solid var(--line); color: var(--ink); }
+.toc button:first-of-type { border-top: 0; }
+.toc button.on { color: var(--accent); font-weight: 600; }
+
+.toast { position: fixed; z-index: 40; left: 50%; transform: translateX(-50%); bottom: calc(var(--sb) + 70px); max-width: min(92vw, 460px); display: flex; gap: 14px; align-items: center;
+  background: var(--ink); color: var(--bg); border-radius: 12px; padding: 10px 16px; font-size: 15px; box-shadow: var(--shadow); }
+.toast button { color: inherit; font-weight: 700; text-decoration: underline; min-height: 32px; }
+</style>
+</head>
+<body>
+
+<!-- ── library + stats shell ───────────────────────────────────────── -->
+<div class="view" id="vShell">
+  <div id="pLib" style="display:flex;flex-direction:column;flex:1;min-height:0">
+    <div class="top">
+      <h1>Library</h1>
+      <button class="iconbtn" id="btnAdd" aria-label="Add a book (EPUB)" title="Add a book (EPUB)"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      <input type="file" id="fileEpub" accept=".epub,application/epub+zip" hidden>
+    </div>
+    <div class="chips" id="chipsStatus"></div>
+    <div class="chips" id="chipsMore"></div>
+    <div class="summary" id="libSummary"></div>
+    <div class="scroll"><div class="list" id="libList"></div></div>
+  </div>
+  <div id="pStats" style="display:none;flex-direction:column;flex:1;min-height:0">
+    <div class="top"><h1>Reading</h1></div>
+    <div class="scroll"><div class="stats" id="statsBody"></div></div>
+  </div>
+  <nav class="tabs">
+    <button id="tabLib"><svg class="i" viewBox="0 0 24 24"><path d="M4 5h6a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H4zM20 5h-6a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h6z"/></svg>Library</button>
+    <button id="tabStats"><svg class="i" viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>Stats</button>
+  </nav>
+</div>
+
+<!-- ── reader ──────────────────────────────────────────────────────── -->
+<div class="view" id="vReader">
+  <div class="rbar" id="rbar">
+    <button class="iconbtn" id="btnBack" aria-label="Back to library"><svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div class="title" id="rTitle"></div>
+    <button class="iconbtn" id="btnToc" aria-label="Contents"><svg class="i" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg></button>
+    <button class="iconbtn" id="btnAa" aria-label="Layout settings" style="font:600 19px var(--serif)">Aa</button>
+  </div>
+  <div id="stage"><div class="flow" id="flow"></div></div>
+  <div class="rfoot" id="rfoot">
+    <div class="bar"><i id="rBar" style="width:0"></i></div>
+    <div class="txt"><span class="where" id="rWhere"></span><span class="pos" id="rPos"></span></div>
+  </div>
+</div>
+
+<div class="picker" id="picker" hidden></div>
+<div class="backdrop" id="backdrop" hidden></div>
+
+<!-- layout settings: font/size/line/margin/justify are SHARED with the Kobo
+     (PUT /api/kobo/settings); theme and page/scroll mode stay on this device -->
+<div class="sheet" id="sheetAa" hidden>
+  <h3>Theme</h3>
+  <div class="seg" data-pref="theme"><button data-v="auto">Auto</button><button data-v="light">Light</button><button data-v="sepia">Sepia</button><button data-v="dark">Dark</button></div>
+  <h3>Reading mode</h3>
+  <div class="seg" data-pref="mode"><button data-v="paged">Pages</button><button data-v="scroll">Scroll</button></div>
+  <h3>Font</h3>
+  <div class="seg" data-set="font"><button data-v="literata" style="font-family:var(--serif)">Serif</button><button data-v="atkinson" style="font-family:'Avenir Next',Avenir,sans-serif">Humanist</button><button data-v="go">Sans</button></div>
+  <h3>Size</h3>
+  <div class="step" data-set="size" data-max="7"><button data-d="-1" aria-label="Smaller">A−</button><div class="val"></div><button data-d="1" aria-label="Larger">A+</button></div>
+  <h3>Line spacing</h3>
+  <div class="step" data-set="line" data-max="5"><button data-d="-1" aria-label="Tighter">−</button><div class="val"></div><button data-d="1" aria-label="Looser">+</button></div>
+  <h3>Margins</h3>
+  <div class="step" data-set="margin" data-max="5"><button data-d="-1" aria-label="Narrower">−</button><div class="val"></div><button data-d="1" aria-label="Wider">+</button></div>
+  <h3>Alignment</h3>
+  <div class="seg" data-set="justify"><button data-v="false">Left</button><button data-v="true">Justified</button></div>
+  <div class="note">Font, size, spacing, margins and alignment are shared with your other devices. Theme and reading mode are kept on this one.</div>
+</div>
+<div class="sheet toc" id="sheetToc" hidden></div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+'use strict';
+/* ═══ 1. utilities ═══════════════════════════════════════════════════ */
+const $ = id => document.getElementById(id);
+function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const k in (attrs || {})) {
+    const v = attrs[k];
+    if (v == null || v === false) continue;
+    if (k === 'class') e.className = v; else if (k === 'text') e.textContent = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k === 'style') e.style.cssText = v; else e.setAttribute(k, v);
+  }
+  for (const c of kids) if (c != null) e.append(c);
+  return e;
+}
+const iso = () => new Date().toISOString();
+const rnd = () => Math.random().toString(36).slice(2, 10);
+// Op ids must be unique per op: the server silently ignores an id it has seen.
+const opId = () => `web-${Date.now()}-${rnd()}${rnd()}`;
+const uuid = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : `web-${Date.now().toString(16)}-${rnd()}-${rnd()}`;
+const pad2 = n => String(n).padStart(2, '0');
+const localDay = (d = new Date()) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function dur(sec) { const m = Math.round(sec / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; }
+function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
+function lsGet(k, dflt) { try { const v = localStorage.getItem(k); return v == null ? dflt : JSON.parse(v); } catch (e) { return dflt; } }
+function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+let toastTimer;
+function toast(text, action, fn, ms = 4000) {
+  const t = $('toast'); t.textContent = ''; t.append(h('span', { text }));
+  if (action) t.append(h('button', { text: action, onclick: () => { t.hidden = true; fn(); } }));
+  t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, ms);
+}
+
+/* ═══ 2. api + outbox ════════════════════════════════════════════════ */
+const DEVICE = /iPad|Macintosh.*Mobile/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)) ? 'web-ipad'
+  : /iPhone/.test(navigator.userAgent) ? 'web-iphone' : 'web';
+function toLogin() { location.href = '/login?next=' + encodeURIComponent('/read'); }
+async function api(path, opts) {
+  const r = await fetch(path, Object.assign({ credentials: 'same-origin' }, opts || {}));
+  if (r.status === 401) { toLogin(); throw new Error('Not logged in'); }
+  let body = null; try { body = await r.json(); } catch (e) {}
+  if (!r.ok) throw new Error((body && body.error) || `HTTP ${r.status}`);
+  return body;
+}
+const JSON_H = { 'Content-Type': 'application/json' };
+
+/* Mutations (progress, events, highlights, archive) are queued and pushed in
+   one POST; the queue lives in localStorage until the server lists the id as
+   stored, so a flaky connection or a killed tab does not lose them. */
+const outbox = {
+  q: lsGet('rw.outbox', []), busy: false, again: false,
+  add(op) {
+    op.id = opId();
+    // only the newest unsent position per document matters
+    if (op.op === 'progress') this.q = this.q.filter(o => !(o.op === 'progress' && o.data.article === op.data.article));
+    this.q.push(op); lsSet('rw.outbox', this.q);
+  },
+  settle(res) {
+    const gone = new Set([...(res.stored || []), ...(res.failed || []).map(f => f.id)]);
+    if ((res.failed || []).length) console.warn('reader: ops rejected by server', res.failed);
+    this.q = this.q.filter(o => !gone.has(o.id)); lsSet('rw.outbox', this.q);
+  },
+  async flush(leaving) {
+    if (!this.q.length) return;
+    const body = JSON.stringify({ device: DEVICE, ops: this.q.slice(0, 200) });
+    if (leaving) {
+      // The page is being hidden/unloaded: fire and forget. The ops stay in the
+      // queue; a re-send after the next load is harmless (server dedups by id).
+      try { fetch('/api/kobo/push', { method: 'POST', headers: JSON_H, body, keepalive: true, credentials: 'same-origin' })
+              .then(r => r.ok ? r.json() : null).then(j => j && this.settle(j)).catch(() => {}); }
+      catch (e) { try { navigator.sendBeacon('/api/kobo/push', new Blob([body], { type: 'application/json' })); } catch (e2) {} }
+      return;
+    }
+    if (this.busy) { this.again = true; return; }     // ops added mid-request go out right after it
+    this.busy = true; this.again = false;
+    let ok = false;
+    try { this.settle(await api('/api/kobo/push', { method: 'POST', headers: JSON_H, body })); ok = true; }
+    catch (e) { /* stays queued; retried on the next flush */ }
+    finally { this.busy = false; }
+    if (!this.q.length) return;
+    if (ok && this.again) this.flush();
+    else { clearTimeout(this.retry); this.retry = setTimeout(() => this.flush(), 15000); }
+  },
+};
+
+/* ═══ 3. prefs (this device) + shared reader settings ════════════════ */
+const P = Object.assign({ theme: 'auto', mode: 'paged', status: 'todo', kind: '', len: '', sort: 'new' }, lsGet('rw.prefs', {}));
+const savePrefs = () => lsSet('rw.prefs', P);
+
+// Shared with the Kobo: these exact keys/values, see kobo_sync.py settings().
+const S = { font: 'literata', size: 4, line: 3, margin: 3, justify: false };
+const FONTS = {
+  literata: 'Charter, "Iowan Old Style", "Palatino Linotype", Georgia, serif',
+  atkinson: '"Atkinson Hyperlegible", "Avenir Next", Avenir, "Segoe UI", system-ui, sans-serif',
+  go: '-apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif',
+};
+// Index -> pixels is each client's own business. Phone / tablet tables.
+const SIZE_PHONE = [15, 16, 17, 18.5, 20, 22, 24.5], SIZE_TABLET = [16, 17.5, 19, 20.5, 22.5, 25, 28];
+const LINE = [1.3, 1.42, 1.55, 1.68, 1.82];
+const MARGIN_PHONE = [12, 18, 24, 32, 42], MARGIN_TABLET = [40, 64, 88, 112, 140], MARGIN_TWOCOL = [28, 40, 52, 66, 80];
+function adoptSettings(obj) {
+  const r = (obj && obj.reader) || {};
+  if (FONTS[r.font]) S.font = r.font;
+  if (Number.isInteger(r.size)) S.size = clamp(r.size, 1, 7);
+  if (Number.isInteger(r.line)) S.line = clamp(r.line, 1, 5);
+  if (Number.isInteger(r.margin)) S.margin = clamp(r.margin, 1, 5);
+  if (typeof r.justify === 'boolean') S.justify = r.justify;
+}
+let pendingSet = {}, setT = 0;
+const putSettings = () => { clearTimeout(setT); setT = setTimeout(flushSettings, 600); };
+function flushSettings() {
+  clearTimeout(setT);
+  const changed = pendingSet; pendingSet = {};
+  if (!Object.keys(changed).length) return;
+  // only the changed keys: the server merges, and keys other clients own survive
+  fetch('/api/kobo/settings', { method: 'PUT', headers: JSON_H, credentials: 'same-origin', keepalive: true,
+    body: JSON.stringify({ reader: changed, ts: iso() }) })
+    .then(r => { if (r.status === 401) toLogin(); if (!r.ok) throw 0; })
+    .catch(() => { pendingSet = Object.assign(changed, pendingSet); });
+}
+function setShared(key, val) { S[key] = val; pendingSet[key] = val; putSettings(); syncSheet(); if (R) layout(); }
+
+/* ═══ 4. theme ═══════════════════════════════════════════════════════ */
+const darkMq = window.matchMedia('(prefers-color-scheme: dark)');
+function applyTheme() {
+  const t = P.theme === 'auto' ? (darkMq.matches ? 'dark' : 'light') : P.theme;
+  document.documentElement.dataset.theme = t;
+  $('themeColor').content = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+}
+(darkMq.addEventListener ? darkMq.addEventListener('change', applyTheme) : darkMq.addListener(applyTheme));
+applyTheme();
+
+/* ═══ 5. library ═════════════════════════════════════════════════════ */
+let DOCS = [];
+let WPM = 230;                       // replaced by the measured average once stats exist
+const pctOf = d => d.progress ? (d.progress.finished ? 1 : clamp(d.progress.pct || 0, 0, 1)) : 0;
+const isFinished = d => !!(d.progress && d.progress.finished);
+const isStarted = d => !!d.progress && !d.progress.finished && ((d.progress.pct || 0) > 0 || (d.progress.block || 0) > 0);
+const minsOf = d => Math.max(1, Math.round(d.words / WPM));
+
+const STATUS = [['todo', 'To read'], ['unread', 'Unread'], ['started', 'In progress'], ['finished', 'Finished'], ['all', 'All']];
+function chip(label, on, fn) { return h('button', { class: 'chip' + (on ? ' on' : ''), text: label, onclick: fn }); }
+function renderChips() {
+  const a = $('chipsStatus'); a.textContent = '';
+  for (const [v, label] of STATUS) a.append(chip(label, P.status === v, () => { P.status = v; savePrefs(); renderLibrary(); }));
+  const b = $('chipsMore'); b.textContent = '';
+  const toggle = (key, v, label) => chip(label, P[key] === v, () => { P[key] = P[key] === v ? '' : v; savePrefs(); renderLibrary(); });
+  b.append(toggle('kind', 'article', 'Articles'), toggle('kind', 'book', 'Books'), h('span', { class: 'sep' }),
+    toggle('len', 'short', 'Short'), toggle('len', 'medium', 'Medium'), toggle('len', 'long', 'Long'));
+}
+function filteredDocs() {
+  const out = DOCS.filter(d => {
+    if (P.status === 'todo' && isFinished(d)) return false;
+    if (P.status === 'unread' && (isFinished(d) || isStarted(d))) return false;
+    if (P.status === 'started' && !isStarted(d)) return false;
+    if (P.status === 'finished' && !isFinished(d)) return false;
+    if (P.kind && d.kind !== P.kind) return false;
+    // length uses the server's minutes (230 wpm) so the buckets do not shift
+    if (P.len === 'short' && !(d.mins < 10)) return false;
+    if (P.len === 'medium' && !(d.mins >= 10 && d.mins <= 30)) return false;
+    if (P.len === 'long' && !(d.mins > 30)) return false;
+    return true;
+  });
+  const newest = (x, y) => String(y.created_at || '').localeCompare(String(x.created_at || ''));
+  if (P.sort === 'short') out.sort((x, y) => x.words - y.words || newest(x, y));
+  else if (P.sort === 'close') out.sort((x, y) => pctOf(y) - pctOf(x) || x.words - y.words);
+  else out.sort(newest);
+  return out;
+}
+function renderLibrary() {
+  renderChips();
+  const docs = filteredDocs(), list = $('libList'); list.textContent = '';
+  const left = docs.reduce((n, d) => n + d.words * (1 - pctOf(d)), 0);
+  const sort = h('select', { id: 'libSort', 'aria-label': 'Sort', onchange: e => { P.sort = e.target.value; savePrefs(); renderLibrary(); } },
+    h('option', { value: 'new', text: 'Newest ▾' }), h('option', { value: 'short', text: 'Shortest ▾' }), h('option', { value: 'close', text: 'Closest to finished ▾' }));
+  sort.value = P.sort;
+  $('libSummary').textContent = '';
+  $('libSummary').append(h('span', { text: docs.length ? `${docs.length} of ${DOCS.length} · ${dur(left / WPM * 60)} left` : '' }), sort);
+  if (!docs.length) {
+    list.append(h('div', { class: 'empty', text: DOCS.length ? 'Nothing matches these filters.' : 'Your library is empty. Save an article, or add a book with +.' }));
+    return;
+  }
+  for (const d of docs) {
+    const pct = pctOf(d), by = [d.author, d.source].filter(Boolean).join(' · ');
+    const state = isFinished(d) ? 'Finished' : isStarted(d) ? `${Math.round(pct * 100)}% · ${Math.max(1, Math.ceil(minsOf(d) * (1 - pct)))} min left` : `${minsOf(d)} min`;
+    const card = h('div', { class: 'card', role: 'button', tabindex: 0 },
+      h('div', { class: 'body' },
+        h('div', { class: 'kind', text: (d.kind === 'book' ? 'Book' : 'Article') + (by ? ' · ' + by : '') }),
+        h('h2', { text: d.title }),
+        d.dek && d.kind !== 'book' ? h('div', { class: 'dek', text: d.dek }) : null,
+        h('div', { class: 'meta' }, h('span', { text: state }),
+          (isStarted(d) || isFinished(d)) ? h('div', { class: 'bar' }, h('i', { style: `width:${Math.round(pct * 100)}%` })) : null)),
+      h('button', { class: 'iconbtn arch', 'aria-label': 'Archive', title: 'Archive', onclick: e => { e.stopPropagation(); archive(d); } }));
+    card.querySelector('.arch').innerHTML = '<svg class="i" viewBox="0 0 24 24"><path d="M4 7h16v3H4zM6 10v9h12v-9M10 14h4"/></svg>';
+    card.addEventListener('click', () => { if (!card._swiped) location.hash = '#/read/' + encodeURIComponent(d.id); });
+    card.addEventListener('keydown', e => { if (e.key === 'Enter') card.click(); });
+    swipeToArchive(card, d);
+    list.append(h('div', { class: 'item' }, h('span', { class: 'archlabel', text: 'Archive' }), card));
+  }
+}
+// Swipe a card left past the threshold to archive (the button does the same).
+function swipeToArchive(card, d) {
+  let x0 = 0, y0 = 0, dx = 0, on = false;
+  card.addEventListener('touchstart', e => { const t = e.touches[0]; x0 = t.clientX; y0 = t.clientY; dx = 0; on = false; card._swiped = false; card.style.transition = ''; }, { passive: true });
+  card.addEventListener('touchmove', e => {
+    const t = e.touches[0]; dx = t.clientX - x0;
+    if (!on && Math.abs(dx) > 12 && Math.abs(dx) > 1.5 * Math.abs(t.clientY - y0)) on = true;
+    if (on) { card._swiped = true; card.style.transform = `translateX(${Math.min(0, dx)}px)`; }
+  }, { passive: true });
+  card.addEventListener('touchend', () => {
+    if (!on) return;
+    card.style.transition = 'transform .15s';
+    if (dx < -110) { card.style.transform = 'translateX(-100%)'; setTimeout(() => archive(d), 140); }
+    else card.style.transform = '';
+  });
+}
+function archive(d) {
+  const i = DOCS.indexOf(d); if (i < 0) return;
+  DOCS.splice(i, 1); renderLibrary();
+  outbox.add({ op: 'archive', data: { article: d.id, archived: true } }); outbox.flush();
+  toast(`Archived “${d.title.slice(0, 40)}”`, 'Undo', () => {
+    DOCS.splice(Math.min(i, DOCS.length), 0, d); renderLibrary();
+    outbox.add({ op: 'archive', data: { article: d.id, archived: false } }); outbox.flush();
+  }, 6000);
+}
+async function loadLibrary() {
+  try {
+    const j = await api('/api/kobo/sync');
+    DOCS = j.articles || [];
+    if (!Object.keys(pendingSet).length) adoptSettings(j.settings);
+    if (!R) renderLibrary();
+  } catch (e) {
+    if (!DOCS.length) { $('libList').textContent = ''; $('libList').append(h('div', { class: 'empty', text: 'Could not load the library: ' + e.message })); }
+  }
+}
+
+/* ═══ 6. document model: word indexing + sections ════════════════════
+   Highlights are addressed by GLOBAL WORD INDEX (inclusive start/end): the
+   count of whitespace-separated tokens of every non-img block, in order.
+   The device tokenises with Go's strings.Fields, so WORD below is "a run of
+   characters that are not Go whitespace" (the same as \S+ except that Go,
+   like Python, does not treat U+FEFF as a space). */
+const WORD = /[^\t\n\v\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+/g;
+function buildDoc(meta, annotations) {
+  const blocks = meta.blocks || [], n = blocks.length;
+  const toks = new Array(n);          // per block: [[charStart, charEnd], ...], built lazily
+  const tokens = i => {
+    if (toks[i]) return toks[i];
+    const out = [], b = blocks[i];
+    if (b.t !== 'img') { WORD.lastIndex = 0; let m; while ((m = WORD.exec(b.text))) out.push([m.index, m.index + m[0].length]); }
+    return (toks[i] = out);
+  };
+  const cum = new Int32Array(n + 1);  // cum[i] = global index of block i's first word
+  for (let i = 0; i < n; i++) cum[i + 1] = cum[i] + tokens(i).length;
+  // Sections bound how much DOM/multi-column layout is live at once (a book
+  // is hundreds of screens). Split at chapter headings, or every ~3500 words.
+  const tocAt = new Set((meta.toc || []).map(t => t.block));
+  const secs = []; let start = 0, words = 0;
+  for (let i = 0; i < n; i++) {
+    if (i > start && ((tocAt.has(i) && words >= 600) || words >= 3500)) { secs.push([start, i]); start = i; words = 0; }
+    words += cum[i + 1] - cum[i];
+  }
+  if (n) secs.push([start, n]);
+  const hls = (annotations || []).filter(a => a.kind === 'highlight' && a.data && Number.isInteger(a.data.start) && Number.isInteger(a.data.end))
+    .map(a => a.data).sort((x, y) => String(x.created_at || '').localeCompare(String(y.created_at || '')));
+  return {
+    id: meta.id, title: meta.title, kind: meta.kind, blocks, toc: meta.toc || [], cum, total: cum[n], secs, tokens, hls,
+    badImg: new Set(),
+    secOf(b) { for (let s = 0; s < secs.length; s++) if (b < secs[s][1]) return s; return secs.length - 1; },
+    blockOfWord(g) { let lo = 0, hi = n - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (cum[mid] <= g) lo = mid; else hi = mid - 1; } return lo; },
+    textOf(a, z) {                    // the words a..z inclusive, joined by single spaces
+      const out = [];
+      for (let i = this.blockOfWord(a); i < n && cum[i] <= z; i++) {
+        const tk = tokens(i), t = blocks[i].text;
+        for (let k = Math.max(0, a - cum[i]); k < tk.length && cum[i] + k <= z; k++) out.push(t.slice(tk[k][0], tk[k][1]));
+      }
+      return out.join(' ');
+    },
+  };
+}
+
+/* ═══ 7. reader rendering ════════════════════════════════════════════ */
+const stage = $('stage'), flow = $('flow');
+let R = null;      // the open document's reading state (null in the library)
+let G = null;      // current geometry: {W,H,M,cw,gap,per,step}
+const HL_COLORS = ['yellow', 'green', 'blue', 'pink', 'orange'];
+const paged = () => P.mode !== 'scroll';
+
+function geometry() {
+  const W = stage.clientWidth, H = stage.clientHeight;
+  const wide = W >= 700, two = paged() && W >= 1000 && W > H;      // iPad landscape: two columns per page
+  const M = (two ? MARGIN_TWOCOL : wide ? MARGIN_TABLET : MARGIN_PHONE)[S.margin - 1];
+  const per = two ? 2 : 1, gap = 2 * M;
+  const cw = Math.max(120, Math.floor((W - 2 * M - (per - 1) * gap) / per));
+  // type size follows the device (short side), not the orientation
+  G = { W, H, M, cw, gap, per, step: per * (cw + gap), font: (Math.min(W, H) >= 600 ? SIZE_TABLET : SIZE_PHONE)[S.size - 1] };
+}
+function applyStyle() {
+  geometry();
+  const st = flow.style;
+  st.fontFamily = FONTS[S.font]; st.fontSize = G.font + 'px'; st.lineHeight = LINE[S.line - 1];
+  st.textAlign = S.justify ? 'justify' : 'left'; flow.classList.toggle('just', S.justify);
+  st.paddingLeft = st.paddingRight = G.M + 'px';
+  if (paged()) {
+    st.width = (2 * G.M + G.per * G.cw + (G.per - 1) * G.gap) + 'px';
+    st.columnWidth = G.cw + 'px'; st.columnGap = G.gap + 'px';
+    st.setProperty('--imgh', Math.max(120, G.H - 90) + 'px');
+  } else {
+    st.width = ''; st.columnWidth = ''; st.columnGap = ''; st.transform = '';
+    st.setProperty('--imgh', Math.round(G.H * 0.8) + 'px');
+  }
+}
+// One block -> one element carrying data-b (its block index).
+function blockEl(i) {
+  const b = R.doc.blocks[i];
+  if (b.t === 'img') {
+    if (R.doc.badImg.has(i)) return null;
+    const w = clamp(Math.ceil(G.cw * Math.min(window.devicePixelRatio || 1, 2) / 200) * 200, 200, 2400);
+    const img = h('img', { alt: b.text || '', decoding: 'async' });
+    const fig = h('figure', { 'data-b': i }, img, b.text && b.text.length < 240 ? h('figcaption', { text: b.text }) : null);
+    img.addEventListener('load', imageSettled);
+    // decorative/unavailable figures are a 404: drop the block, keep the place
+    img.addEventListener('error', () => { R && R.doc.badImg.add(i); fig.remove(); imageSettled(); });
+    img.src = `/api/kobo/articles/${encodeURIComponent(R.id)}/img/${encodeURIComponent(b.src)}?w=${w}`;
+    return fig;
+  }
+  const e = b.t === 'h' ? h('h' + clamp((b.level || 2) + 1, 2, 4)) : b.t === 'li' ? h('div', { class: 'li' }) : b.t === 'quote' ? h('blockquote') : h('p');
+  e.dataset.b = i; fillBlock(e, i);
+  return e;
+}
+/* A block's DOM text is exactly blocks[i].text (plain text nodes, plus <mark>
+   runs for highlights), so a character offset inside the element maps straight
+   onto the token table — no per-word spans needed. */
+function fillBlock(e, i) {
+  const d = R.doc, text = d.blocks[i].text, tk = d.tokens(i), w0 = d.cum[i], n = tk.length;
+  e.textContent = '';
+  const hs = d.hls.filter(x => x.end >= w0 && x.start < w0 + n);
+  if (!hs.length) { e.textContent = text; return; }
+  const own = new Array(n).fill(null);                     // newest highlight wins where they overlap
+  for (const x of hs) for (let w = Math.max(x.start, w0); w <= Math.min(x.end, w0 + n - 1); w++) own[w - w0] = x;
+  let pos = 0, k = 0;
+  while (k < n) {
+    if (!own[k]) { k++; continue; }
+    let j = k; while (j + 1 < n && own[j + 1] === own[k]) j++;
+    const a = tk[k][0], z = tk[j][1];
+    if (a > pos) e.append(text.slice(pos, a));
+    e.append(h('mark', { class: 'hl ' + (HL_COLORS.includes(own[k].color) ? own[k].color : 'yellow'), 'data-hl': own[k].id, text: text.slice(a, z) }));
+    pos = z; k = j + 1;
+  }
+  if (pos < text.length) e.append(text.slice(pos));
+}
+function sectionFrag(s) {
+  const f = document.createDocumentFragment(), [a, z] = R.doc.secs[s];
+  for (let i = a; i < z; i++) { const e = blockEl(i); if (e) f.append(e); }
+  return f;
+}
+const blockEls = () => flow.querySelectorAll('[data-b]');
+function elFor(b) {                    // the element of block b, or the next one still rendered
+  let best = null;
+  for (const e of blockEls()) { if (+e.dataset.b >= b) { best = e; break; } }
+  return best;
+}
+// (Re)build the DOM around the current position, for the current mode.
+function mount() {
+  hidePicker();
+  flow.textContent = ''; flow.style.transform = ''; stage.scrollTop = 0;
+  stage.classList.toggle('scroll', !paged());
+  flow.className = 'flow ' + (paged() ? 'paged' : 'scrolled');
+  applyStyle();
+  if (!R.doc.blocks.length) { flow.append(h('div', { class: 'end', text: 'This document has no readable text.' })); return; }
+  const s = R.doc.secOf(R.block);
+  if (paged()) { R.sec = s; flow.append(sectionFrag(s)); }
+  else {
+    R.secFrom = R.secTo = s;
+    if (s > 0) flow.append(earlierBtn());
+    flow.append(sectionFrag(s));
+    if (s === R.doc.secs.length - 1) flow.append(h('div', { class: 'end', text: '· end ·' }));
+  }
+  layout();
+}
+
+/* ═══ 8. pagination + scroll mode ════════════════════════════════════
+   The reading position is R.block (+ R.word): a place in the TEXT. Pages are
+   derived from it, never the other way round. Anything that reflows the text
+   (rotation, font/margin change, an image arriving, mode switch) calls
+   layout(), which re-measures and shows whichever page now holds R.block. */
+const colOf = (x, flowLeft) => Math.floor((x - flowLeft - G.M + 1) / (G.cw + G.gap));
+function firstRect(node) { for (const r of node.getClientRects()) if (r.height > 1) return r; return null; }
+function measure() {
+  const fl = flow.getBoundingClientRect().left, pageOf = new Map();
+  let last = 0;
+  for (const e of blockEls()) {
+    const r = firstRect(e); if (!r) continue;
+    pageOf.set(+e.dataset.b, Math.floor(colOf(r.left, fl) / G.per));
+    const rs = e.getClientRects(), end = rs[rs.length - 1];            // where its last fragment lands
+    last = Math.max(last, Math.floor(colOf(end.left, fl) / G.per));
+  }
+  R.pageOf = pageOf; R.pages = last + 1;
+  // first block STARTING on each page; a page inside one long paragraph has none
+  R.pageFirst = new Array(R.pages); R.pageSpan = new Array(R.pages);
+  let prev = R.doc.secs[R.sec][0];
+  const starts = new Array(R.pages);
+  for (const [b, p] of pageOf) { if (R.pageFirst[p] === undefined) R.pageFirst[p] = b; starts[p] = b; }
+  for (let p = 0; p < R.pages; p++) { R.pageSpan[p] = prev; if (starts[p] !== undefined) prev = starts[p]; }
+}
+function pageOfPos(block, word) {
+  const e = elFor(block);
+  if (!e) return R.pages - 1;
+  const b = +e.dataset.b, fl = flow.getBoundingClientRect().left;
+  if (b === block && word > 0) {                 // inside a paragraph that spans pages
+    const tk = R.doc.tokens(b)[word];
+    const at = tk && textPoint(e, tk[0]);
+    if (at) { const rg = document.createRange(); rg.setStart(at[0], at[1]); rg.setEnd(at[0], Math.min(at[1] + 1, at[0].length));
+      const r = firstRect(rg); if (r) return clamp(Math.floor(colOf(r.left, fl) / G.per), 0, R.pages - 1); }
+  }
+  return R.pageOf.has(b) ? R.pageOf.get(b) : R.pages - 1;
+}
+function textPoint(e, chars) {                   // character offset in a block -> (text node, offset)
+  const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); let n;
+  while ((n = w.nextNode())) { if (chars < n.length) return [n, chars]; chars -= n.length; }
+  return null;
+}
+function caretAt(x, y) {
+  if (document.caretRangeFromPoint) { const r = document.caretRangeFromPoint(x, y); return r && [r.startContainer, r.startOffset]; }
+  if (document.caretPositionFromPoint) { const p = document.caretPositionFromPoint(x, y); return p && [p.offsetNode, p.offset]; }
+  return null;
+}
+// After a page turn: which text is at the top of this page?
+function readPagePosition() {
+  const first = R.pageFirst[R.page];
+  if (first !== undefined) { R.block = first; R.word = 0; return; }
+  // No block starts here (one paragraph fills the page): keep the place with a
+  // word offset inside it, found by hit-testing the top-left of the column.
+  R.block = R.pageSpan[R.page]; R.word = 0;
+  const sr = stage.getBoundingClientRect(), c = caretAt(sr.left + G.M + 3, sr.top + 14 + G.font * 0.6);
+  if (c && flow.contains(c[0])) {
+    const g = pointToWord(c[0], c[1], false);
+    if (g != null && R.doc.blockOfWord(g) === R.block) R.word = g - R.doc.cum[R.block];
+  }
+}
+function place() { flow.style.transform = `translate3d(${-R.page * G.step}px,0,0)`; }
+function layout() {
+  if (!R) return;
+  applyStyle();
+  if (paged()) {
+    measure();
+    R.page = clamp(pageOfPos(R.block, R.word), 0, R.pages - 1);
+    place();
+  } else {
+    scrollToAnchor(); fillBelow();
+  }
+  updateWhere();
+}
+const relayoutSoon = debounce(layout, 60);
+function imageSettled() { if (R) relayoutSoon(); }
+window.addEventListener('resize', debounce(layout, 120));
+window.addEventListener('orientationchange', () => setTimeout(layout, 250));
+// a selection drag can scroll an overflow:hidden box sideways; undo that
+stage.addEventListener('scroll', () => { if (paged() && (stage.scrollLeft || stage.scrollTop)) { stage.scrollLeft = 0; stage.scrollTop = 0; } });
+
+function showSection(s, where) {      // paged: swap the live section
+  R.sec = s; flow.textContent = ''; flow.append(sectionFrag(s));
+  measure();
+  R.page = where === 'end' ? R.pages - 1 : 0;
+  place();
+}
+function turn(dir) {
+  if (!R || !paged() || !R.doc.blocks.length) return;
+  noteActivity(); setChrome(false);
+  const lastSec = R.doc.secs.length - 1;
+  if (dir > 0) {
+    if (R.page < R.pages - 1) { R.page++; place(); }
+    else if (R.sec < lastSec) showSection(R.sec + 1, 'start');
+    else { reachedEnd(true); return; }           // "next" on the last page
+  } else {
+    if (R.page > 0) { R.page--; place(); }
+    else if (R.sec > 0) showSection(R.sec - 1, 'end');
+    else return;
+  }
+  if (sess) sess.pages++;
+  readPagePosition(); moved(true);
+}
+function jumpTo(block) {              // toc: a jump is not reading, so it starts a new session
+  endSession(); R.block = clamp(block, 0, R.doc.blocks.length - 1); R.word = 0; R.anchorOff = 0;
+  mount(); noteActivity(); moved(true, true);
+}
+
+/* scroll mode: sections are appended as the end approaches */
+function earlierBtn() {
+  return h('button', { class: 'more', text: 'Show earlier text', onclick: e => {
+    e.stopPropagation();
+    const anchor = elFor(R.block), top = anchor ? anchor.getBoundingClientRect().top : 0;
+    e.target.remove(); R.secFrom--;
+    flow.prepend(sectionFrag(R.secFrom));
+    if (R.secFrom > 0) flow.prepend(earlierBtn());
+    if (anchor) { R.mute = performance.now() + 250; stage.scrollTop += anchor.getBoundingClientRect().top - top; }
+  } });
+}
+function fillBelow() {
+  const lastSec = R.doc.secs.length - 1; let guard = 0;
+  while (R.secTo < lastSec && stage.scrollHeight - stage.scrollTop - stage.clientHeight < 1500 && guard++ < 4) {
+    R.secTo++; flow.append(sectionFrag(R.secTo));
+    if (R.secTo === lastSec) flow.append(h('div', { class: 'end', text: '· end ·' }));
+  }
+}
+function scrollToAnchor() {            // put R.block back where it was on screen
+  const e = elFor(R.block); if (!e) return;
+  R.mute = performance.now() + 250;
+  stage.scrollTop += e.getBoundingClientRect().top - stage.getBoundingClientRect().top - (R.anchorOff == null ? 14 : R.anchorOff);
+}
+let scrollRaf = 0;
+stage.addEventListener('scroll', () => {
+  if (!R || paged() || scrollRaf) return;
+  scrollRaf = requestAnimationFrame(() => {
+    scrollRaf = 0; if (!R || paged()) return;
+    const top = stage.getBoundingClientRect().top, els = blockEls();
+    let lo = 0, hi = els.length - 1;                 // first block whose bottom is below the top edge
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (els[mid].getBoundingClientRect().bottom > top + 2) hi = mid; else lo = mid + 1; }
+    if (!els.length) return;
+    const user = performance.now() > (R.mute || 0);
+    if (user) {
+      // the anchor only moves when the reader scrolls, not when layout() does
+      R.block = +els[lo].dataset.b; R.word = 0; R.anchorOff = els[lo].getBoundingClientRect().top - top;
+      const dy = Math.abs(stage.scrollTop - (R.lastTop || 0));
+      R.scrolled = (R.scrolled || 0) + dy;
+      if (sess && R.scrolled >= stage.clientHeight) { sess.pages += Math.floor(R.scrolled / stage.clientHeight); R.scrolled %= stage.clientHeight; }
+      if (stage.scrollTop > (R.lastTop || 0) + 4) setChrome(false);
+      noteActivity();
+    }
+    R.lastTop = stage.scrollTop;
+    fillBelow();
+    if (user) moved(true); else updateWhere();
+  });
+}, { passive: true });
+
+function atEnd() {
+  if (!R.doc.blocks.length) return false;
+  const lastSec = R.doc.secs.length - 1;
+  if (paged()) return R.sec === lastSec && R.page === R.pages - 1;
+  return R.secTo === lastSec && stage.scrollHeight - stage.scrollTop - stage.clientHeight < 32;
+}
+function reachedEnd(explicit) {
+  if (!R.finished) { R.finished = true; R.dirty = true; sendProgressSoon(0); }
+  if (sess) sess.toEnd = true;
+  if (explicit) { setChrome(true); toast('You have reached the end.'); }
+  updateWhere();
+}
+// Called after every user-driven move.
+function moved(user, jumped) {
+  if (sess) sess.to = Math.max(sess.to, R.block);
+  if (user) { R.dirty = true; sendProgressSoon(3000); }
+  // arriving on the last page by reading finishes the document (pushed at once);
+  // landing there from the contents list does not, until you have stayed a while
+  if (atEnd() && user && !jumped) reachedEnd(false);
+  updateWhere();
+}
+function updateWhere() {
+  if (!R) return;
+  const d = R.doc, end = atEnd();
+  const frac = d.total ? (end ? 1 : (d.cum[R.block] + (R.word || 0)) / d.total) : 0;
+  const left = Math.ceil(d.total * (1 - frac) / WPM);
+  let chapter = '';
+  for (const t of d.toc) { if (t.block <= R.block) chapter = t.title; else break; }
+  $('rWhere').textContent = chapter || d.title;
+  $('rPos').textContent = `${Math.round(frac * 100)}%` + (end ? ' · end' : ` · ${left} min left`) + (paged() && R.pages > 1 ? ` · ${R.page + 1}/${R.pages}` : '');
+  $('rBar').style.width = (frac * 100).toFixed(1) + '%';
+}
+
+/* taps, swipes, keys. Tap zones are computed from the click position rather
+   than laid over the text, so text selection keeps working everywhere. */
+let lastSel = 0;
+function setChrome(on) { $('rbar').classList.toggle('off', !on); }
+stage.addEventListener('click', e => {
+  if (!R) return;
+  const sel = window.getSelection();
+  if ((sel && !sel.isCollapsed) || Date.now() - lastSel < 450) return;   // that tap was about a selection
+  const mark = e.target.closest && e.target.closest('mark.hl');
+  if (mark) { editHighlight(mark.dataset.hl); return; }
+  if (!$('picker').hidden) { hidePicker(); return; }
+  noteActivity();
+  if (!paged()) { setChrome($('rbar').classList.contains('off')); return; }
+  const r = stage.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, edge = r.width >= 700 ? 0.22 : 0.3;
+  if (x < edge) turn(-1); else if (x > 1 - edge) turn(1); else setChrome($('rbar').classList.contains('off'));
+});
+let sw = null;
+stage.addEventListener('touchstart', e => { sw = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() } : null; }, { passive: true });
+stage.addEventListener('touchend', e => {
+  if (!sw || !R || !paged()) return;
+  const t = e.changedTouches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y, quick = Date.now() - sw.t < 700; sw = null;
+  const sel = window.getSelection();
+  if (sel && !sel.isCollapsed) return;
+  if (quick && Math.abs(dx) > 45 && Math.abs(dx) > 1.5 * Math.abs(dy)) turn(dx < 0 ? 1 : -1);
+}, { passive: true });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { if (!$('backdrop').hidden) closeSheets(); else if (R) location.hash = '#/'; return; }
+  if (!R || !$('backdrop').hidden || !paged()) return;
+  if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); turn(1); }
+  if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); turn(-1); }
+});
+$('rfoot').addEventListener('click', () => setChrome($('rbar').classList.contains('off')));
+$('btnBack').addEventListener('click', () => { location.hash = '#/'; });
+
+let openSeq = 0;
+async function openReader(id) {
+  closeReader();
+  const seq = ++openSeq;
+  $('rTitle').textContent = ''; $('rWhere').textContent = ''; $('rPos').textContent = ''; $('rBar').style.width = '0';
+  flow.textContent = ''; flow.className = 'flow'; flow.style.transform = '';
+  flow.append(h('div', { class: 'end', style: 'padding-top:30vh', text: 'Opening…' }));
+  setChrome(true);
+  let meta, ann;
+  try {
+    [meta, ann] = await Promise.all([
+      api('/api/kobo/articles/' + encodeURIComponent(id)),
+      api('/api/kobo/annotations?article=' + encodeURIComponent(id)).catch(() => ({ annotations: [] })),
+    ]);
+  } catch (e) {
+    flow.textContent = ''; flow.append(h('div', { class: 'end', style: 'padding-top:30vh', text: 'Could not open this document: ' + e.message }));
+    return;
+  }
+  if (seq !== openSeq || !$('vReader').classList.contains('on')) return;     // navigated away meanwhile
+  const doc = buildDoc(meta, ann.annotations), pr = meta.progress || {};
+  R = { id, doc, block: clamp(pr.block || 0, 0, Math.max(0, doc.blocks.length - 1)), word: 0, finished: !!pr.finished, dirty: false, opened: Date.now() };
+  // a word offset from another client is honoured if it is inside the block
+  if (pr.word > 0 && doc.blocks.length && pr.word < doc.tokens(R.block).length) R.word = pr.word;
+  $('rTitle').textContent = doc.title;
+  $('btnToc').hidden = !doc.toc.length;
+  document.title = doc.title;
+  mount();
+  outbox.add({ op: 'event', data: { type: 'open', article: id, ts: iso(), data: {} } }); outbox.flush();
+  noteActivity();
+}
+function closeReader(leaving) {
+  if (!R) return;
+  sendProgress(leaving); endSession(leaving);
+  const d = DOCS.find(x => x.id === R.id);
+  if (d && R.sent) d.progress = R.sent;            // library shows the new position without a refetch
+  R = null; hidePicker(); closeSheets(); flow.textContent = ''; document.title = 'Reader';
+}
+
+/* ═══ 9. progress sync ═══════════════════════════════════════════════
+   Debounced: a position is pushed 3 s after the last move, and immediately
+   when the page is hidden or the reader closes. Opening a document does not
+   push anything by itself (R.dirty), so merely looking never moves the mark. */
+let progT = 0;
+function sendProgressSoon(ms) { clearTimeout(progT); progT = setTimeout(() => sendProgress(false), ms); }
+function sendProgress(leaving) {
+  clearTimeout(progT);
+  if (!R || !R.dirty || !R.doc.total) return;
+  R.dirty = false;
+  const d = R.doc, end = atEnd();
+  // pct = fraction of words before the current block
+  const data = { article: R.id, block: R.block, word: R.word || 0, pct: +(R.finished && end ? 1 : d.cum[R.block] / d.total).toFixed(4), finished: !!R.finished, ts: iso() };
+  R.sent = { block: data.block, word: data.word, pct: data.pct, finished: data.finished, ts: data.ts };
+  outbox.add({ op: 'progress', data }); outbox.flush(leaving);
+}
+
+/* ═══ 10. reading sessions ═══════════════════════════════════════════
+   One session per sitting in a document. Only ACTIVE time counts: the 1 s
+   ticker adds time while the tab is visible and the last page turn / scroll /
+   tap was under 90 s ago. The session is emitted when the reader closes, the
+   tab is hidden, or after 5 idle minutes; under 10 s it is dropped. */
+const IDLE_MS = 90e3, END_MS = 300e3;
+let sess = null;
+function noteActivity() {
+  if (!R || !R.doc.total) return;
+  const now = Date.now();
+  if (!sess) sess = { doc: R.doc, start: new Date(), day: localDay(), active: 0, last: now, tick: now, pages: 0, from: R.block, to: R.block, toEnd: false };
+  else accrue();
+  sess.last = now;
+}
+function accrue(visible = document.visibilityState === 'visible') {
+  const now = Date.now(), dt = now - sess.tick; sess.tick = now;
+  // dt > 5 s means the timer was frozen (tab asleep): that gap is not reading
+  if (visible && dt < 5000 && now - sess.last < IDLE_MS) sess.active += dt;
+}
+setInterval(() => {
+  if (!sess) return;
+  accrue();
+  if (Date.now() - sess.last > END_MS) endSession();
+  // a document that fits on one screen cannot be "reached" by turning: a few seconds on it counts
+  else if (R && !R.finished && sess.active > 5000 && atEnd()) reachedEnd(false);
+}, 1000);
+function endSession(leaving) {
+  if (!sess) return;
+  accrue(true);                        // on hide, the tab is already "hidden": count up to this moment
+  const s = sess, d = s.doc; sess = null;
+  const seconds = Math.round(s.active / 1000);
+  if (seconds < 10) return;
+  // words covered: from the first block of the sitting to the furthest reached
+  const words = Math.max(0, (s.toEnd ? d.total : d.cum[s.to]) - d.cum[s.from]);
+  outbox.add({ op: 'event', data: { type: 'session', article: d.id, ts: s.start.toISOString(),
+    data: { seconds, words, pages: s.pages, local_day: s.day, block_from: s.from, block_to: s.toEnd ? d.blocks.length - 1 : s.to } } });
+  outbox.flush(leaving);
+}
+stage.addEventListener('pointerdown', noteActivity, { passive: true });
+function onHide() { if (R) { sendProgress(true); endSession(true); } flushSettings(); outbox.flush(true); }
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') onHide();
+  else { outbox.flush(); if (!R) loadLibrary(); }
+});
+window.addEventListener('pagehide', onHide);
+window.addEventListener('online', () => outbox.flush());
+
+/* ═══ 11. highlights ═════════════════════════════════════════════════ */
+/* A DOM selection endpoint -> global word index. The characters before the
+   point inside its block are counted with a Range (robust to <mark> splits
+   and to iOS handing back element/offset pairs), then looked up in the token
+   table. isEnd picks the last word starting before the point; otherwise the
+   first word ending after it. */
+function pointToWord(node, off, isEnd) {
+  const d = R.doc, host = node.nodeType === 1 ? node : node.parentElement;
+  const blk = host && host.closest('[data-b]');
+  if (!blk) {                          // the point sits between blocks
+    if (!flow.contains(node) && node !== flow) return null;
+    let c = node.childNodes[isEnd ? off - 1 : off] || null;
+    while (c && !(c.nodeType === 1 && c.dataset.b != null)) c = isEnd ? c.previousSibling : c.nextSibling;
+    if (!c) return null;
+    const i = +c.dataset.b; return isEnd ? d.cum[i + 1] - 1 : d.cum[i];
+  }
+  const i = +blk.dataset.b, tk = d.tokens(i);
+  if (!tk.length) return isEnd ? d.cum[i] - 1 : d.cum[i];               // an image: no words of its own
+  const rg = document.createRange(); rg.selectNodeContents(blk); rg.setEnd(node, off);
+  const chars = rg.toString().length;
+  if (isEnd) { let k = tk.length - 1; while (k >= 0 && tk[k][0] >= chars) k--; return d.cum[i] + k; }
+  let k = 0; while (k < tk.length && tk[k][1] <= chars) k++;
+  return d.cum[i] + k;
+}
+let pendingSel = null, editing = null, hideT = 0;
+document.addEventListener('selectionchange', debounce(() => {
+  if (!R) return;
+  const sel = window.getSelection();
+  if (!sel || sel.isCollapsed || !sel.rangeCount) {
+    // iOS may collapse the selection as the finger lands on the picker: linger
+    if (pendingSel && !editing) { clearTimeout(hideT); hideT = setTimeout(() => { if (!editing) hidePicker(); }, 500); }
+    return;
+  }
+  const rg = sel.getRangeAt(0);
+  if (!flow.contains(rg.commonAncestorContainer)) return;
+  lastSel = Date.now();
+  const a = pointToWord(rg.startContainer, rg.startOffset, false), z = pointToWord(rg.endContainer, rg.endOffset, true);
+  if (a == null || z == null || z < a) return;
+  clearTimeout(hideT); editing = null;
+  pendingSel = { start: clamp(a, 0, R.doc.total - 1), end: clamp(z, 0, R.doc.total - 1) };
+  showPicker(null);
+}, 200));
+function showPicker(current) {
+  const p = $('picker'); p.textContent = '';
+  for (const c of HL_COLORS) {
+    const b = h('button', { class: 'dot' + (current === c ? ' on' : ''), 'aria-label': 'Highlight ' + c, title: c }, h('i', { class: 'c-' + c }));
+    b.addEventListener('pointerdown', e => e.preventDefault());         // keep the text selection alive
+    b.addEventListener('click', () => (editing ? recolour(c) : addHighlight(c)));
+    p.append(b);
+  }
+  if (editing) p.append(h('button', { class: 'del', text: 'Remove', onclick: removeHighlight }));
+  p.hidden = false;
+}
+function hidePicker() { $('picker').hidden = true; pendingSel = null; editing = null; }
+function redraw(a, z) {                // re-render the blocks that hold words a..z (metrics do not change)
+  for (const e of blockEls()) {
+    const i = +e.dataset.b, n = R.doc.tokens(i).length;
+    if (n && R.doc.cum[i] <= z && R.doc.cum[i] + n > a) fillBlock(e, i);
+  }
+}
+function addHighlight(color) {
+  if (!pendingSel || !R) return;
+  const { start, end } = pendingSel;
+  const hl = { id: uuid(), article: R.id, start, end, text: R.doc.textOf(start, end), color, created_at: iso() };
+  R.doc.hls.push(hl);
+  outbox.add({ op: 'add', highlight: hl }); outbox.flush();
+  window.getSelection().removeAllRanges(); lastSel = Date.now();
+  hidePicker(); redraw(start, end); noteActivity();
+}
+function editHighlight(id) {
+  const hl = R.doc.hls.find(x => x.id === id); if (!hl) return;
+  editing = hl; pendingSel = null; clearTimeout(hideT); showPicker(hl.color);
+}
+function recolour(color) {
+  const hl = editing; if (!hl) return;
+  hl.color = color;
+  outbox.add({ op: 'update', highlight: hl }); outbox.flush();
+  hidePicker(); redraw(hl.start, hl.end);
+}
+function removeHighlight() {
+  const hl = editing; if (!hl) return;
+  R.doc.hls = R.doc.hls.filter(x => x !== hl);
+  outbox.add({ op: 'delete', highlight: hl }); outbox.flush();     // same object, op "delete"
+  hidePicker(); redraw(hl.start, hl.end);
+}
+
+/* ═══ 12. sheets, toc, stats, upload, router ═════════════════════════ */
+function openSheet(el) { closeSheets(); $('backdrop').hidden = false; el.hidden = false; }
+function closeSheets() { $('backdrop').hidden = true; $('sheetAa').hidden = true; $('sheetToc').hidden = true; }
+$('backdrop').addEventListener('click', closeSheets);
+
+function syncSheet() {
+  for (const seg of document.querySelectorAll('#sheetAa .seg')) {
+    const cur = String(seg.dataset.pref ? P[seg.dataset.pref] : S[seg.dataset.set]);
+    for (const b of seg.children) b.classList.toggle('on', b.dataset.v === cur);
+  }
+  for (const st of document.querySelectorAll('#sheetAa .step')) {
+    const v = S[st.dataset.set], max = +st.dataset.max, val = st.querySelector('.val');
+    val.textContent = ''; val.setAttribute('aria-label', `${v} of ${max}`);
+    for (let i = 1; i <= max; i++) val.append(h('i', { class: i <= v ? 'on' : '' }));
+    st.querySelector('[data-d="-1"]').disabled = v <= 1; st.querySelector('[data-d="1"]').disabled = v >= max;
+  }
+}
+$('sheetAa').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const box = b.parentElement;
+  if (box.dataset.pref === 'theme') { P.theme = b.dataset.v; savePrefs(); applyTheme(); syncSheet(); }
+  else if (box.dataset.pref === 'mode') {
+    if (P.mode === b.dataset.v) return;
+    P.mode = b.dataset.v; savePrefs(); syncSheet();
+    if (R) { R.anchorOff = null; mount(); }          // same block, other presentation
+  }
+  else if (box.dataset.set === 'font') setShared('font', b.dataset.v);
+  else if (box.dataset.set === 'justify') setShared('justify', b.dataset.v === 'true');
+  else if (box.classList.contains('step')) setShared(box.dataset.set, clamp(S[box.dataset.set] + (+b.dataset.d), 1, +box.dataset.max));
+});
+$('btnAa').addEventListener('click', () => {
+  syncSheet(); openSheet($('sheetAa'));
+  // pick up a change made on another device since this page loaded
+  if (!Object.keys(pendingSet).length) api('/api/kobo/settings').then(j => { if (!Object.keys(pendingSet).length) { const before = JSON.stringify(S); adoptSettings(j); if (JSON.stringify(S) !== before) { syncSheet(); layout(); } } }).catch(() => {});
+});
+$('btnToc').addEventListener('click', () => {
+  const box = $('sheetToc'); box.textContent = ''; box.append(h('h3', { text: 'Contents' }));
+  const entries = R.doc.toc.slice();
+  if (!entries.length || entries[0].block > 0) entries.unshift({ block: 0, title: 'Beginning' });
+  let cur = 0; entries.forEach((t, i) => { if (t.block <= R.block) cur = i; });
+  entries.forEach((t, i) => box.append(h('button', { class: i === cur ? 'on' : '', text: t.title, onclick: () => { closeSheets(); jumpTo(t.block); } })));
+  openSheet(box);
+  const on = box.querySelector('.on'); if (on) on.scrollIntoView({ block: 'center' });
+});
+
+/* stats */
+let STATS = null;
+async function loadStats() {
+  try { STATS = await api('/api/kobo/stats?days=30'); } catch (e) { return false; }
+  const w = STATS.total && STATS.total.wpm;
+  if (w) WPM = clamp(w, 100, 600);      // "min left" uses your measured pace once there is one
+  return true;
+}
+async function renderStats() {
+  const box = $('statsBody');
+  if (!STATS) box.textContent = '';
+  if (!await loadStats() && !STATS) { box.textContent = ''; box.append(h('div', { class: 'empty', text: 'Could not load reading stats.' })); return; }
+  box.textContent = '';
+  const s = STATS, t = s.total || {};
+  if (!t.sessions) {
+    box.append(h('div', { class: 'empty', text: 'No data yet. Reading sessions longer than ten seconds will show up here.' }));
+    return;
+  }
+  const tile = (v, label) => h('div', { class: 'tile' }, h('b', { text: v }), h('span', { text: label }));
+  box.append(h('div', { class: 'tiles' },
+    tile(dur(t.seconds), `read in ${s.days} days`), tile(t.wpm ? String(t.wpm) : '—', t.wpm ? 'words per minute' : 'wpm: not enough data'),
+    tile(String(t.sessions), t.sessions === 1 ? 'session' : 'sessions'), tile((t.words || 0).toLocaleString(), 'words')));
+  // minutes per day: every local day of the window, including the empty ones
+  const byDay = {}; for (const d of s.by_day || []) byDay[d.day] = d;
+  const days = [];
+  for (let i = s.days - 1; i >= 0; i--) { const dt = new Date(); dt.setDate(dt.getDate() - i); const k = localDay(dt); days.push({ k, dt, d: byDay[k] }); }
+  const max = Math.max(1, ...days.map(x => x.d ? x.d.minutes : 0));
+  const sub = h('div', { class: 'sub' });
+  const fmt = dt => dt.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+  const describe = x => x.d ? `${fmt(x.dt)}: ${x.d.minutes} min in ${x.d.sessions} session${x.d.sessions === 1 ? '' : 's'}` + (x.d.wpm ? ` · ${x.d.wpm} wpm` : '') : `${fmt(x.dt)}: no reading`;
+  const idle = `Tap a bar for the day. Tallest: ${Math.round(max)} min.`;
+  sub.textContent = idle;
+  const chart = h('div', { class: 'chart', role: 'img', 'aria-label': 'Minutes read per day' }, h('span', { class: 'ymax', text: `${Math.round(max)} min` }));
+  for (const x of days) {
+    const col = h('div', { class: 'col' + (x.d ? '' : ' zero'), title: describe(x) }, h('i', { style: `height:${x.d ? Math.max(3, x.d.minutes / max * 100) : 0}%` }));
+    const pick = () => { for (const c of chart.querySelectorAll('.sel')) c.classList.remove('sel'); col.classList.add('sel'); sub.textContent = describe(x); };
+    col.addEventListener('click', pick); col.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') pick(); });
+    chart.append(col);
+  }
+  box.append(h('div', { class: 'panel' }, h('h3', { text: 'Minutes per day' }), sub, chart,
+    h('div', { class: 'xaxis' }, h('span', { text: fmt(days[0].dt) }), h('span', { text: 'Today' }))));
+  const docs = s.by_doc || [], top = Math.max(1, ...docs.map(d => d.seconds));
+  const pd = h('div', { class: 'panel' }, h('h3', { text: 'Time per document' }));
+  for (const d of docs) pd.append(h('div', { class: 'row' },
+    h('div', { class: 't' }, h('div', { text: d.title }), h('div', { class: 'bar' }, h('i', { style: `width:${d.seconds / top * 100}%` }))),
+    h('div', { class: 'n' }, dur(d.seconds), h('br'), h('small', { text: d.wpm ? `${d.wpm} wpm` : `${d.sessions} session${d.sessions === 1 ? '' : 's'}` }))));
+  box.append(pd);
+  const pr = h('div', { class: 'panel' }, h('h3', { text: 'Recent sessions' }));
+  for (const r of (s.recent || []).slice(0, 12)) {
+    const when = r.ts ? new Date(r.ts) : null;
+    pr.append(h('div', { class: 'row' },
+      h('div', { class: 't' }, h('div', { text: r.title || '(removed)' }),
+        h('small', { text: [when && !isNaN(when) ? when.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '', r.device].filter(Boolean).join(' · ') })),
+      h('div', { class: 'n' }, r.seconds < 60 ? `${r.seconds} s` : dur(r.seconds), h('br'), h('small', { text: r.wpm ? `${r.wpm} wpm` : `${r.words} words` }))));
+  }
+  box.append(pr);
+}
+
+/* add a book: the raw .epub bytes are the request body */
+$('btnAdd').addEventListener('click', () => $('fileEpub').click());
+$('fileEpub').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  toast(`Importing “${f.name}”…`, null, null, 60000);
+  try {
+    const j = await api('/api/kobo/upload', { method: 'POST', headers: { 'Content-Type': 'application/epub+zip' }, body: f });
+    toast(`Added “${j.title}” (${(j.words || 0).toLocaleString()} words)`);
+    P.status = 'todo'; P.kind = ''; P.len = ''; P.sort = 'new'; savePrefs();
+    await loadLibrary();
+  } catch (err) { toast('Import failed: ' + err.message, null, null, 7000); }
+});
+
+/* router: #/ library · #/stats · #/read/<id> */
+function route() {
+  const m = location.hash.match(/^#\/read\/(.+)$/), stats = location.hash === '#/stats';
+  if (m) {
+    $('vShell').classList.remove('on'); $('vReader').classList.add('on');
+    openReader(decodeURIComponent(m[1]));
+    return;
+  }
+  closeReader();
+  $('vReader').classList.remove('on'); $('vShell').classList.add('on');
+  $('pLib').style.display = stats ? 'none' : 'flex'; $('pStats').style.display = stats ? 'flex' : 'none';
+  $('tabLib').classList.toggle('on', !stats); $('tabStats').classList.toggle('on', stats);
+  if (stats) renderStats(); else renderLibrary();
+}
+$('tabLib').addEventListener('click', () => { location.hash = '#/'; });
+$('tabStats').addEventListener('click', () => { location.hash = '#/stats'; });
+window.addEventListener('hashchange', route);
+
+(async function boot() {
+  $('vShell').classList.add('on');
+  $('libList').append(h('div', { class: 'empty', text: 'Loading…' }));
+  outbox.flush();                       // anything left over from a previous visit
+  await Promise.all([loadLibrary(), loadStats()]);
+  route();
+})();
+</script>
+{% endraw %}
+</body>
+</html>

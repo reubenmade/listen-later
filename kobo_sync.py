@@ -142,6 +142,32 @@ def init_app(app, db):
     app.register_blueprint(bp)
 
 
+# ---------------------------------------------------------------- helpers
+
+def _int_arg(name, default, lo, hi):
+    """A clamped integer query parameter; junk falls back to the default."""
+    try:
+        return max(lo, min(int(request.args.get(name, default)), hi))
+    except (TypeError, ValueError):
+        return default
+
+
+def _utc(ts):
+    """Normalise a client timestamp to UTC 'YYYY-MM-DDTHH:MM:SSZ'. Positions
+    and settings are last-writer-wins by comparing these as strings, which is
+    only correct if every client's time is in one zone and one format."""
+    if not ts:
+        return datetime.utcnow().strftime('%Y-%m-%dT%H:%M:%SZ')
+    try:
+        from datetime import timezone
+        d = datetime.fromisoformat(str(ts).replace('Z', '+00:00'))
+        if d.tzinfo is not None:
+            d = d.astimezone(timezone.utc).replace(tzinfo=None)
+        return d.strftime('%Y-%m-%dT%H:%M:%SZ')
+    except ValueError:
+        return datetime.utcnow().strftime('%Y-%m-%dT%H:%M:%SZ')
+
+
 # ------------------------------------------------------------------- auth
 
 def device_token():
@@ -429,7 +455,7 @@ def article_image(article_id, n):
         return jsonify({'error': 'image unavailable'}), 404
     if img.width < 80 or img.height < 40:
         return jsonify({'error': 'decorative'}), 404
-    width = max(200, min(int(request.args.get('w', 1100)), 2400))
+    width = _int_arg('w', 1100, 200, 2400)
     if img.mode in ('RGBA', 'LA', 'P'):
         img = img.convert('RGBA')
         bg = Image.new('RGB', img.size, (255, 255, 255))
@@ -508,7 +534,7 @@ def settings():
         reader = body.get('reader')
         if not isinstance(reader, dict):
             return jsonify({'error': 'reader object required'}), 400
-        ts = body.get('ts') or datetime.utcnow().isoformat() + 'Z'
+        ts = _utc(body.get('ts'))
         current = _get_settings()
         if not current['ts'] or ts >= current['ts']:
             merged = {**current['reader'], **reader}
@@ -526,12 +552,12 @@ def stats():
     """Reading sessions rolled up by day and by document. A session is one
     sitting in one document, reported by the client with its active seconds
     (idle gaps already removed), pages turned and words covered."""
-    days = max(1, min(int(request.args.get('days', 30)), 365))
+    days = _int_arg('days', 30, 1, 365)
     conn = _db.get_connection()
     cur = conn.cursor()
     cur.execute('''SELECT e.article_id, e.ts, e.data, e.device, a.title, a.kind FROM kobo_events e
                    LEFT JOIN articles a ON a.id = e.article_id
-                   WHERE e.type = 'session' AND e.ts >= datetime('now', ?) ORDER BY e.ts''', (f'-{days} days',))
+                   WHERE e.type = 'session' AND substr(e.ts, 1, 10) >= date('now', ?) ORDER BY e.ts''', (f'-{days} days',))
     by_day = defaultdict(lambda: {'seconds': 0, 'words': 0, 'pages': 0, 'sessions': 0})
     by_doc = defaultdict(lambda: {'seconds': 0, 'words': 0, 'pages': 0, 'sessions': 0, 'title': '', 'kind': ''})
     sessions = []
@@ -596,7 +622,7 @@ def _apply(cur, device, op):
         upsert('ponder', op['data'])
     elif name == 'progress' and isinstance(op.get('data'), dict):
         d = op['data']
-        ts = d.get('ts') or now
+        ts = _utc(d.get('ts'))
         cur.execute('SELECT ts FROM kobo_progress WHERE article_id = ?', (d.get('article'),))
         row = cur.fetchone()
         if not row or not row['ts'] or ts >= row['ts']:  # last writer wins

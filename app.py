@@ -86,6 +86,11 @@ import kobo_sync
 kobo_sync.init_app(app, db)
 limiter.exempt(kobo_sync.bp)
 
+# Web reader (/read): the phone/tablet client of the same API.
+import reader_web
+app.register_blueprint(reader_web.bp)
+limiter.exempt(reader_web.bp)
+
 # Initialize feed generator
 feed_gen = PodcastFeedGenerator(Config.BASE_URL)
 
