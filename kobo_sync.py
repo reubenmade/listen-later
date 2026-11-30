@@ -452,6 +452,41 @@ def _progress_map():
     return out
 
 
+def _catalogue_map():
+    """The catalogue entry per document (enrich.py), cut down to what a reading
+    device can group by: topics, document type, a two-sentence summary. Empty
+    for documents not catalogued yet."""
+    out = {}
+    try:
+        conn = _db.get_connection()
+        cur = conn.cursor()
+        cur.execute('SELECT article_id, data FROM doc_enrichment WHERE data IS NOT NULL')
+        for r in cur.fetchall():
+            try:
+                d = json.loads(r['data'])
+            except (TypeError, ValueError):
+                continue
+            out[r['article_id']] = {'topics': d.get('topics') or [], 'doc_type': d.get('doc_type') or '',
+                                    'summary': d.get('summary') or ''}
+        conn.close()
+    except Exception:  # the table appears on the first enrichment run
+        logger.debug('no catalogue yet', exc_info=True)
+    return out
+
+
+def _suggestions():
+    """What the agent last suggested reading, in rank order."""
+    try:
+        conn = _db.get_connection()
+        cur = conn.cursor()
+        cur.execute('SELECT article_id, rank, reason FROM agent_suggestions ORDER BY rank')
+        rows = [{'id': r['article_id'], 'reason': r['reason'] or ''} for r in cur.fetchall()]
+        conn.close()
+        return rows
+    except Exception:
+        return []
+
+
 # ------------------------------------------------------------------ routes
 
 @bp.route('/api/kobo/sync', methods=['GET'])
@@ -462,6 +497,7 @@ def sync():
     import enrich
     enrich.maybe_run_async()  # background: catalogue a few new documents per sync
     progress = _progress_map()
+    catalogue = _catalogue_map()
     articles = []
     for row in _queue_rows():
         meta, _, _ = _doc(row)
@@ -471,9 +507,10 @@ def sync():
         meta.pop('toc', None)  # the full document carries it
         if row['id'] in progress:
             meta['progress'] = progress[row['id']]
+        meta.update(catalogue.get(row['id'], {}))
         articles.append(meta)
     return jsonify({'server_time': datetime.utcnow().isoformat() + 'Z', 'articles': articles,
-                    'settings': _get_settings()})
+                    'suggestions': _suggestions(), 'settings': _get_settings()})
 
 
 @bp.route('/api/kobo/articles/<article_id>', methods=['GET'])
