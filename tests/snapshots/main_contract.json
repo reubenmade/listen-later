@@ -1,0 +1,1115 @@
+{
+ "agent_library": {
+  "json": {
+   "about": "A personal reading library. Signals are facts (counts, durations, positions); catalogue entries are model-written descriptions made at ingest. POST suggestions to /api/agent/suggestions.",
+   "counts": {
+    "catalogued": 2,
+    "documents": 4,
+    "finished": 0,
+    "never_opened": 2,
+    "unarchived": 3
+   },
+   "documents": [
+    {
+     "archived": false,
+     "author": "A. Writer",
+     "catalogue": {
+      "author": "",
+      "difficulty": 2,
+      "doc_type": "essay",
+      "garbled": false,
+      "language": "en",
+      "summary": "A summary of 1111",
+      "title": "t",
+      "topics": [
+       "foxes",
+       "nature"
+      ]
+     },
+     "duplicate_of": null,
+     "engagement": {
+      "active_seconds": 0,
+      "days_saved_before_first_open": null,
+      "days_since_last_activity": 55.48,
+      "devices": [],
+      "finished": false,
+      "finished_at": null,
+      "first_open": null,
+      "highlights": 1,
+      "ink_notes": 2,
+      "last_activity": "2026-10-06T09:00:00Z",
+      "opens": 0,
+      "progress": 0.5,
+      "sittings": 0,
+      "words_read": 0,
+      "wpm": null
+     },
+     "est_minutes": 1,
+     "id": "11111111-1111-1111-1111-111111111111",
+     "instapaper": {
+      "liked": 1,
+      "state": "unread"
+     },
+     "kind": "article",
+     "saved_at": "2026-10-01 09:00:00",
+     "source": "example.com",
+     "source_url": "https://example.com/1111",
+     "title": "On Foxes",
+     "words": 75
+    },
+    {
+     "archived": false,
+     "author": "B. Author",
+     "catalogue": {
+      "author": "",
+      "difficulty": 2,
+      "doc_type": "essay",
+      "garbled": false,
+      "language": "en",
+      "summary": "A summary of 2222",
+      "title": "t",
+      "topics": [
+       "rivers",
+       "memory"
+      ]
+     },
+     "duplicate_of": null,
+     "engagement": {
+      "active_seconds": 900,
+      "days_saved_before_first_open": 34.96,
+      "days_since_last_activity": 55.52,
+      "devices": [
+       "kobo-test"
+      ],
+      "finished": false,
+      "finished_at": null,
+      "first_open": "2026-10-06T07:00:00Z",
+      "highlights": 1,
+      "ink_notes": 0,
+      "last_activity": "2026-10-06T08:00:00Z",
+      "opens": 1,
+      "progress": 0.4,
+      "sittings": 1,
+      "words_read": 2000,
+      "wpm": 133
+     },
+     "est_minutes": 1,
+     "id": "22222222-2222-2222-2222-222222222222",
+     "instapaper": null,
+     "kind": "book",
+     "saved_at": "2026-09-01 08:00:00",
+     "source": "",
+     "source_url": null,
+     "title": "A Long Book",
+     "words": 340
+    },
+    {
+     "archived": false,
+     "author": "",
+     "catalogue": null,
+     "duplicate_of": null,
+     "engagement": {
+      "active_seconds": 0,
+      "days_saved_before_first_open": null,
+      "days_since_last_activity": null,
+      "devices": [],
+      "finished": false,
+      "finished_at": null,
+      "first_open": null,
+      "highlights": 0,
+      "ink_notes": 0,
+      "last_activity": null,
+      "opens": 0,
+      "progress": 0,
+      "sittings": 0,
+      "words_read": 0,
+      "wpm": null
+     },
+     "est_minutes": 1,
+     "id": "33333333-3333-3333-3333-333333333333",
+     "instapaper": null,
+     "kind": "article",
+     "saved_at": "2026-06-01 12:00:00",
+     "source": "example.com",
+     "source_url": "https://example.com/3333",
+     "title": "Stale News Item",
+     "words": 20
+    },
+    {
+     "archived": true,
+     "author": "C. Old",
+     "catalogue": null,
+     "duplicate_of": null,
+     "engagement": {
+      "active_seconds": 0,
+      "days_saved_before_first_open": null,
+      "days_since_last_activity": null,
+      "devices": [],
+      "finished": false,
+      "finished_at": "2026-05-02T09:30:00Z",
+      "first_open": null,
+      "highlights": 0,
+      "ink_notes": 0,
+      "last_activity": null,
+      "opens": 0,
+      "progress": 0,
+      "sittings": 0,
+      "words_read": 0,
+      "wpm": null
+     },
+     "est_minutes": 1,
+     "id": "44444444-4444-4444-4444-444444444444",
+     "instapaper": null,
+     "kind": "article",
+     "saved_at": "2026-05-01 12:00:00",
+     "source": "example.com",
+     "source_url": "https://example.com/4444",
+     "title": "Archived Essay",
+     "words": 21
+    }
+   ],
+   "generated_at": "2026-11-30T20:32:19.557917Z",
+   "reading": {
+    "by_day": [
+     {
+      "day": "2026-10-06",
+      "seconds": 900,
+      "sittings": 1,
+      "words": 2000
+     }
+    ],
+    "recent_sessions": [
+     {
+      "article_id": "22222222-2222-2222-2222-222222222222",
+      "device": "kobo-test",
+      "local_day": "2026-10-06",
+      "local_hour": 8,
+      "pages": 8,
+      "seconds": 900,
+      "ts": "2026-10-06T08:00:00Z",
+      "words": 2000
+     }
+    ]
+   },
+   "recent_highlights": [
+    {
+     "article_id": "11111111-1111-1111-1111-111111111111",
+     "at": "2026-10-05T10:00:00Z",
+     "color": "yellow",
+     "has_note": false,
+     "text": "quick brown fox"
+    },
+    {
+     "article_id": "22222222-2222-2222-2222-222222222222",
+     "at": "2026-10-05T11:00:00Z",
+     "color": null,
+     "has_note": true,
+     "text": "Paragraph 0"
+    }
+   ]
+  },
+  "status": 200,
+  "text": null
+ },
+ "agent_library_badtoken": {
+  "json": {
+   "error": "bad token"
+  },
+  "status": 401,
+  "text": null
+ },
+ "agent_post_suggestions": {
+  "json": {
+   "ignored": 1,
+   "stored": 1
+  },
+  "status": 200
+ },
+ "agent_text": {
+  "json": null,
+  "status": 200,
+  "text": "The quick brown fox jumps over the lazy dog while the \"careful\" reader watches from the riverbank \u2014 taking notes on every well-known move it makes.\n\n## Habits\n\nFoxes are crepuscular animals. They hunt at dawn and dusk, and they cache food for later.\n\n- First item about dens.\n\n- Second item about cubs.\n\n> A fox knows many things.\n\nClosing paragraph with enough words to read and a final thought about the long winter ahead of every animal."
+ },
+ "annotations_after_delete": {
+  "json": {
+   "annotations": [
+    {
+     "article": "11111111-1111-1111-1111-111111111111",
+     "data": {
+      "article": "11111111-1111-1111-1111-111111111111",
+      "id": "pm-1",
+      "left": 1,
+      "para": 2,
+      "right": 0
+     },
+     "device": "kobo-test",
+     "id": "pm-1",
+     "kind": "layout",
+     "updated_at": "2026-11-30T20:32:19.546019"
+    },
+    {
+     "article": "11111111-1111-1111-1111-111111111111",
+     "data": {
+      "article": "11111111-1111-1111-1111-111111111111",
+      "created_at": "2026-10-05T12:00:00Z",
+      "id": "m-1",
+      "page": 0,
+      "para": 1,
+      "stroke": [
+       [
+        1,
+        2
+       ],
+       [
+        3,
+        4
+       ]
+      ]
+     },
+     "device": "kobo-test",
+     "id": "m-1",
+     "kind": "margin",
+     "updated_at": "2026-11-30T20:32:19.545933"
+    },
+    {
+     "article": "11111111-1111-1111-1111-111111111111",
+     "data": {
+      "article": "11111111-1111-1111-1111-111111111111",
+      "color": "yellow",
+      "created_at": "2026-10-05T10:00:00Z",
+      "end": 3,
+      "id": "hl-1",
+      "start": 1,
+      "text": "quick brown fox"
+     },
+     "device": "kobo-test",
+     "id": "hl-1",
+     "kind": "highlight",
+     "updated_at": "2026-11-30T20:32:19.545829"
+    }
+   ]
+  },
+  "status": 200,
+  "text": null
+ },
+ "annotations_all": {
+  "json": {
+   "annotations": [
+    {
+     "article": "11111111-1111-1111-1111-111111111111",
+     "data": {
+      "article": "11111111-1111-1111-1111-111111111111",
+      "id": "pm-1",
+      "left": 1,
+      "para": 2,
+      "right": 0
+     },
+     "device": "kobo-test",
+     "id": "pm-1",
+     "kind": "layout",
+     "updated_at": "2026-11-30T20:32:19.546019"
+    },
+    {
+     "article": "11111111-1111-1111-1111-111111111111",
+     "data": {
+      "article": "11111111-1111-1111-1111-111111111111",
+      "created_at": "2026-10-05T12:00:00Z",
+      "id": "m-1",
+      "page": 0,
+      "para": 1,
+      "stroke": [
+       [
+        1,
+        2
+       ],
+       [
+        3,
+        4
+       ]
+      ]
+     },
+     "device": "kobo-test",
+     "id": "m-1",
+     "kind": "margin",
+     "updated_at": "2026-11-30T20:32:19.545933"
+    },
+    {
+     "article": "22222222-2222-2222-2222-222222222222",
+     "data": {
+      "article": "22222222-2222-2222-2222-222222222222",
+      "created_at": "2026-10-05T11:00:00Z",
+      "end": 1,
+      "id": "hl-2",
+      "note": {
+       "text": "nice",
+       "type": "text"
+      },
+      "start": 0,
+      "text": "Paragraph 0"
+     },
+     "device": "kobo-test",
+     "id": "hl-2",
+     "kind": "highlight",
+     "updated_at": "2026-11-30T20:32:19.545926"
+    },
+    {
+     "article": "11111111-1111-1111-1111-111111111111",
+     "data": {
+      "article": "11111111-1111-1111-1111-111111111111",
+      "color": "yellow",
+      "created_at": "2026-10-05T10:00:00Z",
+      "end": 3,
+      "id": "hl-1",
+      "start": 1,
+      "text": "quick brown fox"
+     },
+     "device": "kobo-test",
+     "id": "hl-1",
+     "kind": "highlight",
+     "updated_at": "2026-11-30T20:32:19.545829"
+    }
+   ]
+  },
+  "status": 200,
+  "text": null
+ },
+ "annotations_doc": {
+  "json": {
+   "annotations": [
+    {
+     "article": "11111111-1111-1111-1111-111111111111",
+     "data": {
+      "article": "11111111-1111-1111-1111-111111111111",
+      "color": "yellow",
+      "created_at": "2026-10-05T10:00:00Z",
+      "end": 3,
+      "id": "hl-1",
+      "start": 1,
+      "text": "quick brown fox"
+     },
+     "device": "kobo-test",
+     "id": "hl-1",
+     "kind": "highlight",
+     "updated_at": "2026-11-30T20:32:19.545829"
+    },
+    {
+     "article": "11111111-1111-1111-1111-111111111111",
+     "data": {
+      "article": "11111111-1111-1111-1111-111111111111",
+      "created_at": "2026-10-05T12:00:00Z",
+      "id": "m-1",
+      "page": 0,
+      "para": 1,
+      "stroke": [
+       [
+        1,
+        2
+       ],
+       [
+        3,
+        4
+       ]
+      ]
+     },
+     "device": "kobo-test",
+     "id": "m-1",
+     "kind": "margin",
+     "updated_at": "2026-11-30T20:32:19.545933"
+    },
+    {
+     "article": "11111111-1111-1111-1111-111111111111",
+     "data": {
+      "article": "11111111-1111-1111-1111-111111111111",
+      "id": "pm-1",
+      "left": 1,
+      "para": 2,
+      "right": 0
+     },
+     "device": "kobo-test",
+     "id": "pm-1",
+     "kind": "layout",
+     "updated_at": "2026-11-30T20:32:19.546019"
+    }
+   ]
+  },
+  "status": 200,
+  "text": null
+ },
+ "article": {
+  "json": {
+   "author": "A. Writer",
+   "blocks": [
+    {
+     "t": "p",
+     "text": "The quick brown fox jumps over the lazy dog while the \"careful\" reader watches from the riverbank \u2014 taking notes on every well-known move it makes."
+    },
+    {
+     "level": 2,
+     "t": "h",
+     "text": "Habits"
+    },
+    {
+     "t": "p",
+     "text": "Foxes are crepuscular animals. They hunt at dawn and dusk, and they cache food for later."
+    },
+    {
+     "t": "li",
+     "text": "First item about dens."
+    },
+    {
+     "t": "li",
+     "text": "Second item about cubs."
+    },
+    {
+     "t": "quote",
+     "text": "A fox knows many things."
+    },
+    {
+     "t": "p",
+     "text": "Closing paragraph with enough words to read and a final thought about the long winter ahead of every animal."
+    }
+   ],
+   "created_at": "2026-10-01 09:00:00",
+   "dek": "The quick brown fox jumps over the lazy dog while the \"careful\" reader watches from the riverbank \u2014 taking notes on every well-known move it makes.",
+   "hash": "333f6effb790964a",
+   "id": "11111111-1111-1111-1111-111111111111",
+   "images": 0,
+   "kind": "article",
+   "mins": 1,
+   "progress": {
+    "block": 2,
+    "device": "kobo-test",
+    "finished": false,
+    "pct": 0.5,
+    "ts": "2026-10-06T09:00:00Z",
+    "word": 0
+   },
+   "source": "example.com",
+   "source_url": "https://example.com/1111",
+   "title": "On Foxes",
+   "toc": [
+    {
+     "block": 1,
+     "title": "Habits"
+    }
+   ],
+   "words": 75
+  },
+  "status": 200,
+  "text": null
+ },
+ "article_book": {
+  "json": {
+   "author": "B. Author",
+   "blocks": [
+    {
+     "level": 1,
+     "t": "h",
+     "text": "Chapter One"
+    },
+    {
+     "t": "p",
+     "text": "Paragraph 0 of the first chapter tells a slow story about rivers and stones and time."
+    },
+    {
+     "t": "p",
+     "text": "Paragraph 1 of the first chapter tells a slow story about rivers and stones and time."
+    },
+    {
+     "t": "p",
+     "text": "Paragraph 2 of the first chapter tells a slow story about rivers and stones and time."
+    },
+    {
+     "t": "p",
+     "text": "Paragraph 3 of the first chapter tells a slow story about rivers and stones and time."
+    },
+    {
+     "t": "p",
+     "text": "Paragraph 4 of the first chapter tells a slow story about rivers and stones and time."
+    },
+    {
+     "t": "p",
+     "text": "Paragraph 5 of the first chapter tells a slow story about rivers and stones and time."
+    },
+    {
+     "t": "p",
+     "text": "Paragraph 6 of the first chapter tells a slow story about rivers and stones and time."
+    },
+    {
+     "t": "p",
+     "text": "Paragraph 7 of the first chapter tells a slow story about rivers and stones and time."
+    },
+    {
+     "t": "p",
+     "text": "Paragraph 8 of the first chapter tells a slow story about rivers and stones and time."
+    },
+    {
+     "t": "p",
+     "text": "Paragraph 9 of the first chapter tells a slow story about rivers and stones and time."
+    },
+    {
+     "t": "p",
+     "text": "Paragraph 10 of the first chapter tells a slow story about rivers and stones and time."
+    },
+    {
+     "t": "p",
+     "text": "Paragraph 11 of the first chapter tells a slow story about rivers and stones and time."
+    },
+    {
+     "level": 1,
+     "t": "h",
+     "text": "Chapter Two"
+    },
+    {
+     "t": "p",
+     "text": "Paragraph 0 of the second chapter continues with mountains, weather and memory."
+    },
+    {
+     "t": "p",
+     "text": "Paragraph 1 of the second chapter continues with mountains, weather and memory."
+    },
+    {
+     "t": "p",
+     "text": "Paragraph 2 of the second chapter continues with mountains, weather and memory."
+    },
+    {
+     "t": "p",
+     "text": "Paragraph 3 of the second chapter continues with mountains, weather and memory."
+    },
+    {
+     "t": "p",
+     "text": "Paragraph 4 of the second chapter continues with mountains, weather and memory."
+    },
+    {
+     "t": "p",
+     "text": "Paragraph 5 of the second chapter continues with mountains, weather and memory."
+    },
+    {
+     "t": "p",
+     "text": "Paragraph 6 of the second chapter continues with mountains, weather and memory."
+    },
+    {
+     "t": "p",
+     "text": "Paragraph 7 of the second chapter continues with mountains, weather and memory."
+    },
+    {
+     "t": "p",
+     "text": "Paragraph 8 of the second chapter continues with mountains, weather and memory."
+    },
+    {
+     "t": "p",
+     "text": "Paragraph 9 of the second chapter continues with mountains, weather and memory."
+    },
+    {
+     "t": "p",
+     "text": "Paragraph 10 of the second chapter continues with mountains, weather and memory."
+    },
+    {
+     "t": "p",
+     "text": "Paragraph 11 of the second chapter continues with mountains, weather and memory."
+    }
+   ],
+   "created_at": "2026-09-01 08:00:00",
+   "dek": "Paragraph 0 of the first chapter tells a slow story about rivers and stones and time.",
+   "hash": "43545198115ac2bb",
+   "id": "22222222-2222-2222-2222-222222222222",
+   "images": 0,
+   "kind": "book",
+   "mins": 1,
+   "progress": {
+    "block": 5,
+    "device": "kobo-test",
+    "finished": false,
+    "pct": 0.4,
+    "ts": "2026-10-06T08:00:00Z",
+    "word": 2
+   },
+   "source": "",
+   "source_url": null,
+   "title": "A Long Book",
+   "toc": [
+    {
+     "block": 0,
+     "title": "Chapter One"
+    },
+    {
+     "block": 13,
+     "title": "Chapter Two"
+    }
+   ],
+   "words": 340
+  },
+  "status": 200,
+  "text": null
+ },
+ "curator": {
+  "json": {
+   "configured": false,
+   "last": {
+    "at": "2026-10-03T00:00:00Z",
+    "documents": 3,
+    "error": null,
+    "fingerprint": "f",
+    "model": "m",
+    "next": 1,
+    "prune": 1,
+    "threads": 2,
+    "usage": {}
+   },
+   "next": [
+    {
+     "id": "22222222-2222-2222-2222-222222222222",
+     "reason": "Close to finished.",
+     "title": "A Long Book"
+    }
+   ],
+   "note": "You have been reading about foxes.",
+   "prune": [
+    {
+     "id": "33333333-3333-3333-3333-333333333333",
+     "reason": "Stale news, never opened.",
+     "title": "Stale News Item"
+    }
+   ],
+   "raw": {
+    "next": 1,
+    "note_chars": 33,
+    "prune": 1,
+    "threads": 2
+   },
+   "threads": [
+    {
+     "id": "wild-things",
+     "ids": [
+      "11111111-1111-1111-1111-111111111111",
+      "22222222-2222-2222-2222-222222222222"
+     ],
+     "name": "Wild Things",
+     "summary": "Animals and landscapes.",
+     "titles": [
+      "On Foxes",
+      "A Long Book"
+     ]
+    },
+    {
+     "id": "time-passing",
+     "ids": [
+      "22222222-2222-2222-2222-222222222222",
+      "33333333-3333-3333-3333-333333333333"
+     ],
+     "name": "Time Passing",
+     "summary": "Slow change.",
+     "titles": [
+      "A Long Book",
+      "Stale News Item"
+     ]
+    }
+   ],
+   "updated_at": "2026-10-03T00:00:00Z"
+  },
+  "status": 200,
+  "text": null
+ },
+ "push_first": {
+  "failed": [
+   {
+    "error": "unknown op 'nonsense'",
+    "id": "op-bad"
+   }
+  ],
+  "stored": [
+   "op-hl-1",
+   "op-hl-2",
+   "op-m-1",
+   "op-p-1",
+   "op-p-2",
+   "op-e-1",
+   "op-e-2",
+   "op-e-3",
+   "op-e-4",
+   "op-pm-1"
+  ]
+ },
+ "push_retry": {
+  "json": {
+   "failed": [],
+   "stored": [
+    "op-hl-1",
+    "op-e-9",
+    "op-hl-x"
+   ]
+  },
+  "status": 200
+ },
+ "settings": {
+  "json": {
+   "reader": {
+    "font": "serif",
+    "size": 3
+   },
+   "ts": "2026-10-01T00:00:00Z"
+  },
+  "status": 200,
+  "text": null
+ },
+ "stats": {
+  "json": {
+   "by_day": [
+    {
+     "day": "2026-10-06",
+     "minutes": 15.0,
+     "pages": 8,
+     "seconds": 900,
+     "sessions": 1,
+     "words": 2000,
+     "wpm": 133
+    }
+   ],
+   "by_doc": [
+    {
+     "article": "22222222-2222-2222-2222-222222222222",
+     "kind": "book",
+     "minutes": 15.0,
+     "pages": 8,
+     "seconds": 900,
+     "sessions": 1,
+     "title": "A Long Book",
+     "words": 2000,
+     "wpm": 133
+    }
+   ],
+   "days": 365,
+   "recent": [
+    {
+     "article": "22222222-2222-2222-2222-222222222222",
+     "device": "kobo-test",
+     "pages": 8,
+     "seconds": 900,
+     "title": "A Long Book",
+     "ts": "2026-10-06T08:00:00Z",
+     "words": 2000,
+     "wpm": 133
+    }
+   ],
+   "total": {
+    "minutes": 15.0,
+    "pages": 8,
+    "seconds": 900,
+    "sessions": 1,
+    "words": 2000,
+    "wpm": 133
+   }
+  },
+  "status": 200,
+  "text": null
+ },
+ "suggestions": {
+  "json": {
+   "note": "You have been reading about foxes.",
+   "suggestions": [
+    {
+     "agent": "curator",
+     "article_id": "22222222-2222-2222-2222-222222222222",
+     "created_at": "2026-10-03T00:00:00Z",
+     "note": "You have been reading about foxes.",
+     "rank": 1,
+     "reason": "Close to finished.",
+     "title": "A Long Book"
+    }
+   ],
+   "updated_at": "2026-10-03T00:00:00Z"
+  },
+  "status": 200,
+  "text": null
+ },
+ "suggestions_after_post": {
+  "json": {
+   "note": "from grok",
+   "suggestions": [
+    {
+     "agent": "grokbot",
+     "article_id": "11111111-1111-1111-1111-111111111111",
+     "created_at": "2026-11-30T20:32:19.561220Z",
+     "note": "from grok",
+     "rank": 1,
+     "reason": "Read it",
+     "title": "On Foxes"
+    }
+   ],
+   "updated_at": "2026-11-30T20:32:19.561220Z"
+  },
+  "status": 200,
+  "text": null
+ },
+ "sync": {
+  "json": {
+   "articles": [
+    {
+     "author": "A. Writer",
+     "created_at": "2026-10-01 09:00:00",
+     "dek": "The quick brown fox jumps over the lazy dog while the \"careful\" reader watches from the riverbank \u2014 taking notes on every well-known move it makes.",
+     "doc_type": "essay",
+     "hash": "333f6effb790964a",
+     "id": "11111111-1111-1111-1111-111111111111",
+     "images": 0,
+     "kind": "article",
+     "mins": 1,
+     "progress": {
+      "block": 2,
+      "device": "kobo-test",
+      "finished": false,
+      "pct": 0.5,
+      "ts": "2026-10-06T09:00:00Z",
+      "word": 0
+     },
+     "source": "example.com",
+     "source_url": "https://example.com/1111",
+     "summary": "A summary of 1111",
+     "threads": [
+      "Wild Things"
+     ],
+     "title": "On Foxes",
+     "topics": [
+      "foxes",
+      "nature"
+     ],
+     "words": 75
+    },
+    {
+     "author": "B. Author",
+     "created_at": "2026-09-01 08:00:00",
+     "dek": "Paragraph 0 of the first chapter tells a slow story about rivers and stones and time.",
+     "doc_type": "essay",
+     "hash": "43545198115ac2bb",
+     "id": "22222222-2222-2222-2222-222222222222",
+     "images": 0,
+     "kind": "book",
+     "mins": 1,
+     "progress": {
+      "block": 5,
+      "device": "kobo-test",
+      "finished": false,
+      "pct": 0.4,
+      "ts": "2026-10-06T08:00:00Z",
+      "word": 2
+     },
+     "source": "",
+     "source_url": null,
+     "summary": "A summary of 2222",
+     "threads": [
+      "Wild Things",
+      "Time Passing"
+     ],
+     "title": "A Long Book",
+     "topics": [
+      "rivers",
+      "memory"
+     ],
+     "words": 340
+    },
+    {
+     "author": "",
+     "created_at": "2026-06-01 12:00:00",
+     "dek": "Yesterday something happened that seemed important at the time and was reported at length by several outlets with differing opinions.",
+     "hash": "d87f67a2094d0500",
+     "id": "33333333-3333-3333-3333-333333333333",
+     "images": 0,
+     "kind": "article",
+     "mins": 1,
+     "source": "example.com",
+     "source_url": "https://example.com/3333",
+     "threads": [
+      "Time Passing"
+     ],
+     "title": "Stale News Item",
+     "words": 20
+    }
+   ],
+   "curator": {
+    "note": "You have been reading about foxes.",
+    "prune": [
+     {
+      "id": "33333333-3333-3333-3333-333333333333",
+      "reason": "Stale news, never opened."
+     }
+    ],
+    "threads": [
+     {
+      "id": "wild-things",
+      "ids": [
+       "11111111-1111-1111-1111-111111111111",
+       "22222222-2222-2222-2222-222222222222"
+      ],
+      "name": "Wild Things",
+      "summary": "Animals and landscapes."
+     },
+     {
+      "id": "time-passing",
+      "ids": [
+       "22222222-2222-2222-2222-222222222222",
+       "33333333-3333-3333-3333-333333333333"
+      ],
+      "name": "Time Passing",
+      "summary": "Slow change."
+     }
+    ],
+    "updated_at": "2026-10-03T00:00:00Z"
+   },
+   "server_time": "2026-11-30T20:32:19.553485Z",
+   "settings": {
+    "reader": {
+     "font": "serif",
+     "size": 3
+    },
+    "ts": "2026-10-01T00:00:00Z"
+   },
+   "suggestions": [
+    {
+     "id": "22222222-2222-2222-2222-222222222222",
+     "reason": "Close to finished."
+    }
+   ]
+  },
+  "status": 200,
+  "text": null
+ },
+ "sync_after_post": {
+  "json": {
+   "articles": [
+    {
+     "author": "A. Writer",
+     "created_at": "2026-10-01 09:00:00",
+     "dek": "The quick brown fox jumps over the lazy dog while the \"careful\" reader watches from the riverbank \u2014 taking notes on every well-known move it makes.",
+     "doc_type": "essay",
+     "hash": "333f6effb790964a",
+     "id": "11111111-1111-1111-1111-111111111111",
+     "images": 0,
+     "kind": "article",
+     "mins": 1,
+     "progress": {
+      "block": 2,
+      "device": "kobo-test",
+      "finished": false,
+      "pct": 0.5,
+      "ts": "2026-10-06T09:00:00Z",
+      "word": 0
+     },
+     "source": "example.com",
+     "source_url": "https://example.com/1111",
+     "summary": "A summary of 1111",
+     "threads": [
+      "Wild Things"
+     ],
+     "title": "On Foxes",
+     "topics": [
+      "foxes",
+      "nature"
+     ],
+     "words": 75
+    },
+    {
+     "author": "B. Author",
+     "created_at": "2026-09-01 08:00:00",
+     "dek": "Paragraph 0 of the first chapter tells a slow story about rivers and stones and time.",
+     "doc_type": "essay",
+     "hash": "43545198115ac2bb",
+     "id": "22222222-2222-2222-2222-222222222222",
+     "images": 0,
+     "kind": "book",
+     "mins": 1,
+     "progress": {
+      "block": 5,
+      "device": "kobo-test",
+      "finished": false,
+      "pct": 0.4,
+      "ts": "2026-10-06T08:00:00Z",
+      "word": 2
+     },
+     "source": "",
+     "source_url": null,
+     "summary": "A summary of 2222",
+     "threads": [
+      "Wild Things",
+      "Time Passing"
+     ],
+     "title": "A Long Book",
+     "topics": [
+      "rivers",
+      "memory"
+     ],
+     "words": 340
+    },
+    {
+     "author": "",
+     "created_at": "2026-06-01 12:00:00",
+     "dek": "Yesterday something happened that seemed important at the time and was reported at length by several outlets with differing opinions.",
+     "hash": "d87f67a2094d0500",
+     "id": "33333333-3333-3333-3333-333333333333",
+     "images": 0,
+     "kind": "article",
+     "mins": 1,
+     "source": "example.com",
+     "source_url": "https://example.com/3333",
+     "threads": [
+      "Time Passing"
+     ],
+     "title": "Stale News Item",
+     "words": 20
+    }
+   ],
+   "curator": {
+    "note": "You have been reading about foxes.",
+    "prune": [
+     {
+      "id": "33333333-3333-3333-3333-333333333333",
+      "reason": "Stale news, never opened."
+     }
+    ],
+    "threads": [
+     {
+      "id": "wild-things",
+      "ids": [
+       "11111111-1111-1111-1111-111111111111",
+       "22222222-2222-2222-2222-222222222222"
+      ],
+      "name": "Wild Things",
+      "summary": "Animals and landscapes."
+     },
+     {
+      "id": "time-passing",
+      "ids": [
+       "22222222-2222-2222-2222-222222222222",
+       "33333333-3333-3333-3333-333333333333"
+      ],
+      "name": "Time Passing",
+      "summary": "Slow change."
+     }
+    ],
+    "updated_at": "2026-10-03T00:00:00Z"
+   },
+   "server_time": "2026-11-30T20:32:19.564176Z",
+   "settings": {
+    "reader": {
+     "font": "serif",
+     "size": 3
+    },
+    "ts": "2026-10-01T00:00:00Z"
+   },
+   "suggestions": [
+    {
+     "id": "11111111-1111-1111-1111-111111111111",
+     "reason": "Read it"
+    }
+   ]
+  },
+  "status": 200,
+  "text": null
+ },
+ "sync_badtoken": {
+  "json": {
+   "error": "bad token"
+  },
+  "status": 401,
+  "text": null
+ }
+}
