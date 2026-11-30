@@ -117,10 +117,23 @@ func main() {
 	tap(307, 635) // green swatch (position verified against the popover log)
 	d.Snap("article-highlight")
 
-	// margin ink: two strokes in the right gutter
-	scribble(1075, 500, 150, 60)
-	scribble(1075, 600, 150, 50)
+	// push the right margin of the paragraph at y=500 in by two tab stops
+	// (pen side button held + swipe left, twice), then write in the room made
+	swipeBtn := func(x0, y, x1 int) {
+		a.Dispatch(Touch{Kind: TouchDown, X: x0, Y: y, Button: true})
+		a.Dispatch(Touch{Kind: TouchMove, X: (x0 + x1) / 2, Y: y, Button: true})
+		a.Dispatch(Touch{Kind: TouchUp, X: x1, Y: y, Button: true})
+	}
+	swipeBtn(1000, 500, 800)
+	swipeBtn(1000, 500, 800)
+	d.Snap("article-margin-pushed")
+	scribble(1075, 560, 110, 50)
+	scribble(1075, 700, 110, 40)
 	d.Snap("article-margin-ink")
+	// eraser end over the first stroke removes it; the second stays
+	a.Dispatch(Touch{Kind: TouchDown, X: 1110, Y: 590, Eraser: true})
+	a.Dispatch(Touch{Kind: TouchUp, X: 1110, Y: 590, Eraser: true})
+	d.Snap("article-margin-erased")
 
 	// ---- surface: long-press twice (article -> index -> cover)
 	hold(prevBtn)

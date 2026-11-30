@@ -39,18 +39,18 @@ type page struct {
 
 // Article is a leaf level in the pager: the physical buttons page it,
 // dragging on text selects for highlighting, and pen strokes in the right
-// gutter become margin ink anchored to the nearest paragraph. There is no
+// margins become ink anchored to the line beside them. There is no
 // tap-to-page and no on-screen nav — tap is reserved for the pager's
 // descend gesture, which a leaf ignores.
 type Article struct {
-	def     ArticleDef
-	pages   []page
-	cur     int
-	m       int // left margin
-	gutterX int // left edge of the margin-ink gutter
-	textW   int
-	top     int // content area top
-	bottom  int // content area bottom
+	def    ArticleDef
+	pages  []page
+	cur    int
+	m      int                       // left margin
+	shift  func(para int) (int, int) // pushed-in tab stops for a paragraph
+	textW  int
+	top    int // content area top
+	bottom int // content area bottom
 
 	// active selection (word index range, -1 = none)
 	selAnchor int
@@ -64,20 +64,34 @@ type Article struct {
 	inkDirty image.Rectangle
 	inkFlush time.Time
 
+	// side-button swipe (push a paragraph's margin) and eraser bookkeeping
+	btnSwipe bool
+	btnAt    image.Point
+	erased   bool
+	inkBox   image.Rectangle // bounds of the stroke being drawn
+
 	imgCache map[string]*image.RGBA // scaled figures, by file
 	nWords   int                    // total words (for percent read)
 }
 
 const figHeight = 420
-const gutterW = 210 // margin-ink gutter width
+
+// tabW is one stop of the margin push: how far a paragraph's edge moves in
+// per side-button swipe.
+const (
+	tabW    = 84
+	maxTabs = 6
+)
 
 func NewArticle(a *App, def ArticleDef) *Article {
 	applyReader()
 	s := &Article{def: def, m: rdMarginPx[RS.Margin], top: 150, selAnchor: -1, selCur: -1,
 		imgCache: map[string]*image.RGBA{}}
 	s.bottom = a.H - ChromeH - 20
-	s.gutterX = a.W - gutterW - 20
-	s.textW = s.gutterX - s.m - 28
+	// Even margins: the text column is centred. Room for notes is made per
+	// paragraph, on either side, by pushing its margin in (pushMargin).
+	s.textW = a.W - 2*s.m
+	s.shift = func(para int) (int, int) { return a.Store.Shift(def.ID, para) }
 	t0 := time.Now()
 	s.paginate(a)
 	if d := time.Since(t0); d > 200*time.Millisecond {
@@ -133,10 +147,19 @@ func (s *Article) paginate(a *App) {
 			continue
 		}
 
-		face, x, w, style := rdBody, s.m, s.textW, uint8(0)
+		sl, sr := s.shift(pi)
+		face, x, w, style := rdBody, s.m+sl*tabW, s.textW-(sl+sr)*tabW, uint8(0)
 		switch kind {
 		case "h":
 			face, style = rdHead, 1
+			// a book's chapters each open on a fresh page
+			level := 3
+			if pi < len(s.def.Levels) {
+				level = s.def.Levels[pi]
+			}
+			if s.def.Kind == "book" && level <= 2 && len(cur.words)+len(cur.figs) > 0 {
+				newPage()
+			}
 			if len(cur.words) > 0 {
 				y += rdBody.Line / 3 // air above a heading
 			}
@@ -145,9 +168,9 @@ func (s *Article) paginate(a *App) {
 				newPage()
 			}
 		case "li":
-			x, w, style = s.m+liIndent, s.textW-liIndent, 2
+			x, w, style = x+liIndent, w-liIndent, 2
 		case "quote":
-			x, w, style = s.m+quoteIndent, s.textW-quoteIndent, 3
+			x, w, style = x+quoteIndent, w-quoteIndent, 3
 		}
 		add := func(words []Word, n int) {
 			for i := 0; i < n; i++ {
@@ -280,12 +303,6 @@ func (s *Article) Render(a *App) {
 	DrawTracked(c, Small, by, a.W-hm-MeasureTracked(Small, by, 2), StatusBarH+22, 110, 2)
 	HLine(c, hm, a.W-hm, StatusBarH+H2.Line+28, 3, 0)
 
-	// margin-ink gutter: a faint dotted rule marks where text ends and
-	// the writable margin begins
-	for y := s.top; y < s.bottom; y += 14 {
-		FillRect(c, image.Rect(s.gutterX-14, y, s.gutterX-13, y+6), 190)
-	}
-
 	p := s.pages[s.cur]
 	// figures first (words never overlap them)
 	for _, f := range p.figs {
@@ -325,10 +342,12 @@ func (s *Article) Render(a *App) {
 		space := Measure(face, " ")
 		DrawString(c, face, w.S, w.R.Min.X+space/2, w.B, 0)
 		if w.Bullet {
-			fillCircle(c, s.m+liIndent/2, w.B-rdBody.Asc/3, 5, 0)
+			fillCircle(c, w.R.Min.X-liIndent/2, w.B-rdBody.Asc/3, 5, 0)
 		}
 		if w.Style == 3 { // quote: a rule down the left of every line
-			FillRect(c, image.Rect(s.m+10, w.R.Min.Y, s.m+15, w.R.Max.Y), 120)
+			sl, _ := s.shift(w.Para)
+			qx := s.m + sl*tabW
+			FillRect(c, image.Rect(qx+10, w.R.Min.Y, qx+15, w.R.Max.Y), 120)
 		}
 		if underline {
 			HLine(c, w.R.Min.X, w.R.Max.X, w.B+8, 5, 0)
@@ -344,12 +363,165 @@ func (s *Article) Render(a *App) {
 		}
 	}
 
-	// saved margin ink for this page
-	for _, mi := range a.Store.MarginForPage(s.def.ID, s.cur) {
-		for i := 1; i < len(mi.Stroke); i++ {
-			Line(c, mi.Stroke[i-1][0], mi.Stroke[i-1][1], mi.Stroke[i][0], mi.Stroke[i][1], 4, 0)
+	// pushed margins: a hairline down the freed side, so the space reads as
+	// deliberate room for notes rather than a layout glitch
+	seen := map[int]bool{}
+	for _, w := range p.words {
+		if seen[w.Para] {
+			continue
+		}
+		seen[w.Para] = true
+		sl, sr := s.shift(w.Para)
+		if sl == 0 && sr == 0 {
+			continue
+		}
+		top, bot := s.paraSpan(w.Para)
+		if sl > 0 {
+			FillRect(c, image.Rect(s.m+sl*tabW-18, top, s.m+sl*tabW-17, bot), 150)
+		}
+		if sr > 0 {
+			FillRect(c, image.Rect(a.W-s.m-sr*tabW+17, top, a.W-s.m-sr*tabW+18, bot), 150)
 		}
 	}
+
+	// saved margin ink on this page
+	for _, mi := range a.Store.MarginForArticle(s.def.ID) {
+		pts, ok := s.inkOnPage(mi)
+		if !ok {
+			continue
+		}
+		for i := 1; i < len(pts); i++ {
+			Line(c, pts[i-1][0], pts[i-1][1], pts[i][0], pts[i][1], 4, 0)
+		}
+	}
+}
+
+// inkOnPage maps a saved stroke to screen coordinates on the current page,
+// or reports that it does not belong here. Anchored strokes follow the line
+// their anchor word is on; older ones are fixed to the page they were drawn on.
+func (s *Article) inkOnPage(mi MarginInk) ([][2]int, bool) {
+	if !mi.Anchored {
+		return mi.Stroke, mi.Page == s.cur
+	}
+	for _, w := range s.pages[s.cur].words {
+		if w.Idx == mi.AnchorWord {
+			pts := make([][2]int, len(mi.Stroke))
+			for i, p := range mi.Stroke {
+				pts[i] = [2]int{p[0], p[1] + w.R.Min.Y}
+			}
+			return pts, true
+		}
+	}
+	return nil, false
+}
+
+// paraSpan is the vertical extent of a paragraph's lines on the current page.
+func (s *Article) paraSpan(para int) (int, int) {
+	top, bot := 1<<30, 0
+	for _, w := range s.pages[s.cur].words {
+		if w.Para == para {
+			top, bot = min(top, w.R.Min.Y), max(bot, w.R.Max.Y)
+		}
+	}
+	return top, bot
+}
+
+// column is the horizontal extent of a paragraph's text.
+func (s *Article) column(a *App, para int) (int, int) {
+	sl, sr := s.shift(para)
+	return s.m + sl*tabW, a.W - s.m - sr*tabW
+}
+
+// inMargin: the point is beside the text, not on it — where ink goes. With
+// even margins there is no fixed gutter; any whitespace left or right of the
+// nearest paragraph's column is writable, and pushing a paragraph's margin in
+// is how you make more of it.
+func (s *Article) inMargin(a *App, pt image.Point) bool {
+	if pt.Y < s.top-20 || pt.Y > s.bottom+20 || len(s.pages[s.cur].words) == 0 {
+		return false
+	}
+	l, r := s.column(a, s.nearestPara(pt.Y))
+	return pt.X < l-6 || pt.X > r+6
+}
+
+// anchorFor picks the word a new stroke is tied to: the first word on the
+// line nearest its starting point.
+func (s *Article) anchorFor(y int) (pageWord, bool) {
+	var best pageWord
+	bestD, found := 1<<30, false
+	for _, w := range s.pages[s.cur].words {
+		d := abs((w.R.Min.Y+w.R.Max.Y)/2 - y)
+		if d < bestD {
+			best, bestD, found = w, d, true
+		}
+	}
+	if !found {
+		return best, false
+	}
+	for _, w := range s.pages[s.cur].words { // first word on that line
+		if w.R.Min.Y == best.R.Min.Y {
+			return w, true
+		}
+	}
+	return best, true
+}
+
+// pushMargin moves one edge of the paragraph under the swipe by one tab stop.
+// A swipe that starts in the left half works the left edge (right = push in,
+// left = pull back); in the right half, the right edge (left = push in).
+func (s *Article) pushMargin(a *App, at image.Point, dx int) {
+	if len(s.pages[s.cur].words) == 0 {
+		return
+	}
+	para := s.nearestPara(at.Y)
+	sl, sr := s.shift(para)
+	if at.X < a.W/2 {
+		if dx > 0 {
+			sl++
+		} else {
+			sl--
+		}
+	} else {
+		if dx < 0 {
+			sr++
+		} else {
+			sr--
+		}
+	}
+	sl, sr = clamp(sl, 0, maxTabs), clamp(sr, 0, maxTabs)
+	if s.textW-(sl+sr)*tabW < 380 { // keep a readable measure
+		return
+	}
+	if l0, r0 := s.shift(para); l0 == sl && r0 == sr {
+		return
+	}
+	a.Store.SetShift(s.def.ID, para, sl, sr)
+	log.Printf("article: paragraph %d margins -> left %d, right %d tabs", para, sl, sr)
+	if a.OnLayoutChange != nil {
+		a.OnLayoutChange() // re-flows around the block being read
+	}
+	a.Render(RefreshAuto)
+}
+
+// eraseAt removes saved ink near a point (the pen's eraser end). Returns
+// whether anything went.
+func (s *Article) eraseAt(a *App, pt image.Point) bool {
+	const reach = 30
+	hit := false
+	for _, mi := range a.Store.MarginForArticle(s.def.ID) {
+		pts, ok := s.inkOnPage(mi)
+		if !ok {
+			continue
+		}
+		for _, p := range pts {
+			if abs(p[0]-pt.X) <= reach && abs(p[1]-pt.Y) <= reach {
+				a.Store.DeleteMargin(mi.ID)
+				hit = true
+				break
+			}
+		}
+	}
+	return hit
 }
 
 func (s *Article) selRange() (int, int) {
@@ -370,11 +542,6 @@ func (s *Article) wordAt(pt image.Point) *pageWord {
 	return nil
 }
 
-// inGutter reports whether a point falls in the margin-ink gutter.
-func (s *Article) inGutter(pt image.Point) bool {
-	return pt.X >= s.gutterX-10 && pt.Y >= s.top-20 && pt.Y <= s.bottom+20
-}
-
 // nearestPara finds the paragraph whose laid-out words sit closest to y on
 // the current page — the anchor for margin ink written beside it.
 func (s *Article) nearestPara(y int) int {
@@ -390,14 +557,61 @@ func (s *Article) nearestPara(y int) int {
 
 func (s *Article) Touch(a *App, t Touch) {
 	pt := image.Pt(t.X, t.Y)
+
+	// Pen side button held: a sideways swipe pushes the margin of the
+	// paragraph under it, one tab stop per swipe. Nothing else happens while
+	// the button is down — no selection, no ink.
+	if t.Button || s.btnSwipe {
+		switch t.Kind {
+		case TouchDown:
+			s.btnSwipe, s.btnAt = true, pt
+			s.selAnchor, s.inkCur, s.dragging = -1, nil, false
+		case TouchUp:
+			if s.btnSwipe {
+				s.btnSwipe = false
+				dx, dy := pt.X-s.btnAt.X, pt.Y-s.btnAt.Y
+				if abs(dx) >= 70 && abs(dx) > 2*abs(dy) {
+					s.pushMargin(a, s.btnAt, dx)
+				}
+			}
+		}
+		return
+	}
+
+	// Pen flipped to its eraser end: rub out margin ink it passes over, and
+	// a tap on a highlight removes the highlight.
+	if t.Eraser {
+		s.selAnchor, s.inkCur, s.dragging = -1, nil, false
+		if s.eraseAt(a, pt) {
+			s.erased = true
+		}
+		if t.Kind == TouchUp {
+			if w := s.wordAt(pt); w != nil && !s.erased {
+				for _, h := range a.Store.ForArticle(s.def.ID) {
+					if w.Idx >= h.Start && w.Idx <= h.End {
+						a.Store.Delete(h.ID)
+						s.erased = true
+						break
+					}
+				}
+			}
+			if s.erased {
+				s.erased = false
+				a.Render(RefreshAuto)
+			}
+		}
+		return
+	}
+
 	switch t.Kind {
 	case TouchDown:
 		s.downAt = pt
 		s.dragging = false
-		// strokes starting in the gutter are margin ink, not selection
-		if s.inGutter(pt) {
+		// strokes starting beside the text are margin ink, not selection
+		if s.wordAt(pt) == nil && s.inMargin(a, pt) {
 			s.inkCur = [][2]int{{t.X, t.Y}}
 			s.inkLast = [2]int{t.X, t.Y}
+			s.inkBox = image.Rect(t.X, t.Y, t.X+1, t.Y+1)
 			s.selAnchor = -1
 			return
 		}
@@ -410,7 +624,7 @@ func (s *Article) Touch(a *App, t Touch) {
 
 	case TouchMove:
 		if s.inkCur != nil {
-			x := clamp(t.X, s.gutterX-10, a.W-8)
+			x := clamp(t.X, 6, a.W-6)
 			y := clamp(t.Y, s.top, s.bottom)
 			if abs(x-s.inkLast[0])+abs(y-s.inkLast[1]) < 3 {
 				return // jitter filter
@@ -418,6 +632,7 @@ func (s *Article) Touch(a *App, t Touch) {
 			Line(a.D.Canvas(), s.inkLast[0], s.inkLast[1], x, y, 4, 0)
 			seg := image.Rect(s.inkLast[0], s.inkLast[1], x, y).Canon().Inset(-8)
 			s.inkDirty = s.inkDirty.Union(seg)
+			s.inkBox = s.inkBox.Union(seg)
 			if time.Since(s.inkFlush) >= 60*time.Millisecond {
 				a.D.Refresh(s.inkDirty, RefreshPen)
 				s.inkDirty = image.Rectangle{}
@@ -453,11 +668,19 @@ func (s *Article) Touch(a *App, t Touch) {
 	case TouchUp:
 		if s.inkCur != nil {
 			if len(s.inkCur) > 1 {
-				a.Store.AddMargin(MarginInk{
-					Article: s.def.ID, Page: s.cur,
-					Para:   s.nearestPara(s.inkCur[0][1]),
-					Stroke: s.inkCur,
-				})
+				mi := MarginInk{Article: s.def.ID, Page: s.cur,
+					Para: s.nearestPara(s.inkCur[0][1]), Stroke: s.inkCur}
+				// tie the stroke to the line it sits beside, so it follows
+				// the text through any re-layout
+				if w, ok := s.anchorFor(s.inkCur[0][1]); ok {
+					mi.Anchored, mi.AnchorWord, mi.Para = true, w.Idx, w.Para
+					rel := make([][2]int, len(s.inkCur))
+					for i, p := range s.inkCur {
+						rel[i] = [2]int{p[0], p[1] - w.R.Min.Y}
+					}
+					mi.Stroke = rel
+				}
+				a.Store.AddMargin(mi)
 			}
 			s.inkCur = nil
 			if !s.inkDirty.Empty() {
@@ -465,7 +688,7 @@ func (s *Article) Touch(a *App, t Touch) {
 				s.inkDirty = image.Rectangle{}
 			}
 			// settle pass so A2-rendered ink gets a clean grayscale redraw
-			a.D.Refresh(image.Rect(s.gutterX-16, s.top, a.W, s.bottom), RefreshAuto)
+			a.D.Refresh(s.inkBox.Inset(-12).Intersect(a.D.Bounds()), RefreshAuto)
 			return
 		}
 		if s.dragging && s.selAnchor >= 0 {

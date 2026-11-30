@@ -58,6 +58,18 @@ device and agent tokens.
   finishes are recorded and pushed.
 - Index filters (to read / reading / finished / all, kind, length); a
   designed queue cover on the home stack.
+- **Even margins + margin push**: the text column is centred. Holding the
+  pen's side button and swiping sideways over a paragraph pushes that
+  paragraph's left or right edge in by one tab stop (84px) per swipe — left
+  half of the screen works the left edge, right half the right edge; swipe
+  the other way to pull it back. Stored per paragraph (`shifts.json`, op
+  `para-margin`).
+- **Margin ink is anchored to its line**: a stroke that starts beside the
+  text (not on a word) is ink, tied to the first word of the nearest line, so
+  it follows the text through re-layout. There is no fixed gutter any more.
+- **Eraser end**: rubs out margin ink it passes over; a tap on a highlight
+  removes the highlight; also erases notebook ink.
+- **Books**: chapter headings (level 1–2) start a new page.
 - **Auto-sleep**: suspends after 10 idle minutes (`auto_sleep_min` in
   `config.cfg`; kit default is off, the app turns it on under reubenOS).
   Never while charging.
@@ -179,6 +191,10 @@ device and agent tokens.
 ## 3. Unfinished / untested
 
 ### Never exercised on the device
+- **Eraser, margin push, anchored ink, chapter page breaks**: simulator only.
+  The eraser relies on the kit reporting `Touch.Eraser` for the pen's tail
+  (key 331), which the field notes say works but this app had never used.
+  Every margin push re-paginates the whole document (slow on a long book).
 - **Auto-sleep, the Wi-Fi policy dropping the radio, and the edge swipe**
   were built last and pushed with Wi-Fi "kept on"; none has been watched
   working. The first auto-sleep will also be the first suspend as the main OS.

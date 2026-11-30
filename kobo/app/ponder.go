@@ -218,6 +218,8 @@ func RenderDeckCover(a *App, r image.Rectangle) {
 type InkLayer struct {
 	Area   image.Rectangle // writable region
 	Commit func(stroke [][2]int)
+	Erase  func(x, y int) bool // pen eraser end: remove ink near a point
+	erased bool
 
 	cur   [][2]int
 	last  [2]int
@@ -226,6 +228,17 @@ type InkLayer struct {
 }
 
 func (l *InkLayer) Touch(a *App, t Touch) {
+	if t.Eraser && l.Erase != nil {
+		l.cur = nil
+		if l.Erase(t.X, t.Y) {
+			l.erased = true
+		}
+		if t.Kind == TouchUp && l.erased {
+			l.erased = false
+			a.Render(RefreshAuto)
+		}
+		return
+	}
 	switch t.Kind {
 	case TouchDown:
 		if image.Pt(t.X, t.Y).In(l.Area) {

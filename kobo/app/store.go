@@ -32,12 +32,19 @@ type Highlight struct {
 // anchored to the nearest paragraph (the anchor is what a future gloss
 // pass cares about; the page/coords are what rendering cares about).
 type MarginInk struct {
-	ID        string   `json:"id"`
-	Article   string   `json:"article"`
-	Page      int      `json:"page"`
-	Para      int      `json:"para"` // paragraph index within the article
-	Stroke    [][2]int `json:"stroke"`
-	CreatedAt string   `json:"created_at"`
+	ID      string `json:"id"`
+	Article string `json:"article"`
+	Page    int    `json:"page"`
+	Para    int    `json:"para"` // paragraph index within the article
+	// Anchored ink (Anchored=true): stroke Y values are relative to the top
+	// of the line holding global word AnchorWord, so the ink follows its
+	// paragraph through any re-layout (font size, pushed margins). X stays
+	// absolute — ink lives in the page's margins. Older strokes are absolute
+	// and belong to Page.
+	Anchored   bool     `json:"anchored,omitempty"`
+	AnchorWord int      `json:"anchor_word,omitempty"`
+	Stroke     [][2]int `json:"stroke"`
+	CreatedAt  string   `json:"created_at"`
 }
 
 // PonderInk is one pen stroke on a pondering notebook page.
@@ -70,6 +77,10 @@ type Store struct {
 	Margins    []MarginInk
 	Ponders    []PonderInk
 	Progress   map[string]*Progress
+	// Shifts: per article, per paragraph, how many tab stops the left and
+	// right edges of that paragraph are pushed in — room made beside a
+	// passage for notes (the margin-boosting gesture).
+	Shifts map[string]map[int][2]int
 }
 
 func OpenStore(dir string) *Store {
@@ -86,6 +97,10 @@ func OpenStore(dir string) *Store {
 	load("highlights.json", &s.Highlights)
 	load("margins.json", &s.Margins)
 	load("ponderink.json", &s.Ponders)
+	load("shifts.json", &s.Shifts)
+	if s.Shifts == nil {
+		s.Shifts = map[string]map[int][2]int{}
+	}
 	load("progress.json", &s.Progress)
 	if s.Progress == nil {
 		s.Progress = map[string]*Progress{}
@@ -259,6 +274,54 @@ func (s *Store) MergeServerProgress(article string, block, word int, pct float64
 	archived := p != nil && p.Archived
 	s.Progress[article] = &Progress{Block: block, Word: word, Pct: pct, Finished: finished, TS: ts, Archived: archived}
 	s.flushFile("progress.json", s.Progress)
+}
+
+// Shift returns a paragraph's pushed-in tab stops (left, right).
+func (s *Store) Shift(article string, para int) (int, int) {
+	v := s.Shifts[article][para]
+	return v[0], v[1]
+}
+
+// SetShift records a paragraph's pushed margins and queues it for the server.
+func (s *Store) SetShift(article string, para, left, right int) {
+	if s.Shifts[article] == nil {
+		s.Shifts[article] = map[int][2]int{}
+	}
+	if left == 0 && right == 0 {
+		delete(s.Shifts[article], para)
+	} else {
+		s.Shifts[article][para] = [2]int{left, right}
+	}
+	s.flushFile("shifts.json", s.Shifts)
+	id := fmt.Sprintf("shift-%s-%d", article, para)
+	s.enqueueAny("para-margin", id, map[string]any{
+		"id": id, "article": article, "para": para, "left": left, "right": right,
+		"created_at": time.Now().Format(time.RFC3339),
+	})
+}
+
+// DeleteMargin removes one margin-ink stroke (the pen's eraser end).
+func (s *Store) DeleteMargin(id string) {
+	for i, m := range s.Margins {
+		if m.ID == id {
+			s.Margins = append(s.Margins[:i], s.Margins[i+1:]...)
+			s.flushFile("margins.json", s.Margins)
+			s.enqueueAny("delete-margin", id, map[string]any{"id": id, "article": m.Article})
+			return
+		}
+	}
+}
+
+// DeletePonderInk removes one notebook stroke.
+func (s *Store) DeletePonderInk(id string) {
+	for i, p := range s.Ponders {
+		if p.ID == id {
+			s.Ponders = append(s.Ponders[:i], s.Ponders[i+1:]...)
+			s.flushFile("ponderink.json", s.Ponders)
+			s.enqueueAny("delete-ponder-ink", id, map[string]any{"id": id})
+			return
+		}
+	}
 }
 
 // MergeHighlights adds highlights made on other clients (the web reader).

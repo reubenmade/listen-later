@@ -381,6 +381,19 @@ func (p *Pager) armNotebookInk(a *App) {
 		Commit: func(stroke [][2]int) {
 			a.Store.AddPonderInk(PonderInk{Pondering: pond, Page: pg, Stroke: stroke})
 		},
+		Erase: func(x, y int) bool {
+			hit := false
+			for _, pi := range a.Store.PonderInkFor(pond, pg) {
+				for _, pt := range pi.Stroke {
+					if abs(pt[0]-x) <= 30 && abs(pt[1]-y) <= 30 {
+						a.Store.DeletePonderInk(pi.ID)
+						hit = true
+						break
+					}
+				}
+			}
+			return hit
+		},
 	}
 }
 
