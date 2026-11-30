@@ -11,6 +11,12 @@ func simFeed() {
 		return
 	}
 	json.Unmarshal([]byte(`[
+	 {"id":"c0","agent":"grokbot","agent_name":"GrokBot","kind":"weather","title":"Weather","text":"",
+	  "body":{"place":"Wellington","unit":"C","now":{"temp":14,"condition":"showers","feels_like":11},
+	   "today":{"high":16,"low":9,"rain_chance":70,"summary":"Showers easing by evening, northerly strengthening."},
+	   "hours":[{"time":"12","temp":15,"condition":"showers"},{"time":"14","temp":16,"condition":"rain"},{"time":"16","temp":15,"condition":"cloudy"},{"time":"18","temp":13,"condition":"partly_cloudy"},{"time":"20","temp":11,"condition":"clear"},{"time":"22","temp":10,"condition":"wind"}],
+	   "days":[{"day":"Wed","high":17,"low":10,"condition":"partly_cloudy"},{"day":"Thu","high":19,"low":11,"condition":"clear"},{"day":"Fri","high":15,"low":9,"condition":"storm"},{"day":"Sat","high":12,"low":6,"condition":"snow"},{"day":"Sun","high":14,"low":8,"condition":"fog"}],
+	   "updated":"07:10"},"actions":["dismiss"]},
 	 {"id":"c1","agent":"grokbot","agent_name":"GrokBot","kind":"brief","title":"Morning","text":"",
 	  "body":{"text":"Two things worth your attention today: the council meeting moved to 3pm, and the fraud thread has a new piece that contradicts the one you highlighted on Sunday."},"actions":["dismiss"]},
 	 {"id":"c2","agent":"grokbot","agent_name":"GrokBot","kind":"agenda","title":"Today","text":"",

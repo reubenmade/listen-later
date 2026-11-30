@@ -63,6 +63,13 @@ type cardBody struct {
 	Question  string   `json:"question"`
 	Choices   []string `json:"choices"`
 	AllowText bool     `json:"allow_text"`
+	// weather
+	Place   string   `json:"place"`
+	Now     *wxNow   `json:"now"`
+	Today   *wxToday `json:"today"`
+	Hours   []wxHour `json:"hours"`
+	Days    []wxDay  `json:"days"`
+	Updated string   `json:"updated"`
 }
 
 var (
@@ -359,6 +366,8 @@ func (d *Dashboard) drawCard(a *App, card *Card, y int) int {
 			})
 		}
 		y += Small.Line + 24
+	case "weather":
+		y = drawWeather(c, &b, x0, x1, y+4)
 	default: // "brief", and any kind this build does not know
 		text := b.Text
 		if text == "" {
