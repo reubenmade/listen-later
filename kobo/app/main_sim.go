@@ -226,6 +226,19 @@ func main() {
 		}
 	}
 	d.Snap("wifi-password")
+	if kb, ok := a.modal.(*Keyboard); ok { // dictation: mic on, mic off, the words land in the field
+		for _, k := range kb.keys {
+			if k.Code == "mic" {
+				a.Dispatch(Touch{Kind: TouchDown, X: k.R.Min.X + 10, Y: k.R.Min.Y + 10})
+				a.DrainAsync()
+				d.Snap("mic-listening")
+				a.Dispatch(Touch{Kind: TouchDown, X: k.R.Min.X + 10, Y: k.R.Min.Y + 10})
+				a.DrainAsync()
+				d.Snap("mic-text")
+				break
+			}
+		}
+	}
 	a.CloseModal()
 	wp.close(a)
 

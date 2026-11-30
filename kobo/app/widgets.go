@@ -62,6 +62,10 @@ type Keyboard struct {
 	keys   []*kbKey
 	caps   bool
 	sym    bool // the symbols layer is showing
+	// dictation: 0 idle, 1 the microphone is coming up, 2 listening,
+	// 3 waiting for the words
+	micPhase  int
+	micStatus string
 }
 
 type kbKey struct {
@@ -99,14 +103,19 @@ func (k *Keyboard) layout(a *App) {
 		}
 		y += kh + pad
 	}
-	// Bottom row: shift, symbols, space, backspace, cancel, done
-	bw := (a.W - pad*7) / 6
-	x := pad
+	// Bottom row: shift, symbols, (mic,) space, backspace, cancel, done
 	symLabel := "#+="
 	if k.sym {
 		symLabel = "abc"
 	}
-	for _, sp := range [][2]string{{"aA", "shift"}, {symLabel, "sym"}, {"space", "space"}, {"del", "bksp"}, {"cancel", "cancel"}, {"DONE", "done"}} {
+	bottom := [][2]string{{"aA", "shift"}, {symLabel, "sym"}}
+	if Mic != nil && Mic.Available() {
+		bottom = append(bottom, [2]string{"mic", "mic"})
+	}
+	bottom = append(bottom, [][2]string{{"space", "space"}, {"del", "bksp"}, {"cancel", "cancel"}, {"DONE", "done"}}...)
+	bw := (a.W - pad*(len(bottom)+1)) / len(bottom)
+	x := pad
+	for _, sp := range bottom {
 		k.keys = append(k.keys, &kbKey{R: image.Rect(x, y, x+bw, y+kh), Label: sp[0], Code: sp[1]})
 		x += bw + pad
 	}
@@ -120,7 +129,7 @@ func (k *Keyboard) Render(a *App) {
 	c := a.D.Canvas()
 	FillRect(c, k.rect, 255)
 	HLine(c, 0, a.W, k.rect.Min.Y, 5, 0)
-	DrawStringTop(c, H2, k.Title, 30, k.rect.Min.Y+16, 0)
+	k.drawTitle(a)
 	fr := k.fieldRect(a)
 	StrokeRect(c, fr, 2, 0)
 	txt := k.Text
@@ -133,10 +142,92 @@ func (k *Keyboard) Render(a *App) {
 		if k.caps && key.Code != "shift" && len(key.Code) == 1 {
 			lbl = strings.ToUpper(lbl)
 		}
-		StrokeRect(c, key.R, 2, 0)
+		g := uint8(0)
+		if key.Code == "mic" && k.micPhase == 2 { // live: the key is filled
+			FillRect(c, key.R, 0)
+			g = 255
+		} else {
+			StrokeRect(c, key.R, 2, 0)
+		}
 		tw := Measure(Key, lbl)
-		DrawString(c, Key, lbl, key.R.Min.X+(key.R.Dx()-tw)/2, key.R.Min.Y+(key.R.Dy()+Key.Asc)/2-4, 0)
+		DrawString(c, Key, lbl, key.R.Min.X+(key.R.Dx()-tw)/2, key.R.Min.Y+(key.R.Dy()+Key.Asc)/2-4, g)
 	}
+}
+
+// titleRect is the strip above the text field: the title, or what the
+// microphone is doing.
+func (k *Keyboard) titleRect(a *App) image.Rectangle {
+	return image.Rect(0, k.rect.Min.Y+8, a.W, k.rect.Min.Y+60)
+}
+
+func (k *Keyboard) drawTitle(a *App) {
+	c := a.D.Canvas()
+	FillRect(c, k.titleRect(a), 255)
+	line := k.Title
+	if k.micStatus != "" {
+		line = k.micStatus
+	}
+	DrawStringTop(c, H2, fitText(H2, line, a.W-60), 30, k.rect.Min.Y+16, 0)
+}
+
+// micShow updates the status line and the mic key.
+func (k *Keyboard) micShow(a *App, phase int, status string) {
+	k.micPhase, k.micStatus = phase, status
+	if a.modal != Modal(k) {
+		return
+	}
+	k.Render(a)
+	a.D.Refresh(k.rect, RefreshAuto)
+}
+
+// micTap: the mic key starts a dictation, finishes one, or calls one off
+// while the microphone is still coming up.
+func (k *Keyboard) micTap(a *App) {
+	switch k.micPhase {
+	case 0:
+		k.micShow(a, 1, micStatus("starting"))
+		Mic.Start(a, func(s string) {
+			if k.micPhase != 1 && k.micPhase != 2 {
+				return // called off, or already finishing
+			}
+			phase := 1
+			if strings.HasPrefix(s, "listening") {
+				phase = 2
+			}
+			if strings.HasPrefix(s, "error") {
+				Mic.Cancel()
+				phase = 0
+			}
+			k.micShow(a, phase, micStatus(s))
+		})
+	case 1:
+		Mic.Cancel()
+		k.micShow(a, 0, "")
+	case 2:
+		k.micShow(a, 3, "Transcribing…")
+		Mic.Stop(a, func(text string, err error) {
+			switch {
+			case err != nil:
+				k.micShow(a, 0, "Mic: "+shortErr(err))
+			case text == "":
+				k.micShow(a, 0, "Mic: heard nothing")
+			default:
+				if k.Text != "" && !strings.HasSuffix(k.Text, " ") {
+					k.Text += " "
+				}
+				k.Text += text
+				k.micShow(a, 0, "")
+			}
+		})
+	}
+}
+
+// micEnd calls off any dictation when the keyboard goes away.
+func (k *Keyboard) micEnd() {
+	if k.micPhase != 0 && Mic != nil {
+		Mic.Cancel()
+	}
+	k.micPhase = 0
 }
 
 // Type takes a key press from an external keyboard: text goes in, Enter
@@ -144,10 +235,12 @@ func (k *Keyboard) Render(a *App) {
 func (k *Keyboard) Type(a *App, text, key string) {
 	switch key {
 	case "enter":
+		k.micEnd()
 		a.CloseModal()
 		k.OnDone(strings.TrimSpace(k.Text))
 		return
 	case "esc":
+		k.micEnd()
 		a.CloseModal()
 		k.OnDone("")
 		return
@@ -202,11 +295,16 @@ func (k *Keyboard) Touch(a *App, t Touch) {
 			if len(k.Text) > 0 {
 				k.Text = k.Text[:len(k.Text)-1]
 			}
+		case "mic":
+			k.micTap(a)
+			return
 		case "cancel":
+			k.micEnd()
 			a.CloseModal()
 			k.OnDone("")
 			return
 		case "done":
+			k.micEnd()
 			a.CloseModal()
 			k.OnDone(strings.TrimSpace(k.Text))
 			return

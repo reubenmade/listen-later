@@ -167,6 +167,7 @@ func main() {
 	LoadReaderSettings(filepath.Join(base, "data"))
 	LoadFooter(filepath.Join(base, "data"))
 	LoadWifiPolicy(filepath.Join(base, "data"))
+	initMic(base)
 	if os.Getenv("REUBENOS") != "" && !cfg.AutoSleepSet {
 		cfg.AutoSleepMin = 10 // a main OS that never sleeps is a flat battery
 	}
