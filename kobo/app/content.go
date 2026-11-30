@@ -44,7 +44,27 @@ type ArticleDef struct {
 	Mins     int    // read time
 	Dek      string // one-line summary for the index
 	Paras    []string
-	FigAfter map[int]int // paragraph index -> figure style
+	FigAfter map[int]int // paragraph index -> figure style (built-in demo articles)
+
+	// Synced documents (library.go). Paragraph N is server block N.
+	Kind   string         // "article" | "book"
+	Kinds  []string       // per paragraph: "p" | "h" | "li" | "quote" | "img" (nil = all "p")
+	Levels []int          // heading level per paragraph (0 if not a heading)
+	Imgs   map[int]string // paragraph index -> downloaded image file
+	Words  int
+	TOC    []tocEntry
+}
+
+type tocEntry struct {
+	Block int    `json:"block"`
+	Title string `json:"title"`
+}
+
+func (d *ArticleDef) kindOf(pi int) string {
+	if pi < len(d.Kinds) && d.Kinds[pi] != "" {
+		return d.Kinds[pi]
+	}
+	return "p"
 }
 
 // IndexCategory is one page of the reading-queue index.

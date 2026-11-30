@@ -13,6 +13,16 @@ import (
 
 var indexNumerals = []string{"ONE", "TWO", "THREE", "FOUR", "FIVE"}
 
+// indexChip is a tappable filter word in the index's filter line.
+type indexChip struct {
+	R   image.Rectangle
+	Set func()
+}
+
+// indexChips are the filter targets on the visible index page (the pager
+// checks them before the entries).
+var indexChips []indexChip
+
 // indexHit records a tappable article entry laid out on the current page.
 type indexHit struct {
 	R   image.Rectangle
@@ -33,7 +43,7 @@ func RenderIndexPage(a *App, pi int, r image.Rectangle) []indexHit {
 	title := "THE READING QUEUE"
 	DrawTracked(c, H1, title, cx-MeasureTracked(H1, title, 8)/2, y, 0, 8)
 	y += H1.Line + 6
-	sub := strings.ToUpper(time.Now().Format("Monday 2 January 2006")) + fmt.Sprintf("  ·  %d ARTICLES HELD", len(articles))
+	sub := strings.ToUpper(time.Now().Format("Monday 2 January 2006")) + fmt.Sprintf("  ·  %d OF %d SHOWN", shownCount(), len(articles))
 	DrawTracked(c, Small, sub, cx-MeasureTracked(Small, sub, 3)/2, y, 60, 3)
 	y += Small.Line + 18
 
@@ -42,22 +52,56 @@ func RenderIndexPage(a *App, pi int, r image.Rectangle) []indexHit {
 	HLine(c, m, rm, y+8, 1, 0)
 	y += 34
 
-	// category head
-	no := fmt.Sprintf("№ %d", pi+1)
-	label := strings.ToUpper(cat.Label)
-	DrawStringTop(c, H2, no, m, y, 0)
-	DrawTracked(c, H2, label, m+Measure(H2, no)+28, y, 0, 4)
+	// filter line: two groups of words; the active one in each is black and
+	// underlined, the rest grey. Tap a word to switch.
+	indexChips = nil
+	fx := m
+	chip := func(label string, on bool, set func()) {
+		w := MeasureTracked(Small, label, 2)
+		g := uint8(150)
+		if on {
+			g = 0
+			HLine(c, fx, fx+w, y+Small.Line-2, 3, 0)
+		}
+		DrawTracked(c, Small, label, fx, y, g, 2)
+		indexChips = append(indexChips, indexChip{image.Rect(fx-11, y-22, fx+w+11, y+Small.Line+22), set})
+		fx += w + 22
+	}
+	for _, o := range []struct{ id, label string }{{"open", "TO READ"}, {"reading", "READING"}, {"done", "FINISHED"}, {"all", "ALL"}} {
+		o := o
+		chip(o.label, libFilter.Status == o.id, func() { libFilter.Status = o.id })
+	}
+	fx += 18
+	for _, o := range []struct{ id, label string }{{"all", "ANY"}, {"article", "ARTICLES"}, {"book", "BOOKS"}} {
+		o := o
+		chip(o.label, libFilter.Kind == o.id, func() { libFilter.Kind = o.id })
+	}
+	fx += 18
+	for _, o := range []struct{ id, label string }{{"short", "SHORT"}, {"long", "LONG"}} {
+		o := o
+		chip(o.label, libFilter.Length == o.id, func() {
+			if libFilter.Length == o.id {
+				libFilter.Length = "any" // tap again to clear
+			} else {
+				libFilter.Length = o.id
+			}
+		})
+	}
 	numeral := func(i int) string {
 		if i < len(indexNumerals) {
 			return indexNumerals[i]
 		}
 		return fmt.Sprint(i + 1)
 	}
-	pageWord := "PAGE " + numeral(pi) + " OF " + numeral(len(indexPages)-1)
-	DrawTracked(c, Small, pageWord, rm-MeasureTracked(Small, pageWord, 3), y+8, 110, 3)
-	y += H2.Line + 8
+	y += Small.Line + 20
 	HLine(c, m, rm, y, 1, 0)
 	y += 26
+	_ = numeral
+
+	if len(cat.Articles) == 0 {
+		msg := "Nothing matches this filter."
+		DrawStringTop(c, BodyIt, msg, cx-Measure(BodyIt, msg)/2, y+120, 90)
+	}
 
 	var hits []indexHit
 	for slot, ai := range cat.Articles {
@@ -65,7 +109,7 @@ func RenderIndexPage(a *App, pi int, r image.Rectangle) []indexHit {
 		top := y
 
 		// entry number, hanging in the left
-		num := fmt.Sprintf("%02d", ai+1)
+		num := fmt.Sprintf("%02d", pi*4+slot+1)
 		DrawStringTop(c, H2, num, m, y+6, 150)
 
 		tx := m + 76
@@ -81,7 +125,17 @@ func RenderIndexPage(a *App, pi int, r image.Rectangle) []indexHit {
 		nHl := len(a.Store.ForArticle(art.ID))
 		nInk := len(a.Store.MarginForArticle(art.ID))
 		status := "unread"
+		if st, pct := statusOf(a.Store, art.ID); st == "done" {
+			status = "finished"
+		} else if st == "reading" {
+			status = fmt.Sprintf("%d%% read", int(pct*100+0.5))
+		}
+		if art.Kind == "book" {
+			status = "book  ·  " + status
+		}
 		switch {
+		case nHl+nInk > 0 && status != "unread":
+			status += fmt.Sprintf("  ·  %d notes", nHl+nInk)
 		case nHl > 0 && nInk > 0:
 			status = fmt.Sprintf("%d highlights · %d margin notes", nHl, nInk)
 		case nHl > 0:
@@ -105,7 +159,7 @@ func RenderIndexPage(a *App, pi int, r image.Rectangle) []indexHit {
 	HLine(c, m, rm, y-16, 1, 0)
 	// footer: the other categories as a "continued" line — or, when the
 	// pages are just one long list, where we are in it
-	cont := fmt.Sprintf("PAGE %d OF %d  ·  NEWEST FIRST", pi+1, len(indexPages))
+	cont := fmt.Sprintf("PAGE %d OF %d  ·  IN PROGRESS FIRST, THEN NEWEST", pi+1, len(indexPages))
 	var others []string
 	seen := map[string]bool{cat.Label: true}
 	for _, p := range indexPages {

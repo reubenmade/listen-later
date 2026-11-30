@@ -261,7 +261,7 @@ run)
         die "Nickel is down but no dev session owns the device (app launched from NickelMenu?). Exit it on the device, then retry." ;;
     *) die "unexpected reply from device: $how" ;;
     esac
-    [ "$follow" = "-f" ] && exec kssh "tail -n 20 -f $ADDS/$app/log.log"
+    if [ "$follow" = "-f" ]; then exec kssh "tail -n 20 -f $ADDS/$app/log.log"; fi
     ;;
 
 push)

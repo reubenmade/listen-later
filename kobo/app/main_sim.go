@@ -26,8 +26,9 @@ func main() {
 	store := OpenStore(out + "/data")
 	// KOBO_LIBRARY=<data dir> renders a real synced library (a copy of the
 	// device's data/ dir, or one filled by the sync test) instead of the mocks.
+	LoadReaderSettings(out + "/data")
 	if lib := os.Getenv("KOBO_LIBRARY"); lib != "" {
-		LoadLibrary(lib)
+		LoadLibrary(lib, store)
 	}
 	a := NewApp(d, store)
 	a.stack = append(a.stack, NewPager())
@@ -87,6 +88,25 @@ func main() {
 	// ---- open the first article, read, annotate
 	tap(632, 560)
 	d.Snap("article-p1")
+
+	// document menu (tap the running head) -> reading layout -> bigger text,
+	// then back to the default so the rest of the scenario lays out the same
+	tap(900, 100)
+	d.Snap("doc-menu")
+	if ls, ok := a.modal.(*ListSheet); ok {
+		r := ls.btns[1].R
+		tap(r.Min.X+60, r.Min.Y+40)
+	}
+	d.Snap("layout-panel")
+	if lp, ok := a.modal.(*LayoutPanel); ok {
+		plus, minus, done := lp.btns[5].R, lp.btns[4].R, lp.btns[0].R
+		tap(plus.Min.X+40, plus.Min.Y+40)
+		tap(plus.Min.X+40, plus.Min.Y+40)
+		d.Snap("layout-bigger")
+		tap(minus.Min.X+40, minus.Min.Y+40)
+		tap(minus.Min.X+40, minus.Min.Y+40)
+		tap(done.Min.X+40, done.Min.Y+30)
+	}
 	press(nextBtn)
 	d.Snap("article-p2")
 	press(prevBtn)
@@ -151,7 +171,7 @@ func main() {
 	d.Snap("control-center")
 	drag(200, 440, 1000, 440, 6)
 	d.Snap("control-brightness")
-	tap(632, 1008) // Restart -> "tap again to confirm"
+	tap(790, 1008) // Restart -> "tap again to confirm"
 	d.Snap("control-confirm")
 	tap(632, 1400) // outside the panel closes it
 	d.Snap("control-closed")

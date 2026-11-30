@@ -231,8 +231,8 @@ func (cc *ControlCenter) Render(a *App) {
 
 	// power row
 	by := 960
-	bw := (a.W - 2*ccM - 2*gap) / 3
-	labels := []struct{ key, text string }{{"sync", "Sync now"}, {"restart", "Restart"}, {"off", "Power off"}}
+	bw := (a.W - 2*ccM - 3*gap) / 4
+	labels := []struct{ key, text string }{{"sync", "Sync now"}, {"layout", "Layout"}, {"restart", "Restart"}, {"off", "Power off"}}
 	for i, l := range labels {
 		l := l
 		b := &Button{R: image.Rect(ccM+i*(bw+gap), by, ccM+i*(bw+gap)+bw, by+96), Label: l.text}
@@ -242,9 +242,11 @@ func (cc *ControlCenter) Render(a *App) {
 				b.Label = "Syncing…"
 			}
 			b.OnTap = func() { a.CloseModal(); a.StartSync(true) }
+		case "layout":
+			b.OnTap = func() { a.ShowModal(NewLayoutPanel(a)) }
 		default:
 			if cc.confirm == l.key {
-				b.Label, b.Fill, b.Bold = "Tap again to confirm", true, true
+				b.Label, b.Fill, b.Bold = "Confirm?", true, true
 			}
 			b.OnTap = func() {
 				if cc.confirm != l.key {

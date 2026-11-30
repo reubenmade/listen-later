@@ -93,6 +93,9 @@ func (h *handler) Step() {
 }
 
 func (h *handler) SleepScreen(c *image.RGBA) {
+	if h.app.Background != nil {
+		h.app.Background() // the sitting ends when the cover closes
+	}
 	b := c.Bounds()
 	FillRect(c, b, 255)
 	DrawStringTop(c, H1, "reubenOS", 80, b.Dy()/2-90, 0)
@@ -101,6 +104,9 @@ func (h *handler) SleepScreen(c *image.RGBA) {
 }
 
 func (h *handler) ExitScreen(c *image.RGBA) {
+	if h.app.Background != nil {
+		h.app.Background()
+	}
 	b := c.Bounds()
 	FillRect(c, b, 255)
 	DrawStringTop(c, H1, "Switching to Kobo", 80, b.Dy()/2-80, 0)
@@ -122,10 +128,11 @@ func main() {
 	InitFonts()
 	loadPonderAssets()
 	Sync = SyncConfig{Server: cfg.Str("server", ""), Token: cfg.Str("token", ""), Device: cfg.Str("device", "kobo")}
-	LoadLibrary(filepath.Join(base, "data"))
+	LoadReaderSettings(filepath.Join(base, "data"))
 
 	kit.Run(cfg, base, func(rt *kit.Runtime) kit.Handler {
 		store := OpenStore(filepath.Join(base, "data"))
+		LoadLibrary(filepath.Join(base, "data"), store)
 		app := NewApp(kitDisplay{rt}, store)
 		app.OnSleep = rt.RequestSleep
 		return &handler{rt: rt, app: app}

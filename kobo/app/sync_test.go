@@ -20,6 +20,11 @@ func TestSyncRoundTrip(t *testing.T) {
 	}
 	Sync = SyncConfig{Server: server, Token: token, Device: "gotest"}
 	dir := t.TempDir()
+	if keep := os.Getenv("KOBO_TEST_DIR"); keep != "" { // leave the synced library behind for the sim
+		os.RemoveAll(keep)
+		os.MkdirAll(keep, 0755)
+		dir = keep
+	}
 	store := OpenStore(dir)
 
 	// First sync: pulls the queue.
@@ -30,7 +35,7 @@ func TestSyncRoundTrip(t *testing.T) {
 	if res.Total == 0 || res.Fetched != res.Total {
 		t.Fatalf("first sync: %+v (want every article fetched)", res)
 	}
-	if n := LoadLibrary(dir); n != res.Total {
+	if n := LoadLibrary(dir, store); n != res.Total {
 		t.Fatalf("LoadLibrary = %d, want %d", n, res.Total)
 	}
 	art := articles[0]

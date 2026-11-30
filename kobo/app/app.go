@@ -76,6 +76,13 @@ type App struct {
 	syncing     bool
 	LastSync    time.Time
 	LastSyncErr error
+	// OnDocMenu opens the menu for the document being read.
+	OnDocMenu func()
+	// OnLayoutChange re-flows open documents after a reader-settings change.
+	OnLayoutChange func()
+	// Background is called when the user stops looking: before suspend and
+	// before exit. Reading sessions close here.
+	Background func()
 	// OnSleep suspends the device (set by the device backend; nil in the sim).
 	OnSleep func()
 }

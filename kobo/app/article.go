@@ -1,11 +1,18 @@
 package main
 
 import (
+	"fmt"
 	"image"
 	"image/color"
+	"image/draw"
+	_ "image/jpeg"
+	_ "image/png"
 	"log"
+	"os"
 	"strings"
 	"time"
+
+	xdraw "golang.org/x/image/draw"
 )
 
 // pageWord is a laid-out word carrying its global index in the article
@@ -13,13 +20,16 @@ import (
 // (so margin ink can anchor to the paragraph beside it).
 type pageWord struct {
 	Word
-	Idx  int
-	Para int
+	Idx    int
+	Para   int
+	Style  uint8 // 0 body, 1 heading, 2 list item, 3 quote
+	Bullet bool  // first word of a list item: draw the bullet before it
 }
 
 type figPlace struct {
 	R     image.Rectangle
 	Style int
+	Path  string // a synced image file (Style is ignored)
 }
 
 type page struct {
@@ -53,22 +63,39 @@ type Article struct {
 	inkLast  [2]int
 	inkDirty image.Rectangle
 	inkFlush time.Time
+
+	imgCache map[string]*image.RGBA // scaled figures, by file
+	nWords   int                    // total words (for percent read)
 }
 
 const figHeight = 420
 const gutterW = 210 // margin-ink gutter width
 
 func NewArticle(a *App, def ArticleDef) *Article {
-	s := &Article{def: def, m: 70, top: 150, selAnchor: -1, selCur: -1}
+	applyReader()
+	s := &Article{def: def, m: rdMarginPx[RS.Margin], top: 150, selAnchor: -1, selCur: -1,
+		imgCache: map[string]*image.RGBA{}}
 	s.bottom = a.H - ChromeH - 20
 	s.gutterX = a.W - gutterW - 20
 	s.textW = s.gutterX - s.m - 28
+	t0 := time.Now()
 	s.paginate(a)
+	if d := time.Since(t0); d > 200*time.Millisecond {
+		log.Printf("article: paginated %q: %d pages, %d words in %s", def.Title, len(s.pages), s.nWords, d.Round(time.Millisecond))
+	}
 	return s
 }
 
-// paginate flows paragraphs (and figures) into pages, keeping global word
-// indexes for highlight addressing.
+const (
+	liIndent    = 46
+	quoteIndent = 40
+)
+
+// paginate flows paragraphs (headings, list items, quotes, figures) into
+// pages. Every word keeps its GLOBAL index — its position among all the
+// whitespace-separated words of the document's text blocks, figures counting
+// for none — so highlights survive any re-layout and mean the same thing on
+// every client.
 func (s *Article) paginate(a *App) {
 	s.pages = nil
 	cur := page{}
@@ -80,20 +107,81 @@ func (s *Article) paginate(a *App) {
 		y = s.top
 	}
 	for pi, para := range s.def.Paras {
-		words, endY := LayoutWords(Body, para, s.m, y, s.textW)
+		kind := s.def.kindOf(pi)
+
+		if kind == "img" {
+			path := s.def.Imgs[pi]
+			if path == "" {
+				continue // decorative or not downloaded: no words, no space
+			}
+			w, h := imageSize(path)
+			if w == 0 {
+				continue
+			}
+			fw := min(s.textW, w)
+			fh := h * fw / w
+			if maxH := s.bottom - s.top; fh > maxH {
+				fh = maxH
+				fw = w * fh / h
+			}
+			if y+fh > s.bottom && len(cur.words)+len(cur.figs) > 0 {
+				newPage()
+			}
+			x := s.m + (s.textW-fw)/2
+			cur.figs = append(cur.figs, figPlace{R: image.Rect(x, y, x+fw, y+fh), Path: path})
+			y += fh + rdBody.Line/2
+			continue
+		}
+
+		face, x, w, style := rdBody, s.m, s.textW, uint8(0)
+		switch kind {
+		case "h":
+			face, style = rdHead, 1
+			if len(cur.words) > 0 {
+				y += rdBody.Line / 3 // air above a heading
+			}
+			// a heading must not be the last thing on a page
+			if y+face.Line*2+rdBody.Line*2 > s.bottom && len(cur.words)+len(cur.figs) > 0 {
+				newPage()
+			}
+		case "li":
+			x, w, style = s.m+liIndent, s.textW-liIndent, 2
+		case "quote":
+			x, w, style = s.m+quoteIndent, s.textW-quoteIndent, 3
+		}
+		add := func(words []Word, n int) {
+			for i := 0; i < n; i++ {
+				cur.words = append(cur.words, pageWord{Word: words[i], Idx: gw, Para: pi, Style: style})
+				gw++
+			}
+		}
+		first := len(cur.words)
+		markBullet := func(start int) {
+			if kind == "li" && start < len(cur.words) {
+				cur.words[start].Bullet = true
+			}
+		}
+
+		words, endY := LayoutWords(face, para, x, y, w)
 		if endY > s.bottom && len(cur.words)+len(cur.figs) > 0 {
 			newPage()
-			words, endY = LayoutWords(Body, para, s.m, y, s.textW)
+			first = 0
+			words, endY = LayoutWords(face, para, x, y, w)
 		}
-		// If a single paragraph still overflows, split it word by word.
-		if endY > s.bottom {
+		if endY <= s.bottom {
+			add(words, len(words))
+			markBullet(first)
+			y = endY + face.Line/2
+		} else {
+			// A paragraph taller than a page: split it word by word.
 			fields := strings.Fields(para)
 			taken := 0
+			bulleted := false
 			for taken < len(fields) {
-				words, endY = LayoutWords(Body, strings.Join(fields[taken:], " "), s.m, y, s.textW)
+				words, _ = LayoutWords(face, strings.Join(fields[taken:], " "), x, y, w)
 				n := 0
-				for _, w := range words {
-					if w.R.Max.Y > s.bottom {
+				for _, wd := range words {
+					if wd.R.Max.Y > s.bottom {
 						break
 					}
 					n++
@@ -102,46 +190,95 @@ func (s *Article) paginate(a *App) {
 					newPage()
 					continue
 				}
-				for i := 0; i < n; i++ {
-					cur.words = append(cur.words, pageWord{words[i], gw, pi})
-					gw++
+				start := len(cur.words)
+				add(words, n)
+				if !bulleted {
+					markBullet(start)
+					bulleted = true
 				}
 				taken += n
 				if taken < len(fields) {
 					newPage()
 				} else {
-					y = words[n-1].R.Max.Y + Body.Line/2
+					y = words[n-1].R.Max.Y + face.Line/2
 				}
 			}
-		} else {
-			for _, w := range words {
-				cur.words = append(cur.words, pageWord{w, gw, pi})
-				gw++
-			}
-			y = endY + Body.Line/2
 		}
-		if style, ok := s.def.FigAfter[pi]; ok {
+		if fig, ok := s.def.FigAfter[pi]; ok {
 			if y+figHeight > s.bottom {
 				newPage()
 			}
-			cur.figs = append(cur.figs, figPlace{image.Rect(s.m, y, a.W-s.m, y+figHeight), style})
-			y += figHeight + Body.Line
+			cur.figs = append(cur.figs, figPlace{R: image.Rect(s.m, y, a.W-s.m, y+figHeight), Style: fig})
+			y += figHeight + rdBody.Line
 		}
 	}
 	if len(cur.words)+len(cur.figs) > 0 {
 		s.pages = append(s.pages, cur)
 	}
+	if len(s.pages) == 0 {
+		s.pages = []page{{}}
+	}
+	s.nWords = gw
+}
+
+// blockAt is the paragraph (server block) at the top of a page — the
+// medium-independent reading position.
+func (s *Article) blockAt(pg int) int {
+	pg = clamp(pg, 0, len(s.pages)-1)
+	if w := s.pages[pg].words; len(w) > 0 {
+		return w[0].Para
+	}
+	return 0
+}
+
+// pageForBlock is the page on which a paragraph starts (or the nearest
+// earlier text, for a block that has none of its own).
+func (s *Article) pageForBlock(block int) int {
+	best := 0
+	for i, pg := range s.pages {
+		if len(pg.words) == 0 {
+			continue
+		}
+		if pg.words[0].Para > block {
+			break
+		}
+		best = i
+	}
+	return best
+}
+
+// pct is the fraction of the document's words before page pg.
+func (s *Article) pct(pg int) float64 {
+	if s.nWords == 0 {
+		return 0
+	}
+	pg = clamp(pg, 0, len(s.pages)-1)
+	if w := s.pages[pg].words; len(w) > 0 {
+		return float64(w[0].Idx) / float64(s.nWords)
+	}
+	return 0
+}
+
+// wordSpan is the global word range [first, last] shown on page pg.
+func (s *Article) wordSpan(pg int) (int, int) {
+	pg = clamp(pg, 0, len(s.pages)-1)
+	w := s.pages[pg].words
+	if len(w) == 0 {
+		return 0, 0
+	}
+	return w[0].Idx, w[len(w)-1].Idx
 }
 
 func (s *Article) Render(a *App) {
 	c := a.D.Canvas()
 	// header: running head, newspaper style
 	DrawStatusBar(a)
-	head := strings.ToUpper(s.def.Title)
-	DrawTracked(c, Small, head, s.m, StatusBarH+22, 70, 2)
-	by := strings.ToUpper(s.def.Byline)
-	DrawTracked(c, Small, by, a.W-s.m-MeasureTracked(Small, by, 2), StatusBarH+22, 110, 2)
-	HLine(c, s.m, a.W-s.m, StatusBarH+H2.Line+28, 3, 0)
+	hm := 70 // the running head keeps its own margins whatever the text uses
+	head := fitText(Small, strings.ToUpper(s.def.Title), a.W/2)
+	DrawTracked(c, Small, head, hm, StatusBarH+22, 70, 2)
+	by := fmt.Sprintf("%s   ·   %d%%   ·   MENU", strings.ToUpper(fitText(Small, s.def.Byline, 320)), int(s.pct(s.cur)*100+0.5))
+	DrawTracked(c, Small, by, a.W-hm-MeasureTracked(Small, by, 2), StatusBarH+22, 110, 2)
+	HLine(c, hm, a.W-hm, StatusBarH+H2.Line+28, 3, 0)
 
 	// margin-ink gutter: a faint dotted rule marks where text ends and
 	// the writable margin begins
@@ -152,6 +289,12 @@ func (s *Article) Render(a *App) {
 	p := s.pages[s.cur]
 	// figures first (words never overlap them)
 	for _, f := range p.figs {
+		if f.Path != "" {
+			if img := s.figure(f); img != nil {
+				draw.Draw(c, f.R, img, image.Point{}, draw.Src)
+			}
+			continue
+		}
 		drawFigure(c, f.R, f.Style)
 	}
 	// words + saved highlights: colour highlights fill the text background,
@@ -175,8 +318,18 @@ func (s *Article) Render(a *App) {
 		if bg != nil {
 			FillRGB(c, w.R, *bg)
 		}
-		space := Measure(Body, " ")
-		DrawString(c, Body, w.S, w.R.Min.X+space/2, w.B, 0)
+		face := rdBody
+		if w.Style == 1 {
+			face = rdHead
+		}
+		space := Measure(face, " ")
+		DrawString(c, face, w.S, w.R.Min.X+space/2, w.B, 0)
+		if w.Bullet {
+			fillCircle(c, s.m+liIndent/2, w.B-rdBody.Asc/3, 5, 0)
+		}
+		if w.Style == 3 { // quote: a rule down the left of every line
+			FillRect(c, image.Rect(s.m+10, w.R.Min.Y, s.m+15, w.R.Max.Y), 120)
+		}
 		if underline {
 			HLine(c, w.R.Min.X, w.R.Max.X, w.B+8, 5, 0)
 		}
@@ -331,8 +484,51 @@ func (s *Article) Touch(a *App, t Touch) {
 				}
 			}
 		}
+		// a tap on the running head opens the document menu
+		if pt.Y > StatusBarH && pt.Y < s.top-24 && a.OnDocMenu != nil {
+			a.OnDocMenu()
+		}
 		// no edge-tap page turns: paging belongs to the physical buttons
 	}
+}
+
+// imageSize reads a figure's pixel size without decoding it.
+func imageSize(path string) (int, int) {
+	f, err := os.Open(path)
+	if err != nil {
+		return 0, 0
+	}
+	defer f.Close()
+	cfg, _, err := image.DecodeConfig(f)
+	if err != nil {
+		return 0, 0
+	}
+	return cfg.Width, cfg.Height
+}
+
+// figure returns a placed image scaled to its box, decoding on first use. A
+// handful are kept: paging back and forth must not re-decode every time.
+func (s *Article) figure(f figPlace) *image.RGBA {
+	if img, ok := s.imgCache[f.Path]; ok {
+		return img
+	}
+	file, err := os.Open(f.Path)
+	if err != nil {
+		return nil
+	}
+	defer file.Close()
+	src, _, err := image.Decode(file)
+	if err != nil {
+		log.Printf("article: figure %s: %v", f.Path, err)
+		return nil
+	}
+	dst := image.NewRGBA(image.Rect(0, 0, f.R.Dx(), f.R.Dy()))
+	xdraw.ApproxBiLinear.Scale(dst, dst.Bounds(), src, src.Bounds(), xdraw.Src, nil)
+	if len(s.imgCache) >= 6 {
+		s.imgCache = map[string]*image.RGBA{}
+	}
+	s.imgCache[f.Path] = dst
+	return dst
 }
 
 // invertSel inverts words in [lo,hi] on the canvas and refreshes them (DU).

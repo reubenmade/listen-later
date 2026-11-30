@@ -42,16 +42,42 @@ var Sync SyncConfig
 func (c SyncConfig) Enabled() bool { return c.Server != "" && c.Token != "" }
 
 type SyncResult struct {
-	Pushed, Rejected int // ops stored / parked
-	Fetched          int // article bodies downloaded
-	Total            int // articles in the queue
+	Pushed, Rejected int         // ops stored / parked
+	Fetched          int         // document bodies downloaded
+	Images           int         // figures downloaded
+	Total            int         // documents in the library
+	Remote           []Highlight // highlights the server holds (merged on the UI thread)
+	LayoutChanged    bool        // reader settings were changed on another device
 }
 
 func (r SyncResult) String() string {
-	return fmt.Sprintf("Synced: %d articles (%d new), %d notes sent", r.Total, r.Fetched, r.Pushed)
+	return fmt.Sprintf("Synced: %d documents (%d new), %d changes sent", r.Total, r.Fetched, r.Pushed)
 }
 
 var syncClient = &http.Client{Timeout: 30 * time.Second}
+
+// getRaw fetches a binary resource (figures). A 404 is not an error here:
+// the server answers 404 for decorative images, and that is final.
+func (c SyncConfig) getRaw(path string) ([]byte, bool, error) {
+	req, err := http.NewRequest("GET", strings.TrimRight(c.Server, "/")+path, nil)
+	if err != nil {
+		return nil, false, err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.Token)
+	resp, err := syncClient.Do(req)
+	if err != nil {
+		return nil, false, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == 404 {
+		return nil, false, nil
+	}
+	if resp.StatusCode != 200 {
+		return nil, false, fmt.Errorf("GET %s: HTTP %d", path, resp.StatusCode)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
+	return data, err == nil, err
+}
 
 func (c SyncConfig) do(method, path string, body any, out any) error {
 	var rd io.Reader
@@ -157,14 +183,29 @@ func SyncNow(dataDir string) (SyncResult, error) {
 		}
 	}
 
+	// ---- 1b. reader layout: ours goes up if we changed it, otherwise the
+	// server's comes down if another device did.
+	if rsDirty {
+		if err := c.do("PUT", "/api/kobo/settings", map[string]any{"reader": RS, "ts": rsTS}, nil); err != nil {
+			return res, fmt.Errorf("settings: %w", err)
+		}
+		rsDirty = false
+		saveReaderSettings()
+	}
+
 	// ---- 2. pull
 	var index struct {
 		Articles []libMeta `json:"articles"`
+		Settings struct {
+			Reader json.RawMessage `json:"reader"`
+			TS     string          `json:"ts"`
+		} `json:"settings"`
 	}
 	if err := c.do("GET", "/api/kobo/sync", nil, &index); err != nil {
 		return res, fmt.Errorf("pull: %w", err)
 	}
 	res.Total = len(index.Articles)
+	res.LayoutChanged = adoptServerReader(index.Settings.Reader, index.Settings.TS)
 	os.MkdirAll(libDir(dataDir), 0755)
 	have := map[string]string{}
 	for _, m := range readLibIndex(dataDir) {
@@ -180,6 +221,27 @@ func SyncNow(dataDir string) (SyncResult, error) {
 			log.Printf("sync: fetch %s: %v", m.ID, err)
 			continue // listed without a body; LoadLibrary skips it, next sync retries
 		}
+		// Figures first, body last: the body file is what marks a document
+		// as complete, so an interrupted sync re-fetches it next time.
+		var doc libArticle
+		if json.Unmarshal(raw, &doc) == nil {
+			for _, b := range doc.Blocks {
+				if b.T != "img" || b.Src == "" {
+					continue
+				}
+				data, ok, err := c.getRaw(fmt.Sprintf("/api/kobo/articles/%s/img/%s?w=1000", m.ID, b.Src))
+				if err != nil {
+					log.Printf("sync: image %s/%s: %v", m.ID, b.Src, err)
+					continue
+				}
+				if !ok {
+					data = nil // decorative: remember with an empty file
+				} else {
+					res.Images++
+				}
+				writeFileAtomic(imgPath(dataDir, m.ID, b.Src), data)
+			}
+		}
 		if err := writeFileAtomic(path, raw); err != nil {
 			return res, err
 		}
@@ -189,20 +251,42 @@ func SyncNow(dataDir string) (SyncResult, error) {
 	if err := writeFileAtomic(filepath.Join(libDir(dataDir), "index.json"), data); err != nil {
 		return res, err
 	}
+	// ---- 3. highlights made elsewhere (the web reader). Not fatal if it fails.
+	var ann struct {
+		Annotations []struct {
+			Kind string          `json:"kind"`
+			Data json.RawMessage `json:"data"`
+		} `json:"annotations"`
+	}
+	if err := c.do("GET", "/api/kobo/annotations", nil, &ann); err != nil {
+		log.Printf("sync: annotations: %v", err)
+	}
+	for _, an := range ann.Annotations {
+		var h Highlight
+		if an.Kind == "highlight" && json.Unmarshal(an.Data, &h) == nil && h.ID != "" {
+			res.Remote = append(res.Remote, h)
+		}
+	}
+
 	// Drop bodies the server no longer lists (archived there, or left over
 	// from another server): the index is the truth.
-	keep := map[string]bool{"index.json": true}
+	keep := map[string]bool{}
 	for _, m := range index.Articles {
-		keep[m.ID+".json"] = true
+		keep[m.ID] = true
 	}
 	if files, err := os.ReadDir(libDir(dataDir)); err == nil {
 		for _, f := range files {
-			if !keep[f.Name()] {
+			name := f.Name()
+			id := strings.TrimSuffix(name, ".json")
+			if i := strings.Index(name, "-img"); i > 0 && strings.HasSuffix(name, ".dat") {
+				id = name[:i]
+			}
+			if name != "index.json" && !keep[id] {
 				os.Remove(filepath.Join(libDir(dataDir), f.Name()))
 			}
 		}
 	}
-	log.Printf("sync: ok — %+v", res)
+	log.Printf("sync: ok — %s (%d figures, %d remote highlights)", res, res.Images, len(res.Remote))
 	return res, nil
 }
 
@@ -246,8 +330,14 @@ func (a *App) StartSync(announce bool) {
 				}
 				return
 			}
-			changed := res.Fetched > 0 || len(articles) != res.Total
-			if changed && LoadLibrary(dir) > 0 && a.modal == nil {
+			// Always reload: positions read on another device arrive in the
+			// index even when no document body changed.
+			newHl := a.Store.MergeHighlights(res.Remote)
+			n := LoadLibrary(dir, a.Store)
+			if res.LayoutChanged && a.OnLayoutChange != nil {
+				a.OnLayoutChange()
+			}
+			if n > 0 && a.modal == nil && (res.Fetched > 0 || res.LayoutChanged || newHl > 0 || a.atIndex()) {
 				a.Render(RefreshAuto)
 			}
 			if announce {

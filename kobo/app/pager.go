@@ -48,6 +48,224 @@ type Pager struct {
 	hits   []indexHit          // tappable entries on the visible index page
 	nbInk  InkLayer            // notebook ink capture
 	down   map[int]time.Time   // pressed-at per key code (long-press timing)
+
+	attached bool
+	sess     *readSession // the sitting in progress, if a document is open
+}
+
+// readSession measures one sitting in one document, for the reading stats:
+// ACTIVE seconds (a gap longer than idleCap between page turns counts as
+// idleCap — you put the device down), pages turned, and the span of words
+// covered.
+type readSession struct {
+	art     *Article
+	start   time.Time
+	last    time.Time
+	active  time.Duration
+	pages   int
+	wordLo  int
+	wordHi  int
+	blockLo int
+	blockHi int
+}
+
+const idleCap = 3 * time.Minute
+
+func (p *Pager) startSession(a *Article, pg int) {
+	lo, hi := a.wordSpan(pg)
+	b := a.blockAt(pg)
+	now := time.Now()
+	p.sess = &readSession{art: a, start: now, last: now, wordLo: lo, wordHi: hi, blockLo: b, blockHi: b}
+}
+
+// tick accounts for the time since the last page turn and extends the span.
+func (s *readSession) tick(pg int, turned bool) {
+	now := time.Now()
+	gap := now.Sub(s.last)
+	if gap > idleCap {
+		gap = idleCap
+	}
+	if gap > 0 {
+		s.active += gap
+	}
+	s.last = now
+	if turned {
+		s.pages++
+	}
+	lo, hi := s.art.wordSpan(pg)
+	s.wordLo, s.wordHi = min(s.wordLo, lo), max(s.wordHi, hi)
+	b := s.art.blockAt(pg)
+	s.blockLo, s.blockHi = min(s.blockLo, b), max(s.blockHi, b)
+}
+
+// endSession closes the sitting and queues it for the server. Called when you
+// leave the document, when the device sleeps and when the app exits.
+func (p *Pager) endSession(a *App) {
+	s := p.sess
+	if s == nil {
+		return
+	}
+	p.sess = nil
+	s.tick(s.art.cur, false)
+	secs := int(s.active.Seconds())
+	if secs < 10 {
+		return // a glance, not a sitting
+	}
+	words := 0
+	if s.pages > 0 {
+		words = s.wordHi - s.wordLo + 1
+	}
+	a.Store.Event("session", s.art.def.ID, map[string]any{
+		"seconds": secs, "pages": s.pages, "words": words,
+		"local_day": s.start.Format("2006-01-02"), "started": s.start.UTC().Format(time.RFC3339),
+		"block_from": s.blockLo, "block_to": s.blockHi,
+	})
+	log.Printf("pager: session %q %ds, %d pages, %d words", s.art.def.Title, secs, s.pages, words)
+}
+
+// attach wires the pager into the app's hooks (it is the only screen that
+// knows which document is open).
+func (p *Pager) attach(a *App) {
+	p.attached = true
+	a.Background = func() { p.endSession(a) }
+	a.OnLayoutChange = func() { p.relayout(a) }
+	a.OnDocMenu = func() { p.docMenu(a) }
+}
+
+// relayout re-flows the open document after a reader-settings change, keeping
+// you on the paragraph you were reading. Cached views of other documents are
+// dropped (they re-paginate when next opened).
+func (p *Pager) relayout(a *App) {
+	p.arts = map[string]*Article{}
+	t := p.top()
+	if t.Kind != LvlArticle {
+		return
+	}
+	block := t.Art.blockAt(t.Idx)
+	v := NewArticle(a, t.Art.def)
+	p.arts[v.def.ID] = v
+	if p.sess != nil && p.sess.art == t.Art {
+		p.sess.art = v
+	}
+	t.Art = v
+	t.Idx = v.pageForBlock(block)
+	v.cur = t.Idx
+}
+
+// open descends into a document at the place you left it — on this device or
+// any other (the store holds the newest position from the last sync).
+func (p *Pager) open(a *App, art ArticleDef) {
+	v, ok := p.arts[art.ID]
+	if !ok {
+		v = NewArticle(a, art)
+		p.arts[art.ID] = v
+	}
+	lvl := Level{Kind: LvlArticle, Art: v}
+	if pr := a.Store.Progress[art.ID]; pr != nil && !pr.Finished {
+		p.last[ident(&lvl)] = v.pageForBlock(pr.Block)
+	}
+	a.Store.Event("open", art.ID, map[string]any{"pages": len(v.pages)})
+	p.push(a, lvl)
+	p.startSession(v, p.top().Idx)
+}
+
+// jump moves to the page holding a block (contents list).
+func (p *Pager) jump(a *App, block int) {
+	t := p.top()
+	if t.Kind != LvlArticle {
+		return
+	}
+	t.Idx = t.Art.pageForBlock(block)
+	p.turned(a, t)
+	a.Render(RefreshFull)
+}
+
+// turned records the new position after any page change in a document.
+func (p *Pager) turned(a *App, t *Level) {
+	n := len(t.Art.pages)
+	p.last[ident(t)] = t.Idx
+	t.Art.cur = t.Idx
+	if p.sess != nil {
+		p.sess.tick(t.Idx, true)
+	}
+	done := t.Idx == n-1 && n > 1
+	a.Store.SetProgress(t.Art.def.ID, t.Art.blockAt(t.Idx), t.Art.pct(t.Idx), done)
+	if done {
+		a.Store.Event("finish", t.Art.def.ID, map[string]any{"pages": n})
+	}
+}
+
+// docMenu is the sheet behind a tap on the running head.
+func (p *Pager) docMenu(a *App) {
+	t := p.top()
+	if t.Kind != LvlArticle {
+		return
+	}
+	def := t.Art.def
+	items := []sheetItem{
+		{Label: "Reading layout", Sub: "font · size · spacing · margins", OnTap: func() { a.ShowModal(NewLayoutPanel(a)) }},
+	}
+	if len(def.TOC) > 0 {
+		items = append(items, sheetItem{Label: "Contents", Sub: fmt.Sprintf("%d sections", len(def.TOC)), OnTap: func() {
+			var toc []sheetItem
+			for _, e := range def.TOC {
+				e := e
+				pg := t.Art.pageForBlock(e.Block)
+				toc = append(toc, sheetItem{Label: e.Title, Sub: fmt.Sprintf("p. %d", pg+1), OnTap: func() {
+					a.modal = nil
+					p.jump(a, e.Block)
+				}})
+			}
+			a.ShowModal(NewListSheet(a, "Contents", toc))
+		}})
+	}
+	if pr := a.Store.Progress[def.ID]; pr == nil || !pr.Finished {
+		items = append(items, sheetItem{Label: "Mark as finished", OnTap: func() {
+			a.Store.SetProgress(def.ID, t.Art.blockAt(t.Idx), t.Art.pct(t.Idx), true)
+			a.Store.Event("finish", def.ID, map[string]any{"manual": true})
+			a.modal = nil
+			p.leaveDoc(a)
+		}})
+	}
+	items = append(items, sheetItem{Label: "Archive", Sub: "remove from the queue", OnTap: func() {
+		a.Store.Archive(def.ID)
+		a.modal = nil
+		p.leaveDoc(a)
+		a.StartSync(false)
+	}})
+	a.ShowModal(NewListSheet(a, def.Title, items))
+}
+
+// leaveDoc goes back up to the index after a document was finished/archived,
+// with the index rebuilt for its new state.
+func (p *Pager) leaveDoc(a *App) {
+	p.endSession(a)
+	if len(p.levels) > 1 {
+		p.levels = p.levels[:len(p.levels)-1]
+	}
+	kept := articles[:0]
+	for _, d := range articles {
+		if pr := a.Store.Progress[d.ID]; pr != nil && pr.Archived {
+			continue
+		}
+		kept = append(kept, d)
+	}
+	articles = kept
+	rebuildIndex(a.Store)
+	if t := p.top(); t.Kind == LvlIndex {
+		t.Idx = clamp(t.Idx, 0, len(indexPages)-1)
+	}
+	a.Render(RefreshFull)
+}
+
+// atIndex: the library is on screen (so a sync that changed it should repaint).
+func (a *App) atIndex() bool {
+	p, ok := a.top().(*Pager)
+	if !ok {
+		return false
+	}
+	k := p.top().Kind
+	return k == LvlIndex || k == LvlCategories
 }
 
 func NewPager() *Pager {
@@ -102,6 +320,9 @@ func contentRect(a *App) image.Rectangle {
 }
 
 func (p *Pager) Render(a *App) {
+	if !p.attached {
+		p.attach(a)
+	}
 	t := p.top()
 	switch t.Kind {
 	case LvlCategories:
@@ -212,7 +433,14 @@ func (p *Pager) ascend(a *App) {
 	}
 	t := p.top()
 	p.last[ident(t)] = t.Idx
+	if t.Kind == LvlArticle {
+		p.endSession(a)
+		rebuildIndex(a.Store) // its status line (and maybe its filter bucket) changed
+	}
 	p.levels = p.levels[:len(p.levels)-1]
+	if nt := p.top(); nt.Kind == LvlIndex {
+		nt.Idx = clamp(nt.Idx, 0, len(indexPages)-1)
+	}
 	log.Printf("pager: ascend -> %s [%d]", ident(p.top()), p.top().Idx)
 	a.Render(RefreshFull)
 }
@@ -231,8 +459,8 @@ func (p *Pager) lateral(a *App, dir int) {
 	}
 	t.Idx = next
 	p.last[ident(t)] = next
-	if t.Kind == LvlArticle && next == n-1 && n > 1 {
-		a.Store.Event("finish", t.Art.def.ID, map[string]any{"pages": n})
+	if t.Kind == LvlArticle {
+		p.turned(a, t)
 	}
 	a.Render(RefreshFull)
 }
@@ -289,16 +517,19 @@ func (p *Pager) Touch(a *App, t Touch) {
 		if t.Kind != TouchUp {
 			return
 		}
+		for _, ch := range indexChips {
+			if image.Pt(t.X, t.Y).In(ch.R) {
+				ch.Set()
+				rebuildIndex(a.Store)
+				top.Idx = 0
+				p.last["index"] = 0
+				a.Render(RefreshAuto)
+				return
+			}
+		}
 		for _, h := range p.hits {
 			if image.Pt(t.X, t.Y).In(h.R) {
-				art := articles[h.Art]
-				v, ok := p.arts[art.ID]
-				if !ok {
-					v = NewArticle(a, art)
-					p.arts[art.ID] = v
-				}
-				a.Store.Event("open", art.ID, map[string]any{"pages": len(v.pages)})
-				p.push(a, Level{Kind: LvlArticle, Art: v})
+				p.open(a, articles[h.Art])
 				return
 			}
 		}

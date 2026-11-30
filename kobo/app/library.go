@@ -2,11 +2,9 @@ package main
 
 import (
 	"encoding/json"
-	"fmt"
 	"log"
 	"os"
 	"path/filepath"
-	"strings"
 )
 
 // The article library: what the last sync left on the card.
@@ -17,26 +15,46 @@ import (
 // It replaces the mock `articles` / `indexPages` globals in place, so every
 // screen keeps working unchanged. With nothing synced yet the mocks stay.
 
+type libProgress struct {
+	Block    int     `json:"block"`
+	Word     int     `json:"word"`
+	Pct      float64 `json:"pct"`
+	Finished bool    `json:"finished"`
+	TS       string  `json:"ts"`
+}
+
 type libMeta struct {
-	ID        string `json:"id"`
-	Title     string `json:"title"`
-	Source    string `json:"source"`
-	Hash      string `json:"hash"`
-	Dek       string `json:"dek"`
-	Mins      int    `json:"mins"`
-	Words     int    `json:"words"`
-	CreatedAt string `json:"created_at"`
+	ID        string       `json:"id"`
+	Title     string       `json:"title"`
+	Kind      string       `json:"kind"`
+	Author    string       `json:"author"`
+	Source    string       `json:"source"`
+	Hash      string       `json:"hash"`
+	Dek       string       `json:"dek"`
+	Mins      int          `json:"mins"`
+	Words     int          `json:"words"`
+	Images    int          `json:"images"`
+	CreatedAt string       `json:"created_at"`
+	Progress  *libProgress `json:"progress,omitempty"`
 }
 
 type libBlock struct {
 	T     string `json:"t"` // p | h | li | quote | img
 	Text  string `json:"text"`
 	Level int    `json:"level,omitempty"`
+	Src   string `json:"src,omitempty"` // img: index into the document's images
 }
 
 type libArticle struct {
 	libMeta
 	Blocks []libBlock `json:"blocks"`
+	TOC    []tocEntry `json:"toc"`
+}
+
+// imgPath is where sync leaves figure n of a document. ".dat", not ".jpg":
+// Nickel imports any image it finds on the card as a book.
+func imgPath(dataDir, id, src string) string {
+	return filepath.Join(libDir(dataDir), id+"-img"+src+".dat")
 }
 
 func libDir(dataDir string) string { return filepath.Join(dataDir, "library") }
@@ -51,32 +69,23 @@ func readLibIndex(dataDir string) []libMeta {
 	return idx
 }
 
-// blockPara renders one block as the paragraph text the reader lays out.
-// Paragraph N on the device IS block N on the server — annotations address
-// paragraphs by index, so nothing may be dropped or merged here (image blocks
-// become a one-line placeholder rather than vanishing).
-func blockPara(b libBlock) string {
-	switch b.T {
-	case "h":
-		return strings.ToUpper(b.Text)
-	case "li":
-		return "•  " + b.Text
-	case "quote":
-		return "“" + strings.Trim(b.Text, "“”\"") + "”"
-	case "img":
-		if b.Text != "" {
-			return "[ figure: " + b.Text + " ]"
-		}
-		return "[ figure ]"
-	}
-	return b.Text
-}
-
-// LoadLibrary swaps the synced queue in for the built-in articles. Returns the
-// number of articles loaded (0 = nothing synced; the current set is kept).
-func LoadLibrary(dataDir string) int {
+// LoadLibrary swaps the synced library in for the built-in articles, merges
+// the server's reading positions into the store, and rebuilds the index for
+// the current filter. Returns the number of documents (0 = nothing synced;
+// the current set is kept).
+//
+// Paragraph N on the device IS block N on the server — annotations and
+// positions address paragraphs by index, so nothing is dropped or merged here.
+// Image blocks stay in place as zero-word paragraphs carrying a figure.
+func LoadLibrary(dataDir string, store *Store) int {
 	var out []ArticleDef
 	for _, m := range readLibIndex(dataDir) {
+		if p := m.Progress; p != nil && store != nil {
+			store.MergeServerProgress(m.ID, p.Block, p.Word, p.Pct, p.Finished, p.TS)
+		}
+		if store != nil && store.Progress[m.ID] != nil && store.Progress[m.ID].Archived {
+			continue
+		}
 		data, err := os.ReadFile(filepath.Join(libDir(dataDir), m.ID+".json"))
 		if err != nil {
 			continue // listed but not fetched yet
@@ -85,12 +94,29 @@ func LoadLibrary(dataDir string) int {
 		if err := json.Unmarshal(data, &art); err != nil || len(art.Blocks) == 0 {
 			continue
 		}
-		def := ArticleDef{ID: m.ID, Title: m.Title, Byline: m.Source, Mins: m.Mins, Dek: m.Dek}
-		if def.Byline == "" {
-			def.Byline = "saved article"
+		def := ArticleDef{ID: m.ID, Title: m.Title, Byline: m.Source, Mins: m.Mins, Dek: m.Dek,
+			Kind: m.Kind, Words: m.Words, TOC: art.TOC, Imgs: map[int]string{}}
+		if def.Kind == "" {
+			def.Kind = "article"
 		}
-		for _, b := range art.Blocks {
-			def.Paras = append(def.Paras, blockPara(b))
+		if m.Author != "" {
+			def.Byline = m.Author
+		}
+		if def.Byline == "" {
+			def.Byline = "saved " + def.Kind
+		}
+		for i, b := range art.Blocks {
+			text := b.Text
+			if b.T == "img" {
+				text = ""
+				p := imgPath(dataDir, m.ID, b.Src)
+				if st, err := os.Stat(p); err == nil && st.Size() > 0 {
+					def.Imgs[i] = p
+				}
+			}
+			def.Paras = append(def.Paras, text)
+			def.Kinds = append(def.Kinds, b.T)
+			def.Levels = append(def.Levels, b.Level)
 		}
 		out = append(out, def)
 	}
@@ -98,18 +124,95 @@ func LoadLibrary(dataDir string) int {
 		return 0
 	}
 	articles = out
-	// Contents pages of four, newest first.
+	rebuildIndex(store)
+	log.Printf("library: %d documents, %d shown on %d index pages", len(out), shownCount(), len(indexPages))
+	return len(out)
+}
+
+// ------------------------------------------------------------- filtering
+
+// LibFilter is the index's view of the library. Defaults to what you'd want
+// on picking the device up: everything you haven't finished.
+type LibFilter struct {
+	Status string // "open" (unread + reading) | "reading" | "done" | "all"
+	Kind   string // "all" | "article" | "book"
+	Length string // "any" | "short" (<10 min) | "long" (>30 min)
+}
+
+var libFilter = LibFilter{Status: "open", Kind: "all", Length: "any"}
+
+func statusOf(store *Store, id string) (string, float64) {
+	if store == nil || store.Progress[id] == nil {
+		return "unread", 0
+	}
+	p := store.Progress[id]
+	switch {
+	case p.Finished:
+		return "done", 1
+	case p.Block > 0 || p.Pct > 0:
+		return "reading", p.Pct
+	}
+	return "unread", 0
+}
+
+func (f LibFilter) match(store *Store, d *ArticleDef) bool {
+	st, _ := statusOf(store, d.ID)
+	switch f.Status {
+	case "open":
+		if st == "done" {
+			return false
+		}
+	case "reading", "done":
+		if st != f.Status {
+			return false
+		}
+	}
+	kind := d.Kind
+	if kind == "" {
+		kind = "article"
+	}
+	if f.Kind != "all" && kind != f.Kind {
+		return false
+	}
+	switch f.Length {
+	case "short":
+		return d.Mins < 10
+	case "long":
+		return d.Mins > 30
+	}
+	return true
+}
+
+func shownCount() int {
+	n := 0
+	for _, p := range indexPages {
+		n += len(p.Articles)
+	}
+	return n
+}
+
+// rebuildIndex lays the filtered library out as contents pages of four:
+// what you're in the middle of first, then newest first.
+func rebuildIndex(store *Store) {
+	var reading, rest []int
+	for i := range articles {
+		if !libFilter.match(store, &articles[i]) {
+			continue
+		}
+		if st, _ := statusOf(store, articles[i].ID); st == "reading" {
+			reading = append(reading, i)
+		} else {
+			rest = append(rest, i)
+		}
+	}
+	order := append(reading, rest...)
 	indexPages = nil
-	for i := 0; i < len(out); i += 4 {
-		pg := IndexCategory{Label: "Saved articles"}
-		if i > 0 {
-			pg.Label = fmt.Sprintf("Saved articles, continued")
-		}
-		for j := i; j < i+4 && j < len(out); j++ {
-			pg.Articles = append(pg.Articles, j)
-		}
+	for i := 0; i < len(order); i += 4 {
+		pg := IndexCategory{Label: "Saved"}
+		pg.Articles = append(pg.Articles, order[i:min(i+4, len(order))]...)
 		indexPages = append(indexPages, pg)
 	}
-	log.Printf("library: %d articles on %d index pages", len(out), len(indexPages))
-	return len(out)
+	if len(indexPages) == 0 {
+		indexPages = []IndexCategory{{Label: "Saved"}} // an empty page, not a crash
+	}
 }

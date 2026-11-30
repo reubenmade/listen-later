@@ -53,11 +53,23 @@ type PonderInk struct {
 // queue directory. A future sync worker drains queue/ to the listen-later
 // server; the app never blocks on the network. (In this build nothing
 // drains it — the data is fake and stays local.)
+// Progress is where you are in one document: a BLOCK index (+ word), never a
+// page — it means the same thing at any font size and on any client.
+type Progress struct {
+	Block    int     `json:"block"`
+	Word     int     `json:"word"`
+	Pct      float64 `json:"pct"`
+	Finished bool    `json:"finished"`
+	TS       string  `json:"ts"`
+	Archived bool    `json:"archived,omitempty"`
+}
+
 type Store struct {
 	dir        string
 	Highlights []Highlight
 	Margins    []MarginInk
 	Ponders    []PonderInk
+	Progress   map[string]*Progress
 }
 
 func OpenStore(dir string) *Store {
@@ -74,6 +86,10 @@ func OpenStore(dir string) *Store {
 	load("highlights.json", &s.Highlights)
 	load("margins.json", &s.Margins)
 	load("ponderink.json", &s.Ponders)
+	load("progress.json", &s.Progress)
+	if s.Progress == nil {
+		s.Progress = map[string]*Progress{}
+	}
 	return s
 }
 
@@ -209,6 +225,75 @@ func (s *Store) PonderTouches(pond int) int {
 		}
 	}
 	return n
+}
+
+// SetProgress records the reading position and queues it for the server. Only
+// the newest position per document is worth sending, so older queued ones are
+// dropped first.
+func (s *Store) SetProgress(article string, block int, pct float64, finished bool) {
+	p := s.Progress[article]
+	if p == nil {
+		p = &Progress{}
+		s.Progress[article] = p
+	}
+	p.Block, p.Word, p.Pct = block, 0, pct
+	p.Finished = p.Finished || finished
+	p.TS = time.Now().UTC().Format(time.RFC3339)
+	s.flushFile("progress.json", s.Progress)
+	old, _ := filepath.Glob(filepath.Join(s.dir, "queue", "*-progress-"+article+".json"))
+	for _, f := range old {
+		os.Remove(f)
+	}
+	s.enqueueAny("progress", article, map[string]any{
+		"article": article, "block": p.Block, "word": 0, "pct": p.Pct, "finished": p.Finished, "ts": p.TS,
+	})
+}
+
+// MergeServerProgress adopts the server's position when it is newer than ours
+// (you read further on another device).
+func (s *Store) MergeServerProgress(article string, block, word int, pct float64, finished bool, ts string) {
+	p := s.Progress[article]
+	if p != nil && p.TS >= ts {
+		return
+	}
+	archived := p != nil && p.Archived
+	s.Progress[article] = &Progress{Block: block, Word: word, Pct: pct, Finished: finished, TS: ts, Archived: archived}
+	s.flushFile("progress.json", s.Progress)
+}
+
+// MergeHighlights adds highlights made on other clients (the web reader).
+// Ones we already hold — by id — are left alone: this device's copy carries
+// pen notes the server's JSON may not. Returns how many were new.
+func (s *Store) MergeHighlights(remote []Highlight) int {
+	have := map[string]bool{}
+	for _, h := range s.Highlights {
+		have[h.ID] = true
+	}
+	n := 0
+	for _, h := range remote {
+		if h.ID == "" || have[h.ID] {
+			continue
+		}
+		s.Highlights = append(s.Highlights, h)
+		have[h.ID] = true
+		n++
+	}
+	if n > 0 {
+		s.flush()
+	}
+	return n
+}
+
+// Archive hides a document here and tells the server to archive it.
+func (s *Store) Archive(article string) {
+	p := s.Progress[article]
+	if p == nil {
+		p = &Progress{}
+		s.Progress[article] = p
+	}
+	p.Archived = true
+	s.flushFile("progress.json", s.Progress)
+	s.enqueueAny("archive", article, map[string]any{"article": article})
 }
 
 // Event records an engagement event (open, finish…) for the server's trail —
