@@ -12,7 +12,10 @@ class Database:
         self.init_db()
 
     def get_connection(self):
-        conn = sqlite3.connect(self.db_path)
+        # Several processes share this file (two web workers, the download worker,
+        # background threads): wait for a competing writer instead of failing after
+        # the 5s default with 'database is locked'.
+        conn = sqlite3.connect(self.db_path, timeout=30)
         conn.row_factory = sqlite3.Row
         return conn
 

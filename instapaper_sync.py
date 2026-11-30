@@ -128,14 +128,22 @@ def init_app(app, db, require_device):
         cur = conn.cursor()
         cur.execute('SELECT bookmark_id, article_id FROM instapaper_items WHERE article_id IS NOT NULL')
         mapping = {r['bookmark_id']: r['article_id'] for r in cur.fetchall()}
-        applied, unknown, stale = 0, 0, 0
+        conn.close()
+        # Work out every block first (this may parse documents and write the
+        # parse cache), and only then open the connection that writes.
+        resolved, unknown = [], 0
         for it in items:
             aid = mapping.get(str(it.get('bookmark_id')))
             if not aid:
                 unknown += 1
                 continue
             pct = max(0.0, min(float(it.get('pct') or 0), 1.0))
-            if kobo_sync.set_progress(cur, aid, pct, it.get('ts'), 'kobo-nickel', finished=pct >= 0.98):
+            resolved.append((aid, pct, kobo_sync.block_for_pct(aid, pct), it.get('ts')))
+        applied, stale = 0, 0
+        conn = _db.get_connection()
+        cur = conn.cursor()
+        for aid, pct, block, ts in resolved:
+            if kobo_sync.set_progress(cur, aid, pct, ts, 'kobo-nickel', block=block, finished=pct >= 0.98):
                 applied += 1
             else:
                 stale += 1

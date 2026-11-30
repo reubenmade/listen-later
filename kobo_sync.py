@@ -434,7 +434,7 @@ def set_progress(cur, article_id, pct, ts, device, block=None, word=0, finished=
     if row and row['ts'] and ts < row['ts']:
         return False
     if block is None:
-        block = block_for_pct(article_id, pct)
+        block = 0  # callers resolve percentages before opening their transaction
     cur.execute('''INSERT OR REPLACE INTO kobo_progress (article_id, block, word, pct, finished, ts, device)
                    VALUES (?, ?, ?, ?, ?, ?, ?)''',
                 (article_id, int(block), int(word or 0), float(pct or 0), 1 if finished else 0, ts, device))
@@ -711,6 +711,16 @@ def push():
     device = str(body.get('device') or 'kobo')[:64]
     ops = body.get('ops') or []
     done, failed = [], []
+    # Resolve percentage-only positions to blocks BEFORE taking the write
+    # connection: finding the block may parse the document and write the parse
+    # cache on another connection, which would wait on our own open transaction.
+    for op in ops:
+        d = op.get('data') if isinstance(op, dict) else None
+        if isinstance(d, dict) and op.get('op') == 'progress' and d.get('block') is None:
+            try:
+                d['block'] = block_for_pct(d.get('article'), d.get('pct') or 0)
+            except Exception:
+                d['block'] = 0
     conn = _db.get_connection()
     cur = conn.cursor()
     for op in ops:
