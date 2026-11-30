@@ -72,8 +72,9 @@ device and agent tokens.
 - **Rotation** (deployed, auto-rotate OFF until the sensor is calibrated):
   `rt.SetTurn(k)` turns the canvas in quarter-turns, touches are remapped in
   the kit loop, `kit.Orienter` reports the held pose from the kx122
-  accelerometer (raw ABS x/y/z). **`accel_map` (config) is a guess** — check
-  the `accel:` log lines while holding the device each way up, then set it.
+  accelerometer (raw ABS x/y/z). The driver's events are rare, so the kit polls its sysfs `xyz`
+  once a second. `accel_map` default 1,3,2,0 was calibrated on the device
+  (upright = gravity along -y).
   Page-button swap for turns 2 and 3 rests on the same guess. The app
   re-lays out (`App.SetTurn`), landscape caps the text column at 1100 px and
   the contents page shows 3 entries. State in `data/rotation.json`; control

@@ -42,7 +42,7 @@ type Config struct {
 	// that animate on their own with no input need that).
 	IdleTickMs int
 	// AccelMap: the quarter-turn to use when gravity points along the
-	// accelerometer's +x, -x, +y, -y (config: accel_map = 0,2,1,3).
+	// accelerometer's +x, -x, +y, -y (config: accel_map = 1,3,2,0).
 	AccelMap     [4]int
 	AutoSleepSet bool // auto_sleep_min was given explicitly
 
@@ -62,7 +62,7 @@ type Config struct {
 func DefaultConfig() Config {
 	return Config{
 		Rot:           -1,
-		AccelMap:      [4]int{0, 2, 1, 3},
+		AccelMap:      [4]int{1, 3, 2, 0}, // Libra Colour: upright is gravity along -y
 		PenTouchMin:   30,
 		StateExtended: "0",
 		DeadmanMin:    60,
