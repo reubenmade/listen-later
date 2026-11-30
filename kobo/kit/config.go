@@ -40,7 +40,10 @@ type Config struct {
 	// IdleTickMs, when > 0, lets the main loop park on input after 1.5 s of
 	// quiet and call Step only this often. 0 keeps the 3 ms spin (handlers
 	// that animate on their own with no input need that).
-	IdleTickMs   int
+	IdleTickMs int
+	// AccelMap: the quarter-turn to use when gravity points along the
+	// accelerometer's +x, -x, +y, -y (config: accel_map = 0,2,1,3).
+	AccelMap     [4]int
 	AutoSleepSet bool // auto_sleep_min was given explicitly
 
 	// Safety.
@@ -59,6 +62,7 @@ type Config struct {
 func DefaultConfig() Config {
 	return Config{
 		Rot:           -1,
+		AccelMap:      [4]int{0, 2, 1, 3},
 		PenTouchMin:   30,
 		StateExtended: "0",
 		DeadmanMin:    60,
@@ -98,6 +102,12 @@ func (c *Config) Set(k, v string) {
 	case "rot":
 		if n, err := strconv.Atoi(v); err == nil {
 			c.Rot = n
+		}
+	case "accel_map":
+		for i, p := range strings.Split(v, ",") {
+			if n, err := strconv.Atoi(strings.TrimSpace(p)); err == nil && i < 4 {
+				c.AccelMap[i] = ((n % 4) + 4) % 4
+			}
 		}
 	case "swap":
 		if v == "auto" {

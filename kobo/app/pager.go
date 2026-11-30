@@ -520,7 +520,7 @@ func (p *Pager) lateral(a *App, dir int) {
 func (p *Pager) Key(a *App, e KeyEvent) {
 	prev := e.Code == 193 || e.Code == 104
 	next := e.Code == 194 || e.Code == 109
-	if BtnSwap {
+	if BtnSwap != buttonsFlipped(a.D.Turn()) {
 		prev, next = next, prev
 	}
 	if !prev && !next {

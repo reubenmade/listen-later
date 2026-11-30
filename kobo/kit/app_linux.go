@@ -51,6 +51,20 @@ func (rt *Runtime) Bounds() image.Rectangle                  { return rt.FB.Boun
 func (rt *Runtime) Refresh(r image.Rectangle, m RefreshMode) { rt.FB.Refresh(r, m) }
 func (rt *Runtime) RefreshAll(m RefreshMode)                 { rt.FB.Refresh(rt.FB.Bounds(), m) }
 
+// Turn / SetTurn: quarter-turns of the canvas from upright. After SetTurn the
+// canvas is a new one of the new size; repaint everything. Touches arrive in
+// the turned canvas's coordinates. Call from the handler (the main loop).
+func (rt *Runtime) Turn() int     { return rt.FB.Turn() }
+func (rt *Runtime) SetTurn(k int) { rt.FB.SetTurn(k) }
+
+// Orienter is an optional Handler extension: Orient is called when the
+// device has been physically held in a new orientation for a moment, with
+// the quarter-turn that would put the canvas upright. The handler decides
+// whether to follow (rt.SetTurn).
+type Orienter interface {
+	Orient(turn int)
+}
+
 // RequestSleep asks the runtime to suspend at the next loop turn (same path as
 // the power button).
 func (rt *Runtime) RequestSleep() { rt.sleepReq.Store(true) }
@@ -126,7 +140,8 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 	}
 	defer touch.Ungrab()
 
-	if release, err := GrabDevice("accel"); err == nil {
+	orient := make(chan int, 4)
+	if release, err := WatchAccel("accel", cfg.AccelMap, orient); err == nil {
 		defer release()
 	}
 
@@ -251,7 +266,6 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 	}
 
 	corner := 0
-	W := fb.Bounds().Dx()
 	powerGrace := time.Now()
 	lastInput := time.Now()  // for auto-sleep; the monotonic clock pauses in suspend
 	lastActive := time.Now() // any input at all, hover included: sets the loop's pace
@@ -261,6 +275,8 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 			exitClean("touch device lost")
 		}
 		lastActive = time.Now()
+		t.X, t.Y = fb.FromBase(t.X, t.Y)
+		W := fb.Bounds().Dx()
 		if t.Kind != TouchHover {
 			lastInput = time.Now()
 		}
@@ -277,6 +293,11 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 			}
 		}
 		h.Touch(t)
+	}
+	onOrient := func(k int) {
+		if o, ok := h.(Orienter); ok {
+			o.Orient(k)
+		}
 	}
 	onKey := func(code int) {
 		log.Printf("key: %d", code)
@@ -316,6 +337,8 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 				onTouch(t, ok)
 			case code := <-keys:
 				onKey(code)
+			case k := <-orient:
+				onOrient(k)
 			default:
 				break drain
 			}
@@ -333,6 +356,8 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 				onTouch(t, ok)
 			case code := <-keys:
 				onKey(code)
+			case k := <-orient:
+				onOrient(k)
 			case <-idle.C:
 			}
 			idle.Stop()

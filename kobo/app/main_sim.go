@@ -213,6 +213,42 @@ func main() {
 	tap(632, 1400) // outside the panel closes it
 	d.Snap("control-closed")
 
+	// ---- rotation: annotate in portrait, turn the device, the ink follows
+	press(nextBtn)
+	tap(632, 800)
+	tap(632, 560)
+	// an underline along one line of text, a handwritten squiggle over the
+	// text, and a note in the right margin
+	a.Dispatch(Touch{Kind: TouchDown, X: 200, Y: 362, Pen: true})
+	for x := 240; x <= 900; x += 40 {
+		a.Dispatch(Touch{Kind: TouchMove, X: x, Y: 362 + (x/40)%2, Pen: true})
+	}
+	a.Dispatch(Touch{Kind: TouchUp, X: 900, Y: 362, Pen: true})
+	scribble(500, 880, 240, 70)
+	d.Snap("rot-portrait")
+	a.SetTurn(1)
+	d.Snap("rot-landscape")
+	scribble(1450, 300, 160, 60) // a note in the wide landscape margin
+	tap(800, 20)                 // chrome, then the status bar -> control center
+	tap(800, 20)
+	d.Snap("rot-landscape-control")
+	tap(800, 1240)
+	press(nextBtn)
+	d.Snap("rot-landscape-p2")
+	press(prevBtn)
+	a.SetTurn(2)
+	d.Snap("rot-upside-down")
+	a.SetTurn(0)
+	d.Snap("rot-back-to-portrait")
+	hold(prevBtn)
+	a.SetTurn(3)
+	d.Snap("rot-landscape-index")
+	hold(prevBtn)
+	d.Snap("rot-landscape-home")
+	press(nextBtn)
+	d.Snap("rot-landscape-cover")
+	a.SetTurn(0)
+
 	log.Printf("sim: done — %d highlights, %d margin strokes, %d ponder strokes",
 		len(store.Highlights), len(store.Margins), len(store.Ponders))
 }

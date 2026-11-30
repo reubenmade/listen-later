@@ -71,6 +71,7 @@ type Article struct {
 	btnAt   image.Point
 	erased  bool
 	inkBox  image.Rectangle // bounds of the stroke being drawn
+	lastInk inkAnchor       // where the previous stroke was tied (a note is many strokes)
 
 	imgCache map[string]*image.RGBA // scaled figures, by file
 	nWords   int                    // total words (for percent read)
@@ -90,6 +91,8 @@ const (
 	readerTop   = 58
 	readerFoot  = 64
 	readerHeadH = 150 // height of the status bar + running head when shown
+
+	landscapeMeasure = 1100 // widest text column when the device is on its side
 )
 
 // tabW is one stop of the margin push: how far a paragraph's edge moves in
@@ -106,6 +109,11 @@ func NewArticle(a *App, def ArticleDef) *Article {
 	// at the foot.
 	s := &Article{def: def, m: rdMarginPx[RS.Margin], top: readerTop, selAnchor: -1, selCur: -1,
 		imgCache: map[string]*image.RGBA{}}
+	if a.W > a.H {
+		// Landscape: a full-width line is too long to read. Keep the measure
+		// and give the rest to the margins — room for notes on both sides.
+		s.m = max(s.m, (a.W-landscapeMeasure)/2)
+	}
 	s.bottom = a.H - readerFoot
 	// Even margins: the text column is centred. Room for notes is made per
 	// paragraph, on either side, by pushing its margin in (pushMargin).
@@ -450,12 +458,10 @@ func (s *Article) Render(a *App) {
 
 	// saved margin ink on this page
 	for _, mi := range a.Store.MarginForArticle(s.def.ID) {
-		pts, ok := s.inkOnPage(mi)
-		if !ok {
-			continue
-		}
-		for i := 1; i < len(pts); i++ {
-			Line(c, pts[i-1][0], pts[i-1][1], pts[i][0], pts[i][1], 4, 0)
+		for _, pts := range s.inkOnPage(a, mi) {
+			for i := 1; i < len(pts); i++ {
+				Line(c, pts[i-1][0], pts[i-1][1], pts[i][0], pts[i][1], 4, 0)
+			}
 		}
 	}
 }
@@ -512,23 +518,189 @@ func (s *Article) drawFoot(a *App) {
 	DrawTracked(c, Small, label, a.W-s.m-lw, y-18, 90, 2)
 }
 
-// inkOnPage maps a saved stroke to screen coordinates on the current page,
-// or reports that it does not belong here. Anchored strokes follow the line
-// their anchor word is on; older ones are fixed to the page they were drawn on.
-func (s *Article) inkOnPage(mi MarginInk) ([][2]int, bool) {
-	if !mi.Anchored {
-		return mi.Stroke, mi.Page == s.cur
+// inkAnchor is what a stroke was tied to — kept so the next stroke of the
+// same note (written straight after, right beside it) is tied the same way
+// and the note moves as one piece.
+type inkAnchor struct {
+	word, kind, lineY, lh int
+	at                    time.Time
+	box                   image.Rectangle
+	page                  int
+}
+
+// pageWordIndex: the current page's words by global index.
+func (s *Article) pageWordIndex() map[int]*pageWord {
+	words := s.pages[s.cur].words
+	m := make(map[int]*pageWord, len(words))
+	for i := range words {
+		m[words[i].Idx] = &words[i]
 	}
-	for _, w := range s.pages[s.cur].words {
-		if w.Idx == mi.AnchorWord {
-			pts := make([][2]int, len(mi.Stroke))
-			for i, p := range mi.Stroke {
-				pts[i] = [2]int{p[0], p[1] + w.R.Min.Y}
-			}
-			return pts, true
+	return m
+}
+
+// wordNear is the word a point belongs to: on the nearest line, the word
+// under it or closest to it.
+func (s *Article) wordNear(x, y int) (*pageWord, bool) {
+	words := s.pages[s.cur].words
+	best, bd := -1, 1<<30
+	for i := range words {
+		if d := abs((words[i].R.Min.Y+words[i].R.Max.Y)/2 - y); d < bd {
+			best, bd = i, d
 		}
 	}
-	return nil, false
+	if best < 0 {
+		return nil, false
+	}
+	lineY := words[best].R.Min.Y
+	wi, bx := best, 1<<30
+	for i := range words {
+		w := &words[i]
+		if w.R.Min.Y != lineY {
+			continue
+		}
+		d := 0
+		if x < w.R.Min.X {
+			d = w.R.Min.X - x
+		} else if x >= w.R.Max.X {
+			d = x - w.R.Max.X + 1
+		}
+		if d < bx {
+			wi, bx = i, d
+		}
+	}
+	return &words[wi], true
+}
+
+// inkToWords ties a freshly drawn stroke (screen points) to the text, so it
+// can be redrawn in any layout. Three cases:
+//   - a flat, wide stroke over the text is an underline or strike-through:
+//     every point follows the word beneath it, and the line re-wraps with
+//     the words;
+//   - anything else is a shape (handwriting, a circle, a bracket): it stays
+//     rigid, tied to one word if it is on the text, or to its line and the
+//     paragraph's edge if it is in a margin;
+//   - a stroke written straight after another, beside it, is part of the
+//     same note and takes the same anchor.
+func (s *Article) inkToWords(a *App, stroke [][2]int, box image.Rectangle) ([][5]int, inkAnchor, bool) {
+	start, ok := s.wordNear(stroke[0][0], stroke[0][1])
+	if !ok {
+		return nil, inkAnchor{}, false
+	}
+	lh := max(start.R.Dy(), 1)
+	box = box.Inset(8) // inkBox is padded by the brush
+	out := make([][5]int, len(stroke))
+
+	cx := (box.Min.X + box.Max.X) / 2
+	l, r := s.column(a, start.Para)
+	flat := box.Dy() < lh*7/10 && box.Dx() > lh*2 && cx > l && cx < r
+	prev := s.lastInk
+	joins := prev.lh > 0 && prev.page == s.cur && time.Since(prev.at) < 2500*time.Millisecond &&
+		!box.Intersect(prev.box.Inset(-lh*2)).Empty()
+
+	if flat && !(joins && prev.kind != 0) {
+		for i, p := range stroke {
+			// an underline sits below its text, nearer the next line's
+			// top than its own line's middle: look a little higher
+			w, _ := s.wordNear(p[0], p[1]-lh/3)
+			out[i] = [5]int{w.Idx, 0, clamp((p[0]-w.R.Min.X)*1000/max(w.R.Dx(), 1), 0, 1000),
+				(p[1] - w.R.Min.Y) * 1000 / max(w.R.Dy(), 1), w.R.Min.Y}
+		}
+		return out, inkAnchor{word: start.Idx, kind: 0, lineY: start.R.Min.Y, lh: lh}, true
+	}
+
+	anc := inkAnchor{word: start.Idx, kind: 3, lineY: start.R.Min.Y, lh: lh}
+	switch {
+	case cx <= l:
+		anc.kind = 1
+	case cx >= r:
+		anc.kind = 2
+	}
+	if anc.kind != 3 { // margin ink hangs off its line: tie it to the line's first word
+		if w, ok := s.anchorFor(stroke[0][1]); ok {
+			anc.word, anc.lineY = w.Idx, w.R.Min.Y
+		}
+	}
+	if joins && prev.kind != 0 {
+		if _, onPage := s.pageWordIndex()[prev.word]; onPage {
+			anc = inkAnchor{word: prev.word, kind: prev.kind, lineY: prev.lineY, lh: prev.lh}
+		}
+	}
+	w := s.pageWordIndex()[anc.word]
+	l, r = s.column(a, w.Para)
+	for i, p := range stroke {
+		u := p[0] - w.R.Min.X
+		switch anc.kind {
+		case 1:
+			u = l - p[0]
+		case 2:
+			u = p[0] - r
+		}
+		out[i] = [5]int{anc.word, anc.kind, u, (p[1] - w.R.Min.Y) * 1000 / anc.lh, anc.lineY}
+	}
+	return out, anc, true
+}
+
+// inkOnPage maps a saved stroke to screen coordinates on the current page,
+// as one or more polylines (an underline that now wraps comes back in
+// pieces). Nothing comes back when the stroke belongs to another page.
+func (s *Article) inkOnPage(a *App, mi MarginInk) [][][2]int {
+	if len(mi.Pts) == 0 { // older ink: page-absolute, or tied to a line by Y only
+		if !mi.Anchored {
+			if mi.Page == s.cur && a.D.Turn() == 0 {
+				return [][][2]int{mi.Stroke}
+			}
+			return nil
+		}
+		for _, w := range s.pages[s.cur].words {
+			if w.Idx == mi.AnchorWord {
+				pts := make([][2]int, len(mi.Stroke))
+				for i, p := range mi.Stroke {
+					pts[i] = [2]int{clamp(p[0], 4, a.W-4), p[1] + w.R.Min.Y}
+				}
+				return [][][2]int{pts}
+			}
+		}
+		return nil
+	}
+	idx := s.pageWordIndex()
+	lh := max(mi.LH, 1)
+	var segs [][][2]int
+	var cur [][2]int
+	flush := func() {
+		if len(cur) > 1 {
+			segs = append(segs, cur)
+		}
+		cur = nil
+	}
+	prevLine, prevY := 0, 0
+	for _, p := range mi.Pts {
+		w, ok := idx[p[0]]
+		if !ok {
+			flush()
+			continue
+		}
+		dy := w.R.Dy()
+		var x int
+		switch p[1] {
+		case 0:
+			x = w.R.Min.X + p[2]*w.R.Dx()/1000
+			if len(cur) > 0 && p[4] == prevLine && w.R.Min.Y != prevY {
+				flush() // the words under this line have wrapped
+			}
+		case 1:
+			l, _ := s.column(a, w.Para)
+			x = l - p[2]*dy/lh
+		case 2:
+			_, r := s.column(a, w.Para)
+			x = r + p[2]*dy/lh
+		default:
+			x = w.R.Min.X + p[2]*dy/lh
+		}
+		cur = append(cur, [2]int{clamp(x, 4, a.W-4), w.R.Min.Y + p[3]*dy/1000})
+		prevLine, prevY = p[4], w.R.Min.Y
+	}
+	flush()
+	return segs
 }
 
 // paraSpan is the vertical extent of a paragraph's lines on the current page.
@@ -625,15 +797,14 @@ func (s *Article) eraseAt(a *App, pt image.Point) bool {
 	const reach = 30
 	hit := false
 	for _, mi := range a.Store.MarginForArticle(s.def.ID) {
-		pts, ok := s.inkOnPage(mi)
-		if !ok {
-			continue
-		}
-		for _, p := range pts {
-			if abs(p[0]-pt.X) <= reach && abs(p[1]-pt.Y) <= reach {
-				a.Store.DeleteMargin(mi.ID)
-				hit = true
-				break
+	strokes:
+		for _, pts := range s.inkOnPage(a, mi) {
+			for _, p := range pts {
+				if abs(p[0]-pt.X) <= reach && abs(p[1]-pt.Y) <= reach {
+					a.Store.DeleteMargin(mi.ID)
+					hit = true
+					break strokes
+				}
 			}
 		}
 	}
@@ -796,15 +967,13 @@ func (s *Article) Touch(a *App, t Touch) {
 		if len(stroke) > 1 && s.inkBox.Dx()+s.inkBox.Dy() > 40 {
 			mi := MarginInk{Article: s.def.ID, Page: s.cur,
 				Para: s.nearestPara(stroke[0][1]), Stroke: stroke}
-			// tie the stroke to the line it sits on or beside, so it
-			// follows the text through any re-layout
-			if w, ok := s.anchorFor(stroke[0][1]); ok {
-				mi.Anchored, mi.AnchorWord, mi.Para = true, w.Idx, w.Para
-				rel := make([][2]int, len(stroke))
-				for i, p := range stroke {
-					rel[i] = [2]int{p[0], p[1] - w.R.Min.Y}
-				}
-				mi.Stroke = rel
+			// tie the stroke to the words it sits on or beside, so it
+			// follows the text through any re-layout (rotation included)
+			if pts, anc, ok := s.inkToWords(a, stroke, s.inkBox); ok {
+				mi.Pts, mi.LH, mi.Stroke = pts, anc.lh, nil
+				mi.AnchorWord = anc.word
+				anc.at, anc.box, anc.page = time.Now(), s.inkBox, s.cur
+				s.lastInk = anc
 			}
 			a.Store.AddMargin(mi)
 			if !s.inkDirty.Empty() {

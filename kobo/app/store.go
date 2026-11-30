@@ -44,7 +44,20 @@ type MarginInk struct {
 	Anchored   bool     `json:"anchored,omitempty"`
 	AnchorWord int      `json:"anchor_word,omitempty"`
 	Stroke     [][2]int `json:"stroke"`
-	CreatedAt  string   `json:"created_at"`
+	// Word-relative ink (Pts set): every point is tied to a word, so the
+	// stroke survives any re-layout — rotation, font size, pushed margins.
+	// A point is {word, kind, u, v, line}:
+	//   kind 0  on the text, flowing: u = permille across that word. Used for
+	//           underlines and strike-throughs, which re-wrap with the words.
+	//   kind 1  left margin:  u = px left of the paragraph's left edge
+	//   kind 2  right margin: u = px right of the paragraph's right edge
+	//   kind 3  rigid, on the text: u = px right of the word's left edge
+	//   v       permille of the line height below the top of the word's line
+	//   line    which line the point was on when drawn (to spot a re-wrap)
+	// px values are in LH-sized lines and scale with the line height.
+	Pts       [][5]int `json:"pts,omitempty"`
+	LH        int      `json:"lh,omitempty"`
+	CreatedAt string   `json:"created_at"`
 }
 
 // PonderInk is one pen stroke on a pondering notebook page.
@@ -185,7 +198,7 @@ func (s *Store) AddMargin(m MarginInk) {
 	s.flushFile("margins.json", s.Margins)
 	s.enqueueAny("add-margin", m.ID, m)
 	log.Printf("store: margin ink %s (art=%s page=%d para=%d, %d pts)",
-		m.ID, m.Article, m.Page, m.Para, len(m.Stroke))
+		m.ID, m.Article, m.Page, m.Para, len(m.Stroke)+len(m.Pts))
 }
 
 func (s *Store) MarginForPage(article string, page int) []MarginInk {

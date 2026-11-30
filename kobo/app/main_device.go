@@ -24,6 +24,8 @@ type kitDisplay struct{ rt *kit.Runtime }
 func (d kitDisplay) Bounds() image.Rectangle { return d.rt.Bounds() }
 func (d kitDisplay) Canvas() *image.RGBA     { return d.rt.Canvas() }
 func (d kitDisplay) Close()                  {}
+func (d kitDisplay) Turn() int               { return d.rt.Turn() }
+func (d kitDisplay) SetTurn(k int)           { d.rt.SetTurn(k) }
 func (d kitDisplay) Refresh(r image.Rectangle, m RefreshMode) {
 	d.rt.Refresh(r, kit.RefreshMode(m))
 }
@@ -42,6 +44,9 @@ func (h *handler) Start() {
 	h.lastTick = time.Now()
 	h.syncAt = time.Now().Add(4 * time.Second)
 }
+
+// Orient: kit reports how the device is being held.
+func (h *handler) Orient(turn int) { h.app.Orient(turn) }
 
 func (h *handler) Touch(t kit.Touch) {
 	h.app.Dispatch(Touch{
@@ -63,6 +68,7 @@ func (h *handler) Key(code int) {
 func (h *handler) Step() {
 	a := h.app
 	a.DrainAsync()
+	a.rotateTick()
 	// Sync on launch and after every wake. Suspend freezes this loop, so a
 	// wall-clock gap between two Steps means we just woke; give the radio a
 	// few seconds to come back first.
@@ -150,6 +156,7 @@ func main() {
 	kit.Run(cfg, base, func(rt *kit.Runtime) kit.Handler {
 		store := OpenStore(filepath.Join(base, "data"))
 		LoadLibrary(filepath.Join(base, "data"), store)
+		rt.SetTurn(LoadRotation(filepath.Join(base, "data"))) // before the first paint
 		app := NewApp(kitDisplay{rt}, store)
 		app.OnSleep = rt.RequestSleep
 		return &handler{rt: rt, app: app}

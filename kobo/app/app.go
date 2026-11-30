@@ -23,6 +23,8 @@ type Display interface {
 	Canvas() *image.RGBA
 	Refresh(r image.Rectangle, mode RefreshMode)
 	Close()
+	Turn() int     // quarter-turns from upright
+	SetTurn(k int) // replaces the canvas; its size swaps on odd turns
 }
 
 type TouchKind int
@@ -62,14 +64,15 @@ type Modal interface {
 }
 
 type App struct {
-	D       Display
-	W, H    int
-	Touches chan Touch
-	Keys    chan KeyEvent // physical button press/release events
-	Store   *Store
-	stack   []Screen
-	modal   Modal
-	Quit    bool
+	D        Display
+	W, H     int
+	touching bool // a finger or the pen is down
+	Touches  chan Touch
+	Keys     chan KeyEvent // physical button press/release events
+	Store    *Store
+	stack    []Screen
+	modal    Modal
+	Quit     bool
 	// Async carries results of off-thread work (Wi-Fi toggles) back to the UI
 	// thread; the device loop and the sim drain it.
 	Async chan func()
@@ -249,6 +252,12 @@ func (a *App) edgeSwipe(t Touch) bool {
 }
 
 func (a *App) Dispatch(t Touch) {
+	switch t.Kind {
+	case TouchDown:
+		a.touching = true
+	case TouchUp:
+		a.touching = false
+	}
 	if a.edgeSwipe(t) {
 		return
 	}

@@ -531,3 +531,94 @@ func SetFrontlight(pct int) {
 		}
 	}
 }
+
+// WatchAccel grabs the accelerometer (so nobody else reacts to it) and
+// reports which way up the device is being held: it sends the quarter-turn
+// for the new pose on out once the pose has been steady for a moment. Lying
+// flat, or held diagonally, reports nothing. turnFor gives the turn for
+// gravity along +x, -x, +y, -y of the sensor.
+func WatchAccel(nameFragment string, turnFor [4]int, out chan<- int) (func(), error) {
+	matches, _ := filepath.Glob("/dev/input/event*")
+	for _, path := range matches {
+		f, err := os.Open(path)
+		if err != nil {
+			continue
+		}
+		name := make([]byte, 256)
+		syscall.Syscall(syscall.SYS_IOCTL, f.Fd(), eviocgname(256), uintptr(unsafe.Pointer(&name[0])))
+		n := strings.ToLower(strings.TrimRight(string(name), "\x00"))
+		if !strings.Contains(n, nameFragment) {
+			f.Close()
+			continue
+		}
+		grab := 1
+		syscall.Syscall(syscall.SYS_IOCTL, f.Fd(), eviocgrab, uintptr(unsafe.Pointer(&grab)))
+		log.Printf("input: grabbed %s (%q) for orientation, map %v", path, n, turnFor)
+		go func() {
+			buf := make([]byte, 16*64)
+			var v [3]int
+			cand, since, sent := -1, time.Now(), -1
+			for {
+				nr, err := f.Read(buf)
+				if err != nil {
+					return
+				}
+				for o := 0; o+16 <= nr; o += 16 {
+					typ := binary.LittleEndian.Uint16(buf[o+8:])
+					code := binary.LittleEndian.Uint16(buf[o+10:])
+					val := int(int32(binary.LittleEndian.Uint32(buf[o+12:])))
+					if typ == 3 && code < 3 { // EV_ABS x/y/z
+						v[code] = val
+						continue
+					}
+					if typ != 0 { // wait for EV_SYN
+						continue
+					}
+					dir := accelDir(v[0], v[1], v[2])
+					if dir != cand {
+						cand, since = dir, time.Now()
+						continue
+					}
+					if dir < 0 || dir == sent || time.Since(since) < 700*time.Millisecond {
+						continue
+					}
+					sent = dir
+					log.Printf("accel: x=%d y=%d z=%d -> dir %d, turn %d", v[0], v[1], v[2], dir, turnFor[dir])
+					select {
+					case out <- turnFor[dir]:
+					default:
+					}
+				}
+			}
+		}()
+		return func() { f.Close() }, nil
+	}
+	return nil, fmt.Errorf("no device matching %q", nameFragment)
+}
+
+// accelDir classifies a gravity reading: 0..3 for +x, -x, +y, -y pointing
+// down, or -1 when the device is too flat or too diagonal to call.
+func accelDir(x, y, z int) int {
+	iabs := func(n int) int {
+		if n < 0 {
+			return -n
+		}
+		return n
+	}
+	ax, ay, az := iabs(x), iabs(y), iabs(z)
+	big, small, dir := ax, ay, 0
+	if x < 0 {
+		dir = 1
+	}
+	if ay > ax {
+		big, small, dir = ay, ax, 2
+		if y < 0 {
+			dir = 3
+		}
+	}
+	// tilted up at least ~30 degrees from flat, and clearly one way
+	if big*10 < az*6 || big*10 < small*17 {
+		return -1
+	}
+	return dir
+}

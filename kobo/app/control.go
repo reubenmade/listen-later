@@ -112,7 +112,14 @@ func (cc *ControlCenter) Render(a *App) {
 		wifiSub = "auto · on for sync"
 	}
 	btSub := "Kobo mode only"
+	rotSub := "locked"
+	if AutoRotate {
+		rotSub = "follows the device"
+	}
 	cc.tiles = []tile{
+		{label: "Rotate", sub: rotSub, active: AutoRotate,
+			icon:  func(c *image.RGBA, cx, cy int, g uint8) { drawRotateIcon(c, cx, cy, 26, g) },
+			onTap: func() { a.SetAutoRotate(!AutoRotate); a.Render(RefreshAuto) }},
 		{label: "Wi-Fi", sub: wifiSub, active: WifiKept(),
 			icon:  func(c *image.RGBA, cx, cy int, g uint8) { drawWifiIcon(c, cx, cy+16, 34, g, true) },
 			onTap: func() { cc.toggleWifi(a) }},
@@ -127,7 +134,7 @@ func (cc *ControlCenter) Render(a *App) {
 			onTap: func() { a.Quit = true }},
 	}
 	gap := 20
-	tw := (a.W - 2*ccM - 3*gap) / 4
+	tw := (a.W - 2*ccM - (len(cc.tiles)-1)*gap) / len(cc.tiles)
 	for i := range cc.tiles {
 		t := &cc.tiles[i]
 		t.r = image.Rect(ccM+i*(tw+gap), 130, ccM+i*(tw+gap)+tw, 330)
@@ -439,4 +446,12 @@ func drawBookIcon(c *image.RGBA, cx, cy, s int, g uint8) {
 		HLine(c, r.Min.X+10, cx-10, y, 3, g)
 		HLine(c, cx+10, r.Max.X-10, y, 3, g)
 	}
+}
+
+// drawRotateIcon: a page with a turning arrow round its corner.
+func drawRotateIcon(c *image.RGBA, cx, cy, r int, g uint8) {
+	StrokeRect(c, image.Rect(cx-r*6/10, cy-r*8/10, cx+r*6/10, cy+r*8/10), 3, g)
+	Line(c, cx+r, cy-r/2, cx+r, cy+r/2, 3, g)
+	Line(c, cx+r, cy+r/2, cx+r-8, cy+r/2-10, 3, g)
+	Line(c, cx+r, cy+r/2, cx+r+8, cy+r/2-10, 3, g)
 }

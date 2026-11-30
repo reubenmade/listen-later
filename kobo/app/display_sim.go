@@ -19,6 +19,7 @@ type SimDisplay struct {
 	canvas *image.RGBA
 	dir    string
 	n      int
+	turn   int
 }
 
 func NewSimDisplay(dir string, w, h int) *SimDisplay {
@@ -29,6 +30,14 @@ func NewSimDisplay(dir string, w, h int) *SimDisplay {
 func (d *SimDisplay) Bounds() image.Rectangle { return d.canvas.Bounds() }
 func (d *SimDisplay) Canvas() *image.RGBA     { return d.canvas }
 func (d *SimDisplay) Close()                  {}
+func (d *SimDisplay) Turn() int               { return d.turn }
+func (d *SimDisplay) SetTurn(k int) {
+	b := d.canvas.Bounds()
+	if (k-d.turn)%2 != 0 {
+		d.canvas = image.NewRGBA(image.Rect(0, 0, b.Dy(), b.Dx()))
+	}
+	d.turn = k
+}
 
 func (d *SimDisplay) Refresh(r image.Rectangle, mode RefreshMode) {
 	// no-op: snapshots are taken explicitly by the scenario

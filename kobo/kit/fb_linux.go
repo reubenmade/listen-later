@@ -52,6 +52,7 @@ type FB struct {
 	bpp      int
 	stride   int
 	rot      int // logical->native rotation (0..3)
+	base     int // the rotation the app starts in ("upright"); rot = base + turn
 	canvas   *image.RGBA
 	marker   uint32
 	useV1    bool
@@ -102,6 +103,7 @@ func OpenFB(cfg Config) (*FB, error) {
 	if cfg.Rot >= 0 {
 		f.rot = cfg.Rot
 	}
+	f.base = f.rot
 	lw, lh := f.fbW, f.fbH
 	if f.rot%2 == 1 {
 		lw, lh = f.fbH, f.fbW
@@ -119,9 +121,49 @@ func (f *FB) Close() {
 	syscall.Close(f.fd)
 }
 
-// toNative maps a logical point to native fb coords.
-func (f *FB) toNative(lx, ly int) (int, int) {
+// Turn is how many quarter-turns the canvas is rotated from upright (0..3).
+func (f *FB) Turn() int { return (f.rot - f.base + 4) % 4 }
+
+// SetTurn rotates the logical canvas by quarter-turns from upright. The
+// canvas is replaced (and its size swaps on odd turns): the caller repaints.
+func (f *FB) SetTurn(k int) {
+	k = ((k % 4) + 4) % 4
+	if k == f.Turn() {
+		return
+	}
+	f.rot = (f.base + k) % 4
+	lw, lh := f.fbW, f.fbH
+	if f.rot%2 == 1 {
+		lw, lh = f.fbH, f.fbW
+	}
+	f.canvas = image.NewRGBA(image.Rect(0, 0, lw, lh))
+	log.Printf("fb: turn=%d rot=%d logical=%dx%d", k, f.rot, lw, lh)
+}
+
+// FromBase maps a point in the upright canvas (what the touch reader is
+// calibrated for) to the canvas as it is turned now.
+func (f *FB) FromBase(x, y int) (int, int) {
+	if f.rot == f.base {
+		return x, y
+	}
+	nx, ny := f.native(f.base, x, y)
 	switch f.rot {
+	case 1:
+		return ny, f.fbW - 1 - nx
+	case 2:
+		return f.fbW - 1 - nx, f.fbH - 1 - ny
+	case 3:
+		return f.fbH - 1 - ny, nx
+	default:
+		return nx, ny
+	}
+}
+
+// toNative maps a logical point to native fb coords.
+func (f *FB) toNative(lx, ly int) (int, int) { return f.native(f.rot, lx, ly) }
+
+func (f *FB) native(rot, lx, ly int) (int, int) {
+	switch rot {
 	case 1:
 		return f.fbW - 1 - ly, lx
 	case 2:
