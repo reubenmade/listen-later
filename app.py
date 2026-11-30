@@ -103,6 +103,11 @@ import curator
 curator.init_app(app, db)
 limiter.exempt(agent_api.bp)
 
+# Voice notes from the reader: chunked audio in, text out. See voice.py.
+import voice
+voice.init_app(app, kobo_sync.require_device)
+limiter.exempt(voice.bp)
+
 # Web reader (/read): the phone/tablet client of the same API.
 import reader_web
 app.register_blueprint(reader_web.bp)
