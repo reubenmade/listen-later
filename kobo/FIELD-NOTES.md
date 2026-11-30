@@ -392,3 +392,26 @@ that's the product, not a limitation.
 4. NickelDBus install for clean exit + Wi-Fi + toasts
 5. Server-rendered article payloads replace `content.go` mocks
 6. Sleep-screen digest renderer (server) + sync-time copy into `.kobo/screensaver/`
+
+### Bluetooth without Nickel (spike, 2026-11-30)
+- The stack is Kobo's `mtkbtd` (Qt, `/usr/local/Kobo/mtkbtd-launcher.sh`) plus
+  `/usr/bin/btservice`. It is **D-Bus activated** on the system bus as
+  `com.kobo.mtk.bluedroid` and speaks a **BlueZ-shaped API**: `/` has
+  `com.kobo.bluetooth.BluedroidManager1` (`On`/`Off`) and ObjectManager;
+  `/org/bluez/hci0` has `org.bluez.Adapter1` (Powered, StartDiscovery, …) and
+  `org.bluez.Media1`; devices appear as `/org/bluez/hci0/dev_XX…` with
+  `org.bluez.Device1` (Pair, Connect, ConnectProfile). The binary also
+  mentions MediaTransport1, an agent manager (PIN / confirmation) and a
+  BlueALSA PCM.
+- With our app running and Wi-Fi up: `dbus-send --system
+  --dest=com.kobo.mtk.bluedroid / …Introspect` started the daemons, `On` +
+  `Powered=true` gave the adapter an address, a 12 s discovery listed 43
+  devices, Wi-Fi stayed associated, no reset. Powered off and daemons killed
+  afterwards. Pairing, HID input and audio are NOT tried yet.
+- `dbus-send` and `dbus-monitor` are on the device.
+
+### Awake idle current (2026-11-30, Wi-Fi off, light off, 20 s averages)
+- interactive governor, 2 cores: ~43 mA; powersave (600 MHz): ~37; one core:
+  ~30. CPU settings are worth ~10 mA at most — within the noise. The first
+  reading after dropping Wi-Fi (144 mA) is the radio still settling.
+- `/sys/power/state` offers `freeze` as well as `mem`.
