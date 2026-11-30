@@ -93,6 +93,12 @@ def _days_between(a, b):
 @bp.route('/api/agent/library', methods=['GET'])
 @require_agent
 def library():
+    return jsonify(library_data())
+
+
+def library_data():
+    """The whole library with its reading signals, as a dict (the agent
+    endpoint serves it; the curator reads it directly)."""
     now = datetime.utcnow().isoformat() + 'Z'
     conn = _db.get_connection()
     cur = conn.cursor()
@@ -187,7 +193,7 @@ def library():
         by_day[day]['sittings'] += 1
     recent_hl = sorted(({'article_id': a, **h} for a, hs in highlights.items() for h in hs),
                        key=lambda h: h.get('at') or '')[-100:]
-    return jsonify({
+    return {
         'generated_at': now,
         'about': ('A personal reading library. Signals are facts (counts, durations, positions); '
                   'catalogue entries are model-written descriptions made at ingest. '
@@ -202,7 +208,7 @@ def library():
                    'finished': sum(1 for d in docs if d['engagement']['finished']),
                    'never_opened': sum(1 for d in docs if not d['archived'] and d['engagement']['opens'] == 0),
                    'catalogued': sum(1 for d in docs if d['catalogue'])},
-    })
+    }
 
 
 @bp.route('/api/agent/documents/<article_id>/text', methods=['GET'])

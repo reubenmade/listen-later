@@ -496,6 +496,9 @@ def sync():
     instapaper_sync.maybe_sync_async()  # background, at most every 20 min, only once enabled
     import enrich
     enrich.maybe_run_async()  # background: catalogue a few new documents per sync
+    import curator
+    curator.maybe_run_async()  # background: threads, what to read next, what to drop
+    threads_of, curation = curator.for_sync()
     progress = _progress_map()
     catalogue = _catalogue_map()
     articles = []
@@ -508,9 +511,11 @@ def sync():
         if row['id'] in progress:
             meta['progress'] = progress[row['id']]
         meta.update(catalogue.get(row['id'], {}))
+        if row['id'] in threads_of:
+            meta['threads'] = threads_of[row['id']]
         articles.append(meta)
     return jsonify({'server_time': datetime.utcnow().isoformat() + 'Z', 'articles': articles,
-                    'suggestions': _suggestions(), 'settings': _get_settings()})
+                    'suggestions': _suggestions(), 'curator': curation, 'settings': _get_settings()})
 
 
 @bp.route('/api/kobo/articles/<article_id>', methods=['GET'])

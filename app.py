@@ -99,6 +99,8 @@ import enrich
 import agent_api
 enrich.init(db)
 agent_api.init_app(app, db)
+import curator
+curator.init_app(app, db)
 limiter.exempt(agent_api.bp)
 
 # Web reader (/read): the phone/tablet client of the same API.
