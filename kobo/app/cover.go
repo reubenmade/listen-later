@@ -87,7 +87,7 @@ func RenderQueueCover(a *App, p *Pager, r image.Rectangle) []coverHit {
 		rem := int(float64(d.Mins)*(1-pct) + 0.5)
 		where := fmt.Sprintf("%d%%  ·  %d MIN LEFT", int(pct*100+0.5), rem)
 		DrawTracked(c, Small, where, bar.Max.X+24, by-8, 60, 2)
-		hits = append(hits, coverHit{box, func() { p.push(a, Level{Kind: LvlIndex}); p.open(a, d) }})
+		hits = append(hits, coverHit{box, func() { p.pushQuiet(Level{Kind: LvlIndex}); p.open(a, d) }})
 		y = box.Max.Y + 46
 	}
 

@@ -469,12 +469,19 @@ func (p *Pager) hint() string {
 // ------------------------------------------------------------ navigation
 
 func (p *Pager) push(a *App, l Level) {
+	p.pushQuiet(l)
+	a.Render(RefreshFull)
+}
+
+// pushQuiet descends a level without painting it — for passing through a
+// level on the way somewhere else (the cover's "continue reading" goes
+// through the queue so that going back up lands there, but must not flash it).
+func (p *Pager) pushQuiet(l Level) {
 	if v, ok := p.last[ident(&l)]; ok {
 		l.Idx = clamp(v, 0, p.count(&l)-1)
 	}
 	p.levels = append(p.levels, l)
 	log.Printf("pager: descend -> %s [%d]", ident(&l), l.Idx)
-	a.Render(RefreshFull)
 }
 
 func (p *Pager) ascend(a *App) {
