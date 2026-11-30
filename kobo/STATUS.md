@@ -90,6 +90,22 @@ device and agent tokens.
   merged with them (old ones deleted, note kept). A noted highlight always
   has a small raised asterisk after its last word, plus one in the margin
   when the margin is at least 90 px.
+- **Reader footer**: tick on the hairline at the next chapter (tap the line
+  for all chapter marks); the figure at the right cycles on tap — time left
+  in chapter, pages left in chapter, time left in book, pages left in book,
+  page of pages (`data/footer.json`). Time uses the server's minutes estimate
+  for the document's pace (230 wpm without one). Chapters = book headings of
+  level <= 2, any heading in an article.
+- **Page-turn refresh** (`Pager.turnRefresh`): quiet (driver auto) for plain
+  text; GC16 partial for pages with highlights or ink; full flash for images,
+  after the chrome was up, or when the ghost score reaches `ghostBudget` (8;
+  quiet +1, clean +3). Decisions that flash are logged as `turn:`. UNTUNED on
+  the panel.
+- **Pondering deck and notebooks removed** (code and assets; the store's
+  ponder functions and the server ops remain, unused). The home loop is now
+  dashboard <-> queue cover.
+- **Queue redesign**: four options mocked up for the user (state / source /
+  time budget / topic); nothing built — waiting on a choice.
 - **Page swipe**: a finger swipe sideways turns the page at every level of
   the pager (left = on, right = back). Fingers only.
 - **Highlights**: drawn as one band per line (no seams between words). A tap
