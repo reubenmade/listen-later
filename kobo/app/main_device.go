@@ -93,7 +93,7 @@ func (h *handler) Step() {
 	// the user is doing.
 	if time.Since(h.lastTick) >= 30*time.Second {
 		h.lastTick = time.Now()
-		if a.modal == nil && a.top() != nil {
+		if a.modal == nil && a.top() != nil && !a.immersive() { // nothing to update while it's hidden
 			a.top().Render(a)
 			a.D.Refresh(image.Rect(0, 0, a.W, StatusBarH), RefreshAuto)
 		}

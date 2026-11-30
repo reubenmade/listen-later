@@ -255,7 +255,25 @@ func (a *App) Dispatch(t Touch) {
 	a.dispatch(t)
 }
 
+// topTapper lets a screen claim taps along the top edge (the reader hides
+// the status bar and uses that tap to bring it back).
+type topTapper interface {
+	TopTap(a *App, t Touch) bool
+	immersive() bool
+}
+
+// immersive: the top screen is hiding the status bar right now.
+func (a *App) immersive() bool {
+	tt, ok := a.top().(topTapper)
+	return ok && tt.immersive()
+}
+
 func (a *App) dispatch(t Touch) {
+	if a.modal == nil && t.Kind == TouchUp {
+		if tt, ok := a.top().(topTapper); ok && tt.TopTap(a, t) {
+			return
+		}
+	}
 	if a.modal == nil && t.Kind == TouchUp && HandleStatusBarTap(a, t) {
 		return
 	}

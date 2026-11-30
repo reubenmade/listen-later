@@ -50,6 +50,7 @@ type Pager struct {
 	down   map[int]time.Time   // pressed-at per key code (long-press timing)
 
 	coverHits []coverHit // tap targets on the visible home-stack cover
+	chrome    bool       // reader: status bar + running head called up
 	attached  bool
 	sess      *readSession // the sitting in progress, if a document is open
 }
@@ -181,8 +182,32 @@ func (p *Pager) jump(a *App, block int) {
 	a.Render(RefreshFull)
 }
 
+// immersive: a document is open with its top chrome hidden.
+func (p *Pager) immersive() bool { return p.top().Kind == LvlArticle && !p.chrome }
+
+// TopTap handles a tap along the top edge before the status bar gets it. In
+// a document the top is hidden: the first tap brings the status bar and
+// running head up; with them up, the status bar opens the control center as
+// everywhere else, and the running head opens the document menu.
+func (p *Pager) TopTap(a *App, t Touch) bool {
+	if p.top().Kind != LvlArticle || t.Y >= readerHeadH {
+		return false
+	}
+	if !p.chrome {
+		p.chrome = true
+		a.Render(RefreshAuto)
+		return true
+	}
+	if t.Y >= StatusBarH+statusTapSlop {
+		p.docMenu(a)
+		return true
+	}
+	return false // the status bar itself
+}
+
 // turned records the new position after any page change in a document.
 func (p *Pager) turned(a *App, t *Level) {
+	p.chrome = false // turning the page puts the chrome away
 	n := len(t.Art.pages)
 	p.last[ident(t)] = t.Idx
 	t.Art.cur = t.Idx
@@ -204,6 +229,10 @@ func (p *Pager) docMenu(a *App) {
 	}
 	def := t.Art.def
 	items := []sheetItem{
+		{Label: "Back to the queue", Sub: "or hold a page button", OnTap: func() {
+			a.modal = nil
+			p.ascend(a)
+		}},
 		{Label: "Reading layout", Sub: "font · size · spacing · margins", OnTap: func() { a.ShowModal(NewLayoutPanel(a)) }},
 	}
 	if len(def.TOC) > 0 {
@@ -347,7 +376,10 @@ func (p *Pager) Render(a *App) {
 		p.hits = RenderIndexPage(a, t.Idx, contentRect(a).Inset(8))
 	case LvlArticle:
 		t.Art.cur = t.Idx
+		t.Art.chrome = p.chrome
 		t.Art.Render(a)
+		t.Art.drawFoot(a)
+		return // a document draws its own, much quieter, footer
 	case LvlDeck:
 		RenderDeckCard(a, t.Idx)
 		p.foldMark(a)
@@ -447,6 +479,7 @@ func (p *Pager) ascend(a *App) {
 	}
 	t := p.top()
 	p.last[ident(t)] = t.Idx
+	p.chrome = false
 	if t.Kind == LvlArticle {
 		p.endSession(a)
 		rebuildIndex(a.Store) // its status line (and maybe its filter bucket) changed

@@ -89,12 +89,15 @@ func main() {
 	tap(632, 560)
 	d.Snap("article-p1")
 
-	// document menu (tap the running head) -> reading layout -> bigger text,
-	// then back to the default so the rest of the scenario lays out the same
-	tap(900, 100)
+	// the reader hides its chrome: a tap on the top edge brings the status
+	// bar and running head up, a second tap on the running head opens the
+	// document menu -> reading layout -> bigger text, then back to the default
+	tap(900, 30)
+	d.Snap("reader-chrome")
+	tap(900, 110)
 	d.Snap("doc-menu")
 	if ls, ok := a.modal.(*ListSheet); ok {
-		r := ls.btns[1].R
+		r := ls.btns[2].R // [0] close, [1] back to the queue, [2] reading layout
 		tap(r.Min.X+60, r.Min.Y+40)
 	}
 	d.Snap("layout-panel")

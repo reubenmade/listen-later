@@ -66,7 +66,8 @@ type Article struct {
 	inkFlush time.Time
 
 	// side-button swipe (push a paragraph's margin) and eraser bookkeeping
-	btnMode int // what the side-button stroke in progress is doing
+	chrome  bool // status bar + running head are showing (set by the pager)
+	btnMode int  // what the side-button stroke in progress is doing
 	btnAt   image.Point
 	erased  bool
 	inkBox  image.Rectangle // bounds of the stroke being drawn
@@ -84,6 +85,13 @@ const (
 	btnMargin
 )
 
+// Reader page geometry: where text starts and how much the footer keeps.
+const (
+	readerTop   = 58
+	readerFoot  = 64
+	readerHeadH = 150 // height of the status bar + running head when shown
+)
+
 // tabW is one stop of the margin push: how far a paragraph's edge moves in
 // per side-button swipe.
 const (
@@ -93,9 +101,12 @@ const (
 
 func NewArticle(a *App, def ArticleDef) *Article {
 	applyReader()
-	s := &Article{def: def, m: rdMarginPx[RS.Margin], top: 150, selAnchor: -1, selCur: -1,
+	// The page belongs to the text: no status bar or running head while
+	// reading (tap the top edge to bring them up), and one thin progress line
+	// at the foot.
+	s := &Article{def: def, m: rdMarginPx[RS.Margin], top: readerTop, selAnchor: -1, selCur: -1,
 		imgCache: map[string]*image.RGBA{}}
-	s.bottom = a.H - ChromeH - 20
+	s.bottom = a.H - readerFoot
 	// Even margins: the text column is centred. Room for notes is made per
 	// paragraph, on either side, by pushing its margin in (pushMargin).
 	s.textW = a.W - 2*s.m
@@ -339,14 +350,7 @@ func (s *Article) wordSpan(pg int) (int, int) {
 
 func (s *Article) Render(a *App) {
 	c := a.D.Canvas()
-	// header: running head, newspaper style
-	DrawStatusBar(a)
-	hm := 70 // the running head keeps its own margins whatever the text uses
-	head := fitText(Small, strings.ToUpper(s.def.Title), a.W/2)
-	DrawTracked(c, Small, head, hm, StatusBarH+22, 70, 2)
-	by := fmt.Sprintf("%s   ·   %d%%   ·   MENU", strings.ToUpper(fitText(Small, s.def.Byline, 320)), int(s.pct(s.cur)*100+0.5))
-	DrawTracked(c, Small, by, a.W-hm-MeasureTracked(Small, by, 2), StatusBarH+22, 110, 2)
-	HLine(c, hm, a.W-hm, StatusBarH+H2.Line+28, 3, 0)
+	defer s.drawHead(a) // over the top of the page, only while called up
 
 	p := s.pages[s.cur]
 	// figures first (words never overlap them)
@@ -439,6 +443,40 @@ func (s *Article) Render(a *App) {
 			Line(c, pts[i-1][0], pts[i-1][1], pts[i][0], pts[i][1], 4, 0)
 		}
 	}
+}
+
+// drawHead paints the status bar and running head over the top of the page.
+// They are hidden while reading; a tap on the top edge shows them until the
+// next page turn.
+func (s *Article) drawHead(a *App) {
+	if !s.chrome {
+		return
+	}
+	c := a.D.Canvas()
+	FillRect(c, image.Rect(0, 0, a.W, readerHeadH), 255)
+	DrawStatusBar(a)
+	hm := 70
+	head := fitText(Small, strings.ToUpper(s.def.Title), a.W/2)
+	DrawTracked(c, Small, head, hm, StatusBarH+22, 70, 2)
+	by := fmt.Sprintf("%s   ·   MENU", strings.ToUpper(fitText(Small, s.def.Byline, 360)))
+	DrawTracked(c, Small, by, a.W-hm-MeasureTracked(Small, by, 2), StatusBarH+22, 0, 2)
+	HLine(c, 0, a.W, readerHeadH-4, 4, 0)
+}
+
+// drawFoot is the reader's whole footer: one hairline that fills as you read,
+// and the page count. It replaces the pager's dot ladder inside a document.
+func (s *Article) drawFoot(a *App) {
+	c := a.D.Canvas()
+	n := len(s.pages)
+	label := fmt.Sprintf("%d / %d", s.cur+1, n)
+	lw := MeasureTracked(Small, label, 2)
+	y := a.H - 34
+	x0, x1 := s.m, a.W-s.m-lw-28
+	FillRect(c, image.Rect(x0, y, x1, y+2), 190)
+	if n > 1 {
+		FillRect(c, image.Rect(x0, y-2, x0+(x1-x0)*s.cur/(n-1), y+4), 0)
+	}
+	DrawTracked(c, Small, label, a.W-s.m-lw, y-18, 90, 2)
 }
 
 // inkOnPage maps a saved stroke to screen coordinates on the current page,
@@ -756,10 +794,6 @@ func (s *Article) Touch(a *App, t Touch) {
 					return
 				}
 			}
-		}
-		// a tap on the running head opens the document menu
-		if pt.Y >= StatusBarH+statusTapSlop && pt.Y < s.top-10 && a.OnDocMenu != nil {
-			a.OnDocMenu()
 		}
 		// no edge-tap page turns: paging belongs to the physical buttons
 	}

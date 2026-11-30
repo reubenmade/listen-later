@@ -58,6 +58,12 @@ device and agent tokens.
   finishes are recorded and pushed.
 - Index filters (to read / reading / finished / all, kind, length); a
   designed queue cover on the home stack.
+- **Immersive reader**: no status bar or running head while reading. A tap on
+  the top edge brings both up (status bar → control center, running head →
+  document menu); the next page turn puts them away. The footer is one
+  hairline that fills as you read plus "page / pages" — the pager's dot
+  ladder and "HOLD — UP" hint are not drawn inside a document. The document
+  menu has "Back to the queue" (long-pressing a page button still works).
 - **Pen writes anywhere** in the reader, over the text as well as beside it;
   a finger only taps (the kit now reports pen vs finger as `Touch.Pen`).
   Highlighting needs the side button. Tapping an existing highlight opens the

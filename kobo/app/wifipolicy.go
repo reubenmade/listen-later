@@ -82,7 +82,7 @@ func wifiPolicyTick(a *App) {
 		return
 	}
 	wifiSet(a, false, func() {
-		if a.modal == nil && a.top() != nil { // the status bar icon changed
+		if a.modal == nil && a.top() != nil && !a.immersive() { // the status bar icon changed
 			DrawStatusBar(a)
 			a.D.Refresh(statusBarRect(a), RefreshAuto)
 		}
