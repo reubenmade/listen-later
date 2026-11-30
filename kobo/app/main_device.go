@@ -125,11 +125,7 @@ func (h *handler) SleepScreen(c *image.RGBA) {
 		h.app.Background() // the sitting ends when the cover closes
 	}
 	bluetoothSleep() // asleep means the radio is off
-	b := c.Bounds()
-	FillRect(c, b, 255)
-	DrawStringTop(c, H1, "reubenOS", 80, b.Dy()/2-90, 0)
-	DrawStringTop(c, Body, "asleep since "+time.Now().Format("Mon 2 Jan 15:04"), 80, b.Dy()/2+10, 0)
-	DrawStringTop(c, Small, "power button or cover to wake", 80, b.Dy()/2+70, 0)
+	drawSleepScreen(h.app, c)
 }
 
 func (h *handler) ExitScreen(c *image.RGBA) {

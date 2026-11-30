@@ -344,6 +344,8 @@ func main() {
 	d.Snap("rot-landscape-cover")
 	a.SetTurn(0)
 
+	drawSleepScreen(a, d.Canvas())
+	d.Snap("sleep")
 	log.Printf("sim: done — %d highlights, %d margin strokes",
 		len(store.Highlights), len(store.Margins))
 }
