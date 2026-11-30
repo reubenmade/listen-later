@@ -14,6 +14,7 @@ in whichever format the capture path produced:
 
     POST /api/kobo/voice/<sid>/chunk?seq=N      body = raw bytes; any order,
                                                 re-sending a seq overwrites it
+                                                -> {"partial": "<rough text so far>", ...}
     POST /api/kobo/voice/<sid>/finish           {"format": "btcvsd"|"pcm16k",
                                                  "prompt": "optional context"}
                                                 -> {"text", "seconds", ...}
@@ -21,6 +22,14 @@ in whichever format the capture path produced:
 <sid> is chosen by the reader (hex). Chunks land on disk, so it does not
 matter which web worker receives them. The model is loaded when the first
 chunk of a session arrives, so it is usually warm by the time finish is called.
+
+Two passes. Whisper costs about the same per call whatever the length (it
+works on a 30-second window), and the accurate model takes several seconds a
+call on this machine — too slow to run repeatedly. So while the owner is
+still speaking a small fast model transcribes what has arrived so far, over
+and over, and each chunk's reply carries its latest text ("partial") for the
+reader to show as a rough preview. finish then runs the accurate model once
+and that is the text that is kept.
 """
 
 import json
@@ -42,11 +51,13 @@ logger = logging.getLogger(__name__)
 bp = Blueprint('voice', __name__)
 
 MODEL = os.environ.get('VOICE_WHISPER_MODEL', 'small')
+PARTIAL_MODEL = os.environ.get('VOICE_PARTIAL_MODEL', 'base')  # '' turns the live preview off
+PARTIAL_MAX_SECONDS = 90      # past this the preview stops growing (each pass redoes all of it)
 KEEP_DAYS = 7                 # recordings are kept this long, for debugging
 MAX_SESSION_BYTES = 40 << 20  # about an hour of Bluetooth voice
 _SID = re.compile(r'^[0-9a-f]{8,40}$')
 
-_model = None
+_models = {}
 _model_lock = threading.Lock()
 
 
@@ -55,27 +66,28 @@ def _root():
     return base / 'voice'
 
 
-def _load_model():
-    """Whisper, loaded once per web worker. Returns None if unavailable."""
-    global _model
+def _load_model(name=None):
+    """A Whisper model, loaded once per web worker. None if unavailable."""
+    name = name or MODEL
     with _model_lock:
-        if _model is None:
+        if name not in _models:
             try:
                 from faster_whisper import WhisperModel
                 model_dir = Path(Config.WHISPER_MODEL_DIR)
                 model_dir.mkdir(parents=True, exist_ok=True)
-                logger.info(f"voice: loading Whisper '{MODEL}' (first use may download it)")
-                _model = WhisperModel(MODEL, device='cpu', compute_type='int8', download_root=str(model_dir))
-                logger.info('voice: Whisper ready')
+                logger.info(f"voice: loading Whisper '{name}' (first use may download it)")
+                _models[name] = WhisperModel(name, device='cpu', compute_type='int8', download_root=str(model_dir))
+                logger.info(f"voice: Whisper '{name}' ready")
             except Exception as e:
-                logger.error(f'voice: no speech model: {e}')
+                logger.error(f'voice: no speech model {name!r}: {e}')
                 return None
-        return _model
+        return _models[name]
 
 
 def _warm():
-    if _model is None:
-        threading.Thread(target=_load_model, daemon=True).start()
+    for name in (PARTIAL_MODEL, MODEL):
+        if name and name not in _models:
+            threading.Thread(target=_load_model, args=(name,), daemon=True).start()
 
 
 # ------------------------------------------------------------------ decoding
@@ -178,14 +190,14 @@ def _write_wav(path, pcm):
         w.writeframes(pcm)
 
 
-def transcribe(pcm, prompt=''):
+def transcribe(pcm, prompt='', model_name=None, fast=False):
     """16 kHz mono S16LE -> text. Raises if no model is available."""
     import numpy as np
-    model = _load_model()
+    model = _load_model(model_name)
     if model is None:
         raise RuntimeError('no speech model on this server')
     audio = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768.0
-    kwargs = {'beam_size': 5, 'vad_filter': True, 'condition_on_previous_text': False}
+    kwargs = {'beam_size': 1 if fast else 5, 'vad_filter': True, 'condition_on_previous_text': False}
     if Config.WHISPER_LANGUAGE:
         kwargs['language'] = Config.WHISPER_LANGUAGE
     if prompt:
@@ -216,6 +228,56 @@ def _prune():
         pass
 
 
+def _decode(raw, fmt):
+    if fmt == 'pcm16k':
+        return raw[:len(raw) & ~1], {'codec': 'pcm'}
+    return decode_btcvsd(raw)
+
+
+def _partial_pass(d, fmt):
+    """Transcribe what a session holds so far with the fast model, again and
+    again while chunks keep arriving. One pass at a time per session, whichever
+    worker gets there first (a lock file), so the machine is never asked to
+    preview the same recording twice at once."""
+    lock = d / 'partial.lock'
+    try:
+        fd = os.open(str(lock), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        os.close(fd)
+    except FileExistsError:
+        try:
+            if time.time() - lock.stat().st_mtime < 60:
+                return
+            lock.unlink()  # a worker died mid-pass
+        except FileNotFoundError:
+            pass
+        return
+    try:
+        done = -1
+        while not (d / 'result.json').exists():
+            files = sorted(d.glob('*.bin'))
+            if len(files) <= done:
+                break  # nothing new arrived while the last pass ran
+            done = len(files)
+            raw = b''.join(f.read_bytes() for f in files)
+            t0 = time.time()
+            pcm, _ = _decode(raw, fmt)
+            seconds = len(pcm) / 32000
+            if seconds < 1.0 or seconds > PARTIAL_MAX_SECONDS:
+                break
+            text = transcribe(pcm, model_name=PARTIAL_MODEL, fast=True)
+            tmp = d / 'partial.tmp'
+            tmp.write_text(json.dumps({'text': text, 'seconds': round(seconds, 2), 'chunks': done,
+                                       'took': round(time.time() - t0, 2)}))
+            tmp.replace(d / 'partial.json')
+    except Exception:
+        logger.exception('voice: preview pass failed')
+    finally:
+        try:
+            lock.unlink()
+        except FileNotFoundError:
+            pass
+
+
 def init_app(app, require_device):
     @bp.route('/api/kobo/voice/<sid>/chunk', methods=['POST'])
     @require_device
@@ -237,7 +299,17 @@ def init_app(app, require_device):
         tmp.write_bytes(data)
         tmp.replace(d / f'{seq:05d}.bin')
         _warm()
-        return jsonify({'ok': True, 'seq': seq, 'bytes': len(data)})
+        out = {'ok': True, 'seq': seq, 'bytes': len(data)}
+        if PARTIAL_MODEL and request.args.get('partial', '1') != '0':
+            fmt = request.args.get('format') or 'btcvsd'
+            threading.Thread(target=_partial_pass, args=(d, fmt), daemon=True).start()
+            try:
+                p = json.loads((d / 'partial.json').read_text())
+                out.update({'partial': p.get('text', ''), 'partial_seconds': p.get('seconds'),
+                            'partial_took': p.get('took')})
+            except (FileNotFoundError, ValueError):
+                pass
+        return jsonify(out)
 
     @bp.route('/api/kobo/voice/<sid>/finish', methods=['POST'])
     @require_device
@@ -249,21 +321,21 @@ def init_app(app, require_device):
         fmt = body.get('format') or 'btcvsd'
         raw = b''.join(f.read_bytes() for f in sorted(d.glob('*.bin')))
         t0 = time.time()
+        model = body.get('model') if body.get('model') in ('tiny', 'base', 'small') else MODEL
         try:
-            if fmt == 'pcm16k':
-                pcm, info = raw[:len(raw) & ~1], {'codec': 'pcm'}
-            elif fmt == 'btcvsd':
-                pcm, info = decode_btcvsd(raw)
-            else:
+            if fmt not in ('pcm16k', 'btcvsd'):
                 return jsonify({'error': f'unknown format {fmt!r}'}), 400
+            pcm, info = _decode(raw, fmt)
             _write_wav(d / 'audio.wav', pcm)
             seconds = len(pcm) / 32000
-            text = transcribe(pcm, str(body.get('prompt') or '')) if seconds >= 0.3 else ''
+            text = transcribe(pcm, str(body.get('prompt') or ''), model_name=model,
+                              fast=bool(body.get('fast'))) if seconds >= 0.3 else ''
         except Exception as e:
             logger.exception(f'voice: {sid} failed')
             return jsonify({'error': str(e)[:300]}), 500
-        info.update({'text': text, 'seconds': round(seconds, 2), 'took': round(time.time() - t0, 2), 'model': MODEL})
-        (d / 'result.json').write_text(json.dumps(info))
+        info.update({'text': text, 'seconds': round(seconds, 2), 'took': round(time.time() - t0, 2), 'model': model})
+        if model == MODEL:  # a timing run with another model is not the result
+            (d / 'result.json').write_text(json.dumps(info))
         logger.info(f"voice: {sid}: {seconds:.1f}s of {info.get('codec')} -> {len(text)} chars in {info['took']}s "
                     f"(lost {info.get('lost_frames', 0)} frames)")
         _prune()
