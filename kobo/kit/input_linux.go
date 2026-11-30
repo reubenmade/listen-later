@@ -554,44 +554,55 @@ func WatchAccel(nameFragment string, turnFor [4]int, out chan<- int) (func(), er
 		grab := 1
 		syscall.Syscall(syscall.SYS_IOCTL, f.Fd(), eviocgrab, uintptr(unsafe.Pointer(&grab)))
 		log.Printf("input: grabbed %s (%q) for orientation, map %v", path, n, turnFor)
+		// The kx122 driver only raises events on its own tilt interrupts, and
+		// rarely; its sysfs node always has the live reading. Drain the
+		// events (nobody else may see them) and poll the reading once a
+		// second — one wake-up a second is free.
 		go func() {
 			buf := make([]byte, 16*64)
-			var v [3]int
-			cand, since, sent := -1, time.Now(), -1
 			for {
-				nr, err := f.Read(buf)
-				if err != nil {
+				if _, err := f.Read(buf); err != nil {
 					return
-				}
-				for o := 0; o+16 <= nr; o += 16 {
-					typ := binary.LittleEndian.Uint16(buf[o+8:])
-					code := binary.LittleEndian.Uint16(buf[o+10:])
-					val := int(int32(binary.LittleEndian.Uint32(buf[o+12:])))
-					if typ == 3 && code < 3 { // EV_ABS x/y/z
-						v[code] = val
-						continue
-					}
-					if typ != 0 { // wait for EV_SYN
-						continue
-					}
-					dir := accelDir(v[0], v[1], v[2])
-					if dir != cand {
-						cand, since = dir, time.Now()
-						continue
-					}
-					if dir < 0 || dir == sent || time.Since(since) < 700*time.Millisecond {
-						continue
-					}
-					sent = dir
-					log.Printf("accel: x=%d y=%d z=%d -> dir %d, turn %d", v[0], v[1], v[2], dir, turnFor[dir])
-					select {
-					case out <- turnFor[dir]:
-					default:
-					}
 				}
 			}
 		}()
-		return func() { f.Close() }, nil
+		xyz := filepath.Join("/sys/class/input", filepath.Base(path), "device", "xyz")
+		stop := make(chan struct{})
+		go func() {
+			cand, sent := -1, -1
+			tick := time.NewTicker(time.Second)
+			defer tick.Stop()
+			for {
+				select {
+				case <-stop:
+					return
+				case <-tick.C:
+				}
+				data, err := os.ReadFile(xyz)
+				if err != nil {
+					continue
+				}
+				var x, y, z int
+				if n, _ := fmt.Sscanf(strings.ReplaceAll(string(data), " ", ""), "x:%d,y:%d,z:%d", &x, &y, &z); n != 3 {
+					continue
+				}
+				dir := accelDir(x, y, z)
+				if dir != cand { // must hold for two readings running
+					cand = dir
+					continue
+				}
+				if dir < 0 || dir == sent {
+					continue
+				}
+				sent = dir
+				log.Printf("accel: x=%d y=%d z=%d -> dir %d, turn %d", x, y, z, dir, turnFor[dir])
+				select {
+				case out <- turnFor[dir]:
+				default:
+				}
+			}
+		}()
+		return func() { close(stop); f.Close() }, nil
 	}
 	return nil, fmt.Errorf("no device matching %q", nameFragment)
 }
