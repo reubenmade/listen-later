@@ -5,6 +5,7 @@ to its own wire format."""
 import json
 import sqlite3
 from contextlib import contextmanager
+import os
 from datetime import datetime, timedelta, timezone
 
 _db = None
@@ -81,14 +82,41 @@ def now():
     return iso(now_dt())
 
 
+OWNER_TZ = os.environ.get('OWNER_TZ', 'Pacific/Auckland')
+
+# Times an agent can name instead of working out the owner's local midnight
+# in UTC by hand (which goes wrong around daylight-saving changes).
+NAMED_TIMES = ('end_of_day', 'end_of_tomorrow', 'end_of_week')
+
+
+def owner_tz():
+    try:
+        from zoneinfo import ZoneInfo
+        return ZoneInfo(OWNER_TZ)
+    except Exception:  # no zone database in this environment
+        return timezone.utc
+
+
+def named_time(name, now=None):
+    """'end_of_day' and friends -> an aware datetime in the owner's zone."""
+    tz = owner_tz()
+    local = (now or now_dt()).astimezone(tz)
+    days = {'end_of_day': 1, 'end_of_tomorrow': 2, 'end_of_week': 7 - local.weekday()}[name]
+    target = (local + timedelta(days=days)).date()
+    return datetime(target.year, target.month, target.day, tzinfo=tz)
+
+
 def parse_time(value, field='time'):
-    """ISO 8601 (any offset; naive = UTC) -> canonical string. Invalid -> Invalid."""
+    """ISO 8601 (any offset; naive = UTC), or one of NAMED_TIMES in the
+    owner's time zone -> canonical string. Invalid -> Invalid."""
     if value in (None, ''):
         return None
+    if isinstance(value, str) and value.strip().lower() in NAMED_TIMES:
+        return iso(named_time(value.strip().lower()))
     try:
         d = datetime.fromisoformat(str(value).strip().replace('Z', '+00:00').replace(' ', 'T'))
     except ValueError:
-        raise Invalid(f'{field}: not an ISO 8601 time: {value!r}')
+        raise Invalid(f'{field}: not an ISO 8601 time (or one of {", ".join(NAMED_TIMES)}): {value!r}')
     if d.tzinfo is None:
         d = d.replace(tzinfo=timezone.utc)
     return iso(d)

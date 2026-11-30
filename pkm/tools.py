@@ -9,6 +9,11 @@ from typing import Callable
 from . import annotations, cards, collections, documents, events, feedback, organise, reading
 from .store import Invalid
 
+
+def store_tz():
+    from . import store
+    return store.OWNER_TZ
+
 INSTRUCTIONS = """\
 You are connected to the owner's personal reading library. They read on an e-ink \
 e-reader (a Kobo, 1264x1680 pixels, black and white) and a phone. The library holds \
@@ -38,6 +43,16 @@ questions answered, notes the owner wrote to you (kind "ask": a note starting wi
 "@your-name"), documents opened, finished, kept or expired.
 - Document ids are UUIDs; get them from library_search. Block numbers (from \
 document_text) address paragraphs.
+- Time: the owner's time zone is {tz}. Anywhere a time is accepted (expires_at, not_before) \
+you may send an ISO 8601 time with an offset, or one of the names end_of_day, end_of_tomorrow, \
+end_of_week, which mean midnight in the owner's zone. Use end_of_day for anything about today.
+- Outages: the server restarts for a minute or two when it is updated (you may see HTTP 502, \
+503 or 530). That is not a rejection. Retry with a pause, for up to five minutes, before giving up; \
+writing a card again with the same key is always safe.
+- Identity: your cards, notes and limits belong to the identity you connected with. If several \
+assistants share one connection they share those too and can overwrite each other's card keys; \
+the owner can give each assistant its own token on the agents page. Until then, prefix your keys \
+with your own name (for example "whip:brief").
 - This interface is new and the owner wants to improve it. When a tool surprises you, an \
 error does not tell you what to do, something you need is missing, or something works \
 notably well, say so with feedback_give. Report what happened, not an apology.
@@ -259,6 +274,8 @@ TOOLS = [
          lambda p, a: feedback.give(p, a['kind'], a['message'], a.get('tool'), a.get('detail')),
          title='Give feedback on this interface'),
 ]
+
+INSTRUCTIONS = INSTRUCTIONS.replace('{tz}', store_tz())
 
 BY_NAME = {t.name: t for t in TOOLS}
 
