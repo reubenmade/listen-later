@@ -8,8 +8,18 @@ on a manual tap, never live.
     GET  /api/kobo/articles/<id>   one article as paragraph blocks (no HTML —
                                    the device has no HTML engine and addresses
                                    annotations by paragraph/word index)
+    GET  /api/kobo/articles/<id>/img/<n>   one figure, resized JPEG
     POST /api/kobo/push            the device's queued mutations, idempotent
+    POST /api/kobo/upload          add an EPUB (raw body) as a book
+    GET  /api/kobo/annotations     highlights / ink for one document
+    GET|PUT /api/kobo/settings     reader layout shared by every client
+    GET  /api/kobo/stats           reading sessions rolled up
     GET  /kobo                     admin page: device token + what has synced
+
+Every client (the Kobo, the web reader at /read) uses the same endpoints, so
+progress, highlights and layout follow you between them. A position is a
+BLOCK INDEX (+ word offset), never a page or a scroll offset: it means the
+same thing at any font size on any screen.
 
 Auth: `Authorization: Bearer <token>`. The token is KOBO_TOKEN if set,
 otherwise derived from SECRET_KEY, so no new production config is required;
@@ -20,19 +30,22 @@ opens, reads and highlights as events so pruning can be a deliberate (AI
 assisted) act later rather than a timer.
 """
 
+import base64
 import hashlib
 import hmac
+import io
 import json
 import logging
 import os
 import re
+from collections import defaultdict
 from datetime import datetime
 from functools import wraps
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 from bs4 import BeautifulSoup, NavigableString
-from flask import Blueprint, jsonify, request, render_template_string
-from flask_login import login_required
+from flask import Blueprint, Response, jsonify, request, render_template_string
+from flask_login import current_user, login_required
 
 from config import Config
 
@@ -87,6 +100,43 @@ def init_app(app, db):
             received_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     ''')
+    # Parsed form of each document, keyed by a fingerprint of its HTML:
+    # parsing a book on every sync would be seconds of CPU.
+    cur.execute('''
+        CREATE TABLE IF NOT EXISTS kobo_cache (
+            article_id TEXT PRIMARY KEY,
+            fp TEXT NOT NULL,
+            meta TEXT NOT NULL,
+            blocks TEXT NOT NULL,
+            images TEXT NOT NULL
+        )
+    ''')
+    # Where you are in each document. Last writer (by the client's own
+    # timestamp) wins; a position is block + word, medium-independent.
+    cur.execute('''
+        CREATE TABLE IF NOT EXISTS kobo_progress (
+            article_id TEXT PRIMARY KEY,
+            block INTEGER DEFAULT 0,
+            word INTEGER DEFAULT 0,
+            pct REAL DEFAULT 0,
+            finished INTEGER DEFAULT 0,
+            ts TEXT,
+            device TEXT
+        )
+    ''')
+    cur.execute('''
+        CREATE TABLE IF NOT EXISTS kobo_settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL,
+            ts TEXT
+        )
+    ''')
+    # Books share the articles table (same pipeline end to end).
+    for column in ("kind TEXT DEFAULT 'article'", 'author TEXT'):
+        try:
+            cur.execute(f'ALTER TABLE articles ADD COLUMN {column}')
+        except Exception:
+            pass  # already there
     conn.commit()
     conn.close()
     app.register_blueprint(bp)
@@ -107,6 +157,9 @@ def device_token():
 def require_device(f):
     @wraps(f)
     def wrapped(*args, **kwargs):
+        # The web reader rides the admin login session; devices use the token.
+        if current_user.is_authenticated:
+            return f(*args, **kwargs)
         expected = device_token()
         if not expected:
             return jsonify({'error': 'kobo sync not configured (no SECRET_KEY / KOBO_TOKEN)'}), 503
@@ -135,18 +188,31 @@ def _text(node):
     return _WS.sub(' ', node.get_text()).strip()
 
 
-def html_to_blocks(html, title=''):
-    """Flatten article HTML into reading-order blocks:
-    {"t": "p"|"h"|"li"|"quote"|"img", "text": ..., "level": n (headings)}.
-    Inline markup is dropped for now; block structure is what annotations
-    address."""
+def html_to_blocks(html, title='', base_url=None):
+    """Flatten document HTML into reading-order blocks:
+        {"t": "p"|"h"|"li"|"quote"|"img", "text": ..., "level": n, "src": "<n>"}
+    plus the list of image sources (data: URIs or absolute URLs) that the img
+    blocks index into. Inline markup is dropped for now; block structure is
+    what annotations and reading positions address."""
     soup = BeautifulSoup(html or '', 'lxml')
-    blocks = []
+    blocks, images = [], []
 
     def emit(kind, text, **extra):
         text = text.strip()
         if text:
             blocks.append({'t': kind, 'text': text, **extra})
+
+    def emit_img(node):
+        src = (node.get('src') or node.get('data-src') or '').strip()
+        if not src:
+            return
+        if not src.startswith('data:'):
+            if base_url:
+                src = urljoin(base_url, src)
+            if not src.startswith(('http://', 'https://')):
+                return
+        blocks.append({'t': 'img', 'text': (node.get('alt') or '').strip(), 'src': str(len(images))})
+        images.append(src)
 
     def walk(node):
         loose = []  # stray text directly inside a container
@@ -158,9 +224,9 @@ def html_to_blocks(html, title=''):
 
         for child in node.children:
             if isinstance(child, NavigableString):
-                s = str(child).strip()
-                if s:
-                    loose.append(s)
+                st = str(child).strip()
+                if st:
+                    loose.append(st)
                 continue
             name = (child.name or '').lower()
             if name in _SKIP:
@@ -170,6 +236,8 @@ def html_to_blocks(html, title=''):
                 emit('h', _text(child), level=_HEAD[name])
             elif name == 'p':
                 flush()
+                for img in child.find_all('img'):
+                    emit_img(img)
                 emit('p', _text(child))
             elif name in ('ul', 'ol'):
                 flush()
@@ -183,7 +251,7 @@ def html_to_blocks(html, title=''):
                 emit('p', child.get_text().strip())
             elif name == 'img':
                 flush()
-                blocks.append({'t': 'img', 'text': (child.get('alt') or '').strip()})
+                emit_img(child)
             elif name == 'figcaption':
                 flush()
                 emit('p', _text(child))
@@ -193,54 +261,109 @@ def html_to_blocks(html, title=''):
             elif name == 'br':
                 flush()
             else:  # inline element at block level (a, em, strong…)
-                s = _text(child)
-                if s:
-                    loose.append(s)
+                for img in child.find_all('img'):
+                    emit_img(img)
+                st = _text(child)
+                if st:
+                    loose.append(st)
         flush()
 
     walk(soup.body or soup)
     # The stored HTML usually repeats the title as its first heading.
     if blocks and blocks[0]['t'] == 'h' and title and blocks[0]['text'].strip().lower() == title.strip().lower():
         blocks = blocks[1:]
-    return blocks
+    return blocks, images
 
 
-def _summarise(article):
-    """Queue-list metadata for one article row. The hash covers title + html,
-    so a reprocessed conversion is re-fetched by the device."""
-    html = article.get('html') or ''
-    blocks = html_to_blocks(html, article.get('title') or '')
-    words = sum(len(b['text'].split()) for b in blocks)
+_LIST_COLS = ("id, title, source_url, created_at, kind, author, length(html) AS n, "
+              "substr(html, 1, 256) AS head, substr(html, -256) AS tail")
+
+
+def _fingerprint(row):
+    """Cheap change detector for a document without hashing megabytes: title,
+    length and both ends of the HTML. Doubles as the hash clients compare."""
+    raw = '\0'.join([row.get('title') or '', str(row.get('n')), row.get('head') or '', row.get('tail') or '', 'v2'])
+    return hashlib.sha1(raw.encode('utf-8', 'replace')).hexdigest()[:16]
+
+
+def _doc(row, need_blocks=False):
+    """(meta, blocks, images) for a list row, parsing only on a cache miss."""
+    fp = _fingerprint(row)
+    conn = _db.get_connection()
+    cur = conn.cursor()
+    cur.execute('SELECT fp, meta, blocks, images FROM kobo_cache WHERE article_id = ?', (row['id'],))
+    hit = cur.fetchone()
+    if hit and hit['fp'] == fp:
+        conn.close()
+        meta = json.loads(hit['meta'])
+        if not need_blocks:
+            return meta, None, None
+        return meta, json.loads(hit['blocks']), json.loads(hit['images'])
+
+    cur.execute('SELECT html FROM articles WHERE id = ?', (row['id'],))
+    html = (cur.fetchone() or {'html': ''})['html'] or ''
+    blocks, images = html_to_blocks(html, row.get('title') or '', row.get('source_url'))
+    words = sum(len(b['text'].split()) for b in blocks if b['t'] != 'img')
     dek = next((b['text'] for b in blocks if b['t'] == 'p' and len(b['text']) > 60), '')
     if len(dek) > 220:
         dek = dek[:217].rsplit(' ', 1)[0] + '…'
     host = ''
-    if article.get('source_url'):
-        host = urlparse(article['source_url']).netloc.replace('www.', '')
-    return {
-        'id': article['id'],
-        'title': article.get('title') or 'Untitled',
+    if row.get('source_url'):
+        host = urlparse(row['source_url']).netloc.replace('www.', '')
+    meta = {
+        'id': row['id'],
+        'title': row.get('title') or 'Untitled',
+        'kind': row.get('kind') or 'article',
+        'author': row.get('author') or '',
         'source': host,
-        'source_url': article.get('source_url'),
-        'created_at': article.get('created_at'),
-        'hash': hashlib.sha1((article.get('title', '') + '\0' + html).encode('utf-8', 'replace')).hexdigest()[:16],
+        'source_url': row.get('source_url'),
+        'created_at': row.get('created_at'),
+        'hash': fp,
         'words': words,
         'mins': max(1, round(words / 230)),
         'dek': dek,
-    }, blocks
+        'images': len(images),
+        # chapter starts, for navigation in long documents
+        'toc': [{'block': i, 'title': b['text'][:80]} for i, b in enumerate(blocks)
+                if b['t'] == 'h' and b.get('level', 3) <= 2][:200],
+    }
+    cur.execute('INSERT OR REPLACE INTO kobo_cache (article_id, fp, meta, blocks, images) VALUES (?, ?, ?, ?, ?)',
+                (row['id'], fp, json.dumps(meta), json.dumps(blocks), json.dumps(images)))
+    conn.commit()
+    conn.close()
+    return meta, blocks, images
 
 
-def _queue_rows():
+def _queue_rows(include_archived=False):
     conn = _db.get_connection()
     cur = conn.cursor()
-    cur.execute('''
-        SELECT * FROM articles
-        WHERE (archived = 0 OR archived IS NULL) AND (status IS NULL OR status = 'ready')
-        ORDER BY created_at DESC
-    ''')
+    where = "(status IS NULL OR status = 'ready')"
+    if not include_archived:
+        where += ' AND (archived = 0 OR archived IS NULL)'
+    cur.execute(f'SELECT {_LIST_COLS} FROM articles WHERE {where} ORDER BY created_at DESC')
     rows = [dict(r) for r in cur.fetchall()]
     conn.close()
     return rows
+
+
+def _row(article_id):
+    conn = _db.get_connection()
+    cur = conn.cursor()
+    cur.execute(f'SELECT {_LIST_COLS} FROM articles WHERE id = ?', (article_id,))
+    r = cur.fetchone()
+    conn.close()
+    return dict(r) if r else None
+
+
+def _progress_map():
+    conn = _db.get_connection()
+    cur = conn.cursor()
+    cur.execute('SELECT * FROM kobo_progress')
+    out = {r['article_id']: {'block': r['block'], 'word': r['word'], 'pct': r['pct'],
+                             'finished': bool(r['finished']), 'ts': r['ts'], 'device': r['device']}
+           for r in cur.fetchall()}
+    conn.close()
+    return out
 
 
 # ------------------------------------------------------------------ routes
@@ -248,29 +371,210 @@ def _queue_rows():
 @bp.route('/api/kobo/sync', methods=['GET'])
 @require_device
 def sync():
+    progress = _progress_map()
     articles = []
     for row in _queue_rows():
-        meta, blocks = _summarise(row)
-        if blocks:  # nothing readable (image-only conversion): not queue material
-            articles.append(meta)
-    return jsonify({'server_time': datetime.utcnow().isoformat() + 'Z', 'articles': articles})
+        meta, _, _ = _doc(row)
+        if meta['words'] == 0:  # nothing readable (image-only conversion)
+            continue
+        meta = dict(meta)
+        meta.pop('toc', None)  # the full document carries it
+        if row['id'] in progress:
+            meta['progress'] = progress[row['id']]
+        articles.append(meta)
+    return jsonify({'server_time': datetime.utcnow().isoformat() + 'Z', 'articles': articles,
+                    'settings': _get_settings()})
 
 
 @bp.route('/api/kobo/articles/<article_id>', methods=['GET'])
 @require_device
 def article(article_id):
-    row = _db.get_article_admin(article_id)
+    row = _row(article_id)
     if not row:
         return jsonify({'error': 'not found'}), 404
-    meta, blocks = _summarise(row)
+    meta, blocks, _ = _doc(row, need_blocks=True)
+    meta = dict(meta)
     meta['blocks'] = blocks
+    prog = _progress_map().get(article_id)
+    if prog:
+        meta['progress'] = prog
     return jsonify(meta)
+
+
+@bp.route('/api/kobo/articles/<article_id>/img/<int:n>', methods=['GET'])
+@require_device
+def article_image(article_id, n):
+    """Figure n of a document as a JPEG no wider than ?w= (default 1100, the
+    Kobo's text column). Decorative scraps (icons, spacers) are a 404."""
+    from PIL import Image
+    row = _row(article_id)
+    if not row:
+        return jsonify({'error': 'not found'}), 404
+    _, _, images = _doc(row, need_blocks=True)
+    if n < 0 or n >= len(images):
+        return jsonify({'error': 'no such image'}), 404
+    src = images[n]
+    try:
+        if src.startswith('data:'):
+            raw = base64.b64decode(src.split(',', 1)[1])
+        else:
+            import requests
+            r = requests.get(src, timeout=20, headers={'User-Agent': 'Mozilla/5.0 (listen-later reader)'})
+            r.raise_for_status()
+            raw = r.content
+        img = Image.open(io.BytesIO(raw))
+        img.load()
+    except Exception as e:
+        logger.warning(f'kobo: image {article_id}/{n} unavailable: {e}')
+        return jsonify({'error': 'image unavailable'}), 404
+    if img.width < 80 or img.height < 40:
+        return jsonify({'error': 'decorative'}), 404
+    width = max(200, min(int(request.args.get('w', 1100)), 2400))
+    if img.mode in ('RGBA', 'LA', 'P'):
+        img = img.convert('RGBA')
+        bg = Image.new('RGB', img.size, (255, 255, 255))
+        bg.paste(img, mask=img.split()[-1])
+        img = bg
+    else:
+        img = img.convert('RGB')
+    if img.width > width:
+        img = img.resize((width, max(1, round(img.height * width / img.width))), Image.LANCZOS)
+    out = io.BytesIO()
+    img.save(out, 'JPEG', quality=78)
+    resp = Response(out.getvalue(), mimetype='image/jpeg')
+    resp.headers['Cache-Control'] = 'private, max-age=604800'
+    return resp
+
+
+@bp.route('/api/kobo/upload', methods=['POST'])
+@require_device
+def upload():
+    """Add a book. Body = the raw .epub bytes (or multipart field "file")."""
+    import epub_import
+    f = request.files.get('file')
+    data = f.read() if f else request.get_data()
+    if not data:
+        return jsonify({'error': 'empty upload'}), 400
+    try:
+        title, author, html = epub_import.epub_to_html(data)
+    except Exception as e:
+        logger.error(f'kobo: epub import failed: {e}')
+        return jsonify({'error': f'not a readable EPUB: {e}'}), 400
+    result = _db.add_article(title, html, ttl_days=36500)
+    conn = _db.get_connection()
+    conn.execute("UPDATE articles SET kind = 'book', author = ? WHERE id = ?", (author, result['id']))
+    conn.commit()
+    conn.close()
+    meta, _, _ = _doc(_row(result['id']))
+    logger.info(f"kobo: imported book {result['id']}: {title} ({meta['words']} words)")
+    return jsonify({'id': result['id'], 'title': title, 'author': author, 'words': meta['words'],
+                    'chapters': len(meta['toc']), 'images': meta['images']})
+
+
+@bp.route('/api/kobo/annotations', methods=['GET'])
+@require_device
+def annotations():
+    article_id = request.args.get('article')
+    conn = _db.get_connection()
+    cur = conn.cursor()
+    if article_id:
+        cur.execute('SELECT * FROM kobo_annotations WHERE article_id = ? AND deleted = 0 ORDER BY created_at', (article_id,))
+    else:
+        cur.execute('SELECT * FROM kobo_annotations WHERE deleted = 0 ORDER BY updated_at DESC LIMIT 500')
+    out = [{'id': r['id'], 'kind': r['kind'], 'article': r['article_id'], 'device': r['device'],
+            'updated_at': r['updated_at'], 'data': json.loads(r['data'])} for r in cur.fetchall()]
+    conn.close()
+    return jsonify({'annotations': out})
+
+
+def _get_settings():
+    conn = _db.get_connection()
+    cur = conn.cursor()
+    cur.execute("SELECT value, ts FROM kobo_settings WHERE key = 'reader'")
+    r = cur.fetchone()
+    conn.close()
+    if not r:
+        return {'reader': {}, 'ts': None}
+    return {'reader': json.loads(r['value']), 'ts': r['ts']}
+
+
+@bp.route('/api/kobo/settings', methods=['GET', 'PUT'])
+@require_device
+def settings():
+    """Reader layout (font, size, margins, line spacing…) as one JSON object
+    shared by every client. Keys a client doesn't understand are preserved."""
+    if request.method == 'PUT':
+        body = request.get_json(silent=True) or {}
+        reader = body.get('reader')
+        if not isinstance(reader, dict):
+            return jsonify({'error': 'reader object required'}), 400
+        ts = body.get('ts') or datetime.utcnow().isoformat() + 'Z'
+        current = _get_settings()
+        if not current['ts'] or ts >= current['ts']:
+            merged = {**current['reader'], **reader}
+            conn = _db.get_connection()
+            conn.execute("INSERT OR REPLACE INTO kobo_settings (key, value, ts) VALUES ('reader', ?, ?)",
+                         (json.dumps(merged), ts))
+            conn.commit()
+            conn.close()
+    return jsonify(_get_settings())
+
+
+@bp.route('/api/kobo/stats', methods=['GET'])
+@require_device
+def stats():
+    """Reading sessions rolled up by day and by document. A session is one
+    sitting in one document, reported by the client with its active seconds
+    (idle gaps already removed), pages turned and words covered."""
+    days = max(1, min(int(request.args.get('days', 30)), 365))
+    conn = _db.get_connection()
+    cur = conn.cursor()
+    cur.execute('''SELECT e.article_id, e.ts, e.data, e.device, a.title, a.kind FROM kobo_events e
+                   LEFT JOIN articles a ON a.id = e.article_id
+                   WHERE e.type = 'session' AND e.ts >= datetime('now', ?) ORDER BY e.ts''', (f'-{days} days',))
+    by_day = defaultdict(lambda: {'seconds': 0, 'words': 0, 'pages': 0, 'sessions': 0})
+    by_doc = defaultdict(lambda: {'seconds': 0, 'words': 0, 'pages': 0, 'sessions': 0, 'title': '', 'kind': ''})
+    sessions = []
+    for r in cur.fetchall():
+        d = json.loads(r['data'] or '{}')
+        secs, words, pages = int(d.get('seconds') or 0), int(d.get('words') or 0), int(d.get('pages') or 0)
+        if secs <= 0:
+            continue
+        day = (d.get('local_day') or (r['ts'] or '')[:10])
+        for bucket in (by_day[day], by_doc[r['article_id']]):
+            bucket['seconds'] += secs
+            bucket['words'] += words
+            bucket['pages'] += pages
+            bucket['sessions'] += 1
+        by_doc[r['article_id']]['title'] = r['title'] or '(removed)'
+        by_doc[r['article_id']]['kind'] = r['kind'] or 'article'
+        sessions.append({'article': r['article_id'], 'title': r['title'], 'ts': r['ts'], 'device': r['device'],
+                         'seconds': secs, 'words': words, 'pages': pages,
+                         'wpm': round(words * 60 / secs) if secs >= 30 and words else None})
+    conn.close()
+
+    def finish(b):
+        b['minutes'] = round(b['seconds'] / 60, 1)
+        b['wpm'] = round(b['words'] * 60 / b['seconds']) if b['seconds'] >= 60 and b['words'] else None
+        return b
+
+    total = {'seconds': sum(b['seconds'] for b in by_day.values()),
+             'words': sum(b['words'] for b in by_day.values()),
+             'pages': sum(b['pages'] for b in by_day.values()),
+             'sessions': sum(b['sessions'] for b in by_day.values())}
+    return jsonify({
+        'days': days,
+        'total': finish(total),
+        'by_day': [dict(day=k, **finish(v)) for k, v in sorted(by_day.items())],
+        'by_doc': sorted([dict(article=k, **finish(v)) for k, v in by_doc.items()], key=lambda x: -x['seconds']),
+        'recent': sessions[-50:][::-1],
+    })
 
 
 def _apply(cur, device, op):
     """Apply one device op. Shapes come straight from app/store.go's queue:
         {op: add|update|delete, highlight: {...}}
-        {op: add-margin | add-ponder-ink | event, data: {...}}
+        {op: add-margin | add-ponder-ink | event | progress | archive, data: {...}}
     """
     name = op.get('op', '')
     now = datetime.utcnow().isoformat()
@@ -290,6 +594,20 @@ def _apply(cur, device, op):
         upsert('margin', op['data'])
     elif name == 'add-ponder-ink' and isinstance(op.get('data'), dict):
         upsert('ponder', op['data'])
+    elif name == 'progress' and isinstance(op.get('data'), dict):
+        d = op['data']
+        ts = d.get('ts') or now
+        cur.execute('SELECT ts FROM kobo_progress WHERE article_id = ?', (d.get('article'),))
+        row = cur.fetchone()
+        if not row or not row['ts'] or ts >= row['ts']:  # last writer wins
+            cur.execute('''INSERT OR REPLACE INTO kobo_progress (article_id, block, word, pct, finished, ts, device)
+                           VALUES (?, ?, ?, ?, ?, ?, ?)''',
+                        (d.get('article'), int(d.get('block') or 0), int(d.get('word') or 0),
+                         float(d.get('pct') or 0), 1 if d.get('finished') else 0, ts, device))
+    elif name == 'archive' and isinstance(op.get('data'), dict):
+        d = op['data']
+        cur.execute('UPDATE articles SET archived = ? WHERE id = ?',
+                    (0 if d.get('archived') is False else 1, d.get('article')))
     elif name == 'event' and isinstance(op.get('data'), dict):
         d = op['data']
         cur.execute('INSERT INTO kobo_events (type, article_id, ts, data, device) VALUES (?, ?, ?, ?, ?)',

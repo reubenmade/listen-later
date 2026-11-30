@@ -1,0 +1,123 @@
+"""EPUB -> one HTML document, so a book rides the same pipeline as an article
+(blocks, images, progress, annotations — see kobo_sync.py).
+
+DRM-free EPUB 2/3 only: a zip with META-INF/container.xml pointing at an OPF
+whose spine lists the XHTML chapters in reading order.
+"""
+
+import base64
+import io
+import posixpath
+import re
+import zipfile
+from urllib.parse import unquote
+
+from bs4 import BeautifulSoup
+
+_MAX_IMG = 1400  # px; figures are stored inline, so keep them modest
+
+
+def _inline_image(z, path):
+    """data: URI for an image inside the zip, downscaled; None if unusable."""
+    try:
+        from PIL import Image
+        img = Image.open(io.BytesIO(z.read(path)))
+        img.load()
+        if img.width < 80 or img.height < 40:
+            return None
+        if img.mode in ('RGBA', 'LA', 'P'):
+            img = img.convert('RGBA')
+            bg = Image.new('RGB', img.size, (255, 255, 255))
+            bg.paste(img, mask=img.split()[-1])
+            img = bg
+        else:
+            img = img.convert('RGB')
+        if img.width > _MAX_IMG:
+            img = img.resize((_MAX_IMG, max(1, round(img.height * _MAX_IMG / img.width))), Image.LANCZOS)
+        out = io.BytesIO()
+        img.save(out, 'JPEG', quality=80)
+        return 'data:image/jpeg;base64,' + base64.b64encode(out.getvalue()).decode()
+    except Exception:
+        return None
+
+
+def epub_to_html(data):
+    """Returns (title, author, html)."""
+    z = zipfile.ZipFile(io.BytesIO(data))
+    names = set(z.namelist())
+    container = BeautifulSoup(z.read('META-INF/container.xml'), 'xml')
+    opf_path = container.find('rootfile')['full-path']
+    opf_dir = posixpath.dirname(opf_path)
+    opf = BeautifulSoup(z.read(opf_path), 'xml')
+
+    def meta(tag):
+        el = opf.find(tag) or opf.find('dc:' + tag)
+        return el.get_text(strip=True) if el else ''
+
+    title = meta('title') or 'Untitled book'
+    author = meta('creator')
+
+    manifest = {}
+    for item in opf.find_all('item'):
+        manifest[item.get('id')] = item
+    spine = [manifest[ref.get('idref')] for ref in opf.find_all('itemref') if ref.get('idref') in manifest]
+
+    def resolve(base, href):
+        path = posixpath.normpath(posixpath.join(posixpath.dirname(base), unquote(href.split('#')[0])))
+        return path if path in names else None
+
+    # Skip the cover and the table of contents (they are navigation, not
+    # text), and anything flagged as an EPUB3 nav document.
+    skip = set()
+    for ref in opf.find_all('reference'):
+        if (ref.get('type') or '').lower() in ('cover', 'toc', 'title-page'):
+            p = resolve(opf_path, ref.get('href') or '')
+            if p:
+                skip.add(p)
+
+    # Publishers mark where the text proper begins (after praise pages,
+    # copyright and dedication). Start there when they do — but only if that
+    # still leaves most of the book, in case the marker is wrong.
+    start_at = None
+    for ref in opf.find_all('reference'):
+        if (ref.get('type') or '').lower() in ('text', 'bodymatter', 'start'):
+            start_at = resolve(opf_path, ref.get('href') or '')
+            break
+    if start_at:
+        paths = [resolve(opf_path, it.get('href') or '') for it in spine]
+        if start_at in paths and paths.index(start_at) <= len(paths) // 3:
+            spine = spine[paths.index(start_at):]
+
+    parts = []
+    for item in spine:
+        if 'nav' in (item.get('properties') or ''):
+            continue
+        path = resolve(opf_path, item.get('href') or '')
+        if not path or path in skip:
+            continue
+        if not (item.get('media-type') or '').endswith(('html+xml', 'html')):
+            continue
+        doc = BeautifulSoup(z.read(path), 'lxml')
+        body = doc.body
+        if body is None:
+            continue
+        for img in body.find_all(['img', 'image']):
+            href = img.get('src') or img.get('xlink:href') or img.get('href') or ''
+            ipath = resolve(path, href) if href else None
+            uri = _inline_image(z, ipath) if ipath else None
+            if uri:
+                new = doc.new_tag('img', src=uri, alt=img.get('alt') or '')
+                img.replace_with(new)
+            else:
+                img.decompose()
+        for a in body.find_all('a'):  # internal links mean nothing outside the zip
+            a.unwrap()
+        inner = body.decode_contents().strip()
+        if re.sub(r'<[^>]+>|\s+', '', inner):  # has text or an image
+            parts.append('<section>' + inner + '</section>')
+
+    if not parts:
+        raise ValueError('no readable chapters in spine')
+    html = '<html><head><meta charset="utf-8"><title>%s</title></head><body>%s</body></html>' % (
+        title.replace('<', '&lt;'), '\n'.join(parts))
+    return title, author, html
