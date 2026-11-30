@@ -109,7 +109,7 @@ func RenderIndexPage(a *App, pi int, r image.Rectangle) []indexHit {
 		top := y
 
 		// entry number, hanging in the left
-		num := fmt.Sprintf("%02d", pi*4+slot+1)
+		num := fmt.Sprintf("%02d", pi*indexPerPage+slot+1)
 		DrawStringTop(c, H2, num, m, y+6, 150)
 
 		tx := m + 76

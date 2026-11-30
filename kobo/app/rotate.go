@@ -51,12 +51,25 @@ func (a *App) SetTurn(k int) {
 	b := a.D.Bounds()
 	a.W, a.H = b.Dx(), b.Dy()
 	a.modal = nil // laid out for the old shape
+	a.shapeChanged()
 	log.Printf("rotate: turn %d, %dx%d", k, a.W, a.H)
 	if a.OnLayoutChange != nil {
 		a.OnLayoutChange()
 	}
 	a.Render(RefreshFull)
 	saveRotation(a)
+}
+
+// shapeChanged adjusts whatever depends on the canvas being tall or wide.
+func (a *App) shapeChanged() {
+	per := 4
+	if a.W > a.H {
+		per = 3
+	}
+	if per != indexPerPage {
+		indexPerPage = per
+		rebuildIndex(a.Store)
+	}
 }
 
 // Orient: the device is now being held this way up.

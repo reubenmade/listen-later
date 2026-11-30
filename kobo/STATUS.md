@@ -69,6 +69,26 @@ device and agent tokens.
   ≈ 100 mA; frontlight at 10–15% adds ≈ 60–90 mA. The kit loop used to spin
   every 3 ms (3.7% CPU, ≈ 30–40 mA); with `cfg.IdleTickMs` it parks on input
   after 1.5 s of quiet (0.3% CPU). "Wi-Fi kept on" is the big one.
+- **Rotation** (deployed, auto-rotate OFF until the sensor is calibrated):
+  `rt.SetTurn(k)` turns the canvas in quarter-turns, touches are remapped in
+  the kit loop, `kit.Orienter` reports the held pose from the kx122
+  accelerometer (raw ABS x/y/z). **`accel_map` (config) is a guess** — check
+  the `accel:` log lines while holding the device each way up, then set it.
+  Page-button swap for turns 2 and 3 rests on the same guess. The app
+  re-lays out (`App.SetTurn`), landscape caps the text column at 1100 px and
+  the contents page shows 3 entries. State in `data/rotation.json`; control
+  center "Rotate" tile = follow the device / locked. Notebooks and the deck
+  have not been looked at in landscape.
+- **Word-anchored ink** (`MarginInk.Pts`): flat wide strokes over text are
+  underlines, tied per point to the words of one line and re-wrapped with
+  them; everything else is rigid, tied to one word (on text) or to its line
+  and the paragraph edge (margins); a stroke written within 2.5 s beside the
+  last one shares its anchor so a note moves as one. Old strokes keep the old
+  behaviour. A margin note too wide for a narrower margin slides onto the text.
+- **Highlights**: a new highlight that touches or overlaps existing ones is
+  merged with them (old ones deleted, note kept). A noted highlight always
+  has a small raised asterisk after its last word, plus one in the margin
+  when the margin is at least 90 px.
 - **Page swipe**: a finger swipe sideways turns the page at every level of
   the pager (left = on, right = back). Fingers only.
 - **Highlights**: drawn as one band per line (no seams between words). A tap

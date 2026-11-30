@@ -123,6 +123,12 @@ type KeyScreen interface {
 
 func NewApp(d Display, store *Store) *App {
 	b := d.Bounds()
+	a := newApp(d, store, b)
+	a.shapeChanged()
+	return a
+}
+
+func newApp(d Display, store *Store, b image.Rectangle) *App {
 	return &App{
 		D:       d,
 		W:       b.Dx(),

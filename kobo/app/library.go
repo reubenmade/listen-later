@@ -193,6 +193,10 @@ func shownCount() int {
 
 // rebuildIndex lays the filtered library out as contents pages of four:
 // what you're in the middle of first, then newest first.
+// indexPerPage: entries on one contents page — four upright, three when the
+// screen is on its side and shorter.
+var indexPerPage = 4
+
 func rebuildIndex(store *Store) {
 	var reading, rest []int
 	for i := range articles {
@@ -207,9 +211,9 @@ func rebuildIndex(store *Store) {
 	}
 	order := append(reading, rest...)
 	indexPages = nil
-	for i := 0; i < len(order); i += 4 {
+	for i := 0; i < len(order); i += indexPerPage {
 		pg := IndexCategory{Label: "Saved"}
-		pg.Articles = append(pg.Articles, order[i:min(i+4, len(order))]...)
+		pg.Articles = append(pg.Articles, order[i:min(i+indexPerPage, len(order))]...)
 		indexPages = append(indexPages, pg)
 	}
 	if len(indexPages) == 0 {

@@ -377,6 +377,12 @@ func (s *Article) Render(a *App) {
 	// its first line, and an underline if it has no colour.
 	hls := a.Store.ForArticle(s.def.ID)
 	underlined := map[int]bool{}
+	var noteMarks [][3]int // x, y, radius — drawn last, over everything
+	defer func() {
+		for _, m := range noteMarks {
+			drawAsterisk(c, m[0], m[1], m[2])
+		}
+	}()
 	for _, h := range hls {
 		var band image.Rectangle
 		first := true
@@ -394,8 +400,14 @@ func (s *Article) Render(a *App) {
 				underlined[w.Idx] = true
 			}
 			if h.Note != nil && first {
-				l, _ := s.column(a, w.Para)
-				drawAsterisk(c, max(l-22, 14), (w.R.Min.Y+w.R.Max.Y)/2, 9)
+				if l, _ := s.column(a, w.Para); l >= 90 { // a margin wide enough to see it in
+					noteMarks = append(noteMarks, [3]int{l - 30, (w.R.Min.Y + w.R.Max.Y) / 2, 11})
+				}
+			}
+			if h.Note != nil && w.Idx == h.End {
+				// raised, in the gap after the last word: visible whatever
+				// the margins are
+				noteMarks = append(noteMarks, [3]int{w.R.Max.X, w.R.Min.Y + w.R.Dy()*3/10, 8})
 			}
 			first = false
 			if !band.Empty() && w.R.Min.Y != band.Min.Y { // wrapped to a new line
@@ -551,8 +563,13 @@ func (s *Article) wordNear(x, y int) (*pageWord, bool) {
 	if best < 0 {
 		return nil, false
 	}
-	lineY := words[best].R.Min.Y
-	wi, bx := best, 1<<30
+	return s.wordOnLine(words[best].R.Min.Y, x), true
+}
+
+// wordOnLine is the word under (or closest to) x on the line whose top is lineY.
+func (s *Article) wordOnLine(lineY, x int) *pageWord {
+	words := s.pages[s.cur].words
+	wi, bx := 0, 1<<30
 	for i := range words {
 		w := &words[i]
 		if w.R.Min.Y != lineY {
@@ -568,7 +585,7 @@ func (s *Article) wordNear(x, y int) (*pageWord, bool) {
 			wi, bx = i, d
 		}
 	}
-	return &words[wi], true
+	return &words[wi]
 }
 
 // inkToWords ties a freshly drawn stroke (screen points) to the text, so it
@@ -598,14 +615,15 @@ func (s *Article) inkToWords(a *App, stroke [][2]int, box image.Rectangle) ([][5
 		!box.Intersect(prev.box.Inset(-lh*2)).Empty()
 
 	if flat && !(joins && prev.kind != 0) {
+		// The whole stroke belongs to ONE line. An underline sits below its
+		// text, about as near the next line as its own, so look higher.
+		line, _ := s.wordNear(cx, (box.Min.Y+box.Max.Y)/2-lh*45/100)
 		for i, p := range stroke {
-			// an underline sits below its text, nearer the next line's
-			// top than its own line's middle: look a little higher
-			w, _ := s.wordNear(p[0], p[1]-lh/3)
+			w := s.wordOnLine(line.R.Min.Y, p[0])
 			out[i] = [5]int{w.Idx, 0, clamp((p[0]-w.R.Min.X)*1000/max(w.R.Dx(), 1), 0, 1000),
 				(p[1] - w.R.Min.Y) * 1000 / max(w.R.Dy(), 1), w.R.Min.Y}
 		}
-		return out, inkAnchor{word: start.Idx, kind: 0, lineY: start.R.Min.Y, lh: lh}, true
+		return out, inkAnchor{word: line.Idx, kind: 0, lineY: line.R.Min.Y, lh: lh}, true
 	}
 
 	anc := inkAnchor{word: start.Idx, kind: 3, lineY: start.R.Min.Y, lh: lh}
@@ -696,10 +714,31 @@ func (s *Article) inkOnPage(a *App, mi MarginInk) [][][2]int {
 		default:
 			x = w.R.Min.X + p[2]*dy/lh
 		}
-		cur = append(cur, [2]int{clamp(x, 4, a.W-4), w.R.Min.Y + p[3]*dy/1000})
+		cur = append(cur, [2]int{x, w.R.Min.Y + p[3]*dy/1000})
 		prevLine, prevY = p[4], w.R.Min.Y
 	}
 	flush()
+	// A note written in a wide margin may not fit a narrow one (landscape ->
+	// portrait). Slide the whole stroke back onto the page rather than
+	// squash it against the edge; it then overlaps the text until that
+	// paragraph's margin is pushed in.
+	lo, hi := 1<<30, -1<<30
+	for _, seg := range segs {
+		for _, p := range seg {
+			lo, hi = min(lo, p[0]), max(hi, p[0])
+		}
+	}
+	shift := 0
+	if hi > a.W-8 {
+		shift = a.W - 8 - hi
+	} else if lo < 8 {
+		shift = 8 - lo
+	}
+	for _, seg := range segs {
+		for i := range seg {
+			seg[i][0] = clamp(seg[i][0]+shift, 4, a.W-4)
+		}
+	}
 	return segs
 }
 
@@ -887,8 +926,25 @@ func (s *Article) Touch(a *App, t Touch) {
 						s.showSelectionActions(a, h.Start, h.End, &h)
 						return
 					}
+					// A highlight made in two passes is one highlight: anything
+					// this one touches or overlaps is folded into it (its note
+					// comes along).
+					var note *Note
+					for again := true; again; {
+						again = false
+						for _, h := range a.Store.ForArticle(s.def.ID) {
+							if h.Start <= hi+1 && h.End >= lo-1 {
+								lo, hi = min(lo, h.Start), max(hi, h.End)
+								if note == nil {
+									note = h.Note
+								}
+								a.Store.Delete(h.ID)
+								again = true
+							}
+						}
+					}
 					a.Store.Add(Highlight{Article: s.def.ID, Start: lo, End: hi,
-						Text: s.selectedText(lo, hi), Color: hlPalette[lastHlColor].Name})
+						Text: s.selectedText(lo, hi), Color: hlPalette[lastHlColor].Name, Note: note})
 					a.Render(RefreshAuto)
 				}
 			case btnMargin:

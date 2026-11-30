@@ -142,6 +142,9 @@ func (p *Pager) attach(a *App) {
 func (p *Pager) relayout(a *App) {
 	p.arts = map[string]*Article{}
 	t := p.top()
+	if t.Kind == LvlIndex {
+		t.Idx = clamp(t.Idx, 0, len(indexPages)-1)
+	}
 	if t.Kind != LvlArticle {
 		return
 	}
