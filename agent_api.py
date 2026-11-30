@@ -243,6 +243,35 @@ def put_suggestions():
     return jsonify({'stored': len(kept), 'ignored': len(items) - len(kept)})
 
 
+@bp.route('/api/kobo/enrich/status', methods=['GET'])
+@kobo_sync.require_device
+def enrich_status():
+    """How far cataloguing has got, and the most recent failures."""
+    cat = enrich.get_all()
+    live = [r['id'] for r in kobo_sync._queue_rows()]
+    described = [i for i in live if any(not k.startswith('_') for k in cat.get(i, {}))]
+    errors = sorted({v['_error'] for v in cat.values() if v.get('_error')})[:5]
+    return jsonify({'key_configured': enrich.configured(), 'model': enrich.MODEL,
+                    'documents': len(live), 'catalogued': len(described),
+                    'duplicates_archived': sum(1 for v in cat.values() if v.get('_duplicate_of')),
+                    'errors': errors})
+
+
+@bp.route('/api/kobo/enrich/run', methods=['POST'])
+@kobo_sync.require_device
+def enrich_run():
+    """Catalogue up to ?limit= pending documents now (default 6, max 10 — each
+    is one model call, and this request waits for them). ?retry=1 clears earlier
+    failures first so they are attempted again."""
+    if request.args.get('retry') in ('1', 'true'):
+        conn = _db.get_connection()
+        conn.execute('DELETE FROM doc_enrichment WHERE error IS NOT NULL AND data IS NULL AND duplicate_of IS NULL')
+        conn.commit()
+        conn.close()
+    done = enrich.run_pending(limit=kobo_sync._int_arg('limit', 6, 1, 10))
+    return jsonify({'processed': done})
+
+
 @bp.route('/api/kobo/suggestions', methods=['GET'])
 @kobo_sync.require_device
 def get_suggestions():
