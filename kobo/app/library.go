@@ -129,6 +129,7 @@ func LoadLibrary(dataDir string, store *Store) int {
 		return 0
 	}
 	articles = out
+	topicN = nil
 	suggested = nil
 	if data, err := os.ReadFile(filepath.Join(libDir(dataDir), "suggestions.json")); err == nil {
 		json.Unmarshal(data, &suggested)

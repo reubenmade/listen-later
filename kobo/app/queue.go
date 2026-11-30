@@ -98,7 +98,20 @@ func groupsOf(mode string, d *ArticleDef) []string {
 		if len(d.Topics) == 0 {
 			return []string{"No topic yet"}
 		}
-		return d.Topics
+		// The catalogue's tags are free text: most are used once. Only a tag
+		// shared by two or more documents makes a group; the rest of a
+		// document's tags would each be a group of one.
+		var shared []string
+		counts := topicCounts()
+		for _, t := range d.Topics {
+			if counts[t] > 1 {
+				shared = append(shared, t)
+			}
+		}
+		if len(shared) == 0 {
+			return []string{"One-off topics"}
+		}
+		return shared
 	case "source":
 		switch {
 		case book:
@@ -462,4 +475,22 @@ func plural(n int, word string) string {
 		return "1 " + word
 	}
 	return fmt.Sprintf("%d %ss", n, word)
+}
+
+var (
+	topicN    map[string]int
+	topicNFor int // len(articles) the counts were made for
+)
+
+// topicCounts: how many documents carry each topic tag.
+func topicCounts() map[string]int {
+	if topicN == nil || topicNFor != len(articles) {
+		topicN, topicNFor = map[string]int{}, len(articles)
+		for i := range articles {
+			for _, t := range articles[i].Topics {
+				topicN[t]++
+			}
+		}
+	}
+	return topicN
 }
