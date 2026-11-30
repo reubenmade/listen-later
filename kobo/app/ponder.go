@@ -241,7 +241,8 @@ func (l *InkLayer) Touch(a *App, t Touch) {
 	}
 	switch t.Kind {
 	case TouchDown:
-		if image.Pt(t.X, t.Y).In(l.Area) {
+		l.cur = nil
+		if t.Pen && image.Pt(t.X, t.Y).In(l.Area) { // the pen writes; fingers only tap and swipe
 			l.cur = [][2]int{{t.X, t.Y}}
 			l.last = [2]int{t.X, t.Y}
 		}
