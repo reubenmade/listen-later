@@ -357,19 +357,19 @@ func (t *TouchReader) Run(out chan<- Touch) {
 								t.logged++
 								log.Printf("input: down raw=(%d,%d) mapped=(%d,%d) p=%d", slots[i].x, slots[i].y, mx, my, p)
 							}
-							out <- Touch{Kind: TouchDown, X: mx, Y: my, Pressure: p, Eraser: eraser, Button: button}
+							out <- Touch{Kind: TouchDown, X: mx, Y: my, Pressure: p, Eraser: eraser, Button: button, Pen: slots[i].tool == 1}
 						}
 					case is && was && i == primary:
-						out <- Touch{Kind: TouchMove, X: mx, Y: my, Pressure: p, Eraser: eraser, Button: button}
+						out <- Touch{Kind: TouchMove, X: mx, Y: my, Pressure: p, Eraser: eraser, Button: button, Pen: slots[i].tool == 1}
 					case !is && was:
 						active[i] = false
 						if i == primary {
 							primary = -1
-							out <- Touch{Kind: TouchUp, X: mx, Y: my, Pressure: p, Eraser: eraser, Button: button}
+							out <- Touch{Kind: TouchUp, X: mx, Y: my, Pressure: p, Eraser: eraser, Button: button, Pen: slots[i].tool == 1}
 						}
 						// Secondary contacts (a resting palm) are dropped.
 					case tracked && !is && primary == -1:
-						out <- Touch{Kind: TouchHover, X: mx, Y: my, Eraser: eraser, Button: button}
+						out <- Touch{Kind: TouchHover, X: mx, Y: my, Eraser: eraser, Button: button, Pen: slots[i].tool == 1}
 					}
 				}
 			}

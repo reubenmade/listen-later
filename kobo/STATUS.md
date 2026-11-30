@@ -58,6 +58,14 @@ device and agent tokens.
   finishes are recorded and pushed.
 - Index filters (to read / reading / finished / all, kind, length); a
   designed queue cover on the home stack.
+- **Pen writes anywhere** in the reader, over the text as well as beside it;
+  a finger only taps (the kit now reports pen vs finger as `Touch.Pen`).
+  Highlighting needs the side button. Tapping an existing highlight opens the
+  colour / note menu for it (or its note).
+- **Headings by level** (part 1.5×, chapter 1.25×, section 1.1× body size); a
+  short unpunctuated line directly under a heading is treated as its subtitle.
+  A book chapter opens on a new page only if the current page is at least
+  half used; otherwise it follows on after a wide gap.
 - **Pen side button, two modes** by where the stroke starts. *On a word*:
   drag across text and it is highlighted on release in the last colour used,
   no menu. *Beside the text*: a sideways swipe pushes that paragraph's left

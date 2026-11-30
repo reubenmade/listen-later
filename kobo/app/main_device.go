@@ -46,7 +46,7 @@ func (h *handler) Start() {
 func (h *handler) Touch(t kit.Touch) {
 	h.app.Dispatch(Touch{
 		Kind: TouchKind(t.Kind), X: t.X, Y: t.Y,
-		Pressure: t.Pressure, Eraser: t.Eraser, Button: t.Button,
+		Pressure: t.Pressure, Eraser: t.Eraser, Button: t.Button, Pen: t.Pen,
 	})
 }
 

@@ -40,6 +40,7 @@ type Touch struct {
 	Pressure int  // 0..4096 normalized (0 when the device has no pressure axis)
 	Eraser   bool // pen tail eraser held
 	Button   bool // pen side button held
+	Pen      bool // the stylus, not a finger
 }
 
 // KeyEvent is a physical-button press or release. Both edges are delivered

@@ -23,6 +23,7 @@ type pageWord struct {
 	Idx    int
 	Para   int
 	Style  uint8 // 0 body, 1 heading, 2 list item, 3 quote
+	HL     uint8 // heading level 1..3 when Style is 1
 	Bullet bool  // first word of a list item: draw the bullet before it
 }
 
@@ -121,7 +122,8 @@ func (s *Article) paginate(a *App) {
 	s.pages = nil
 	cur := page{}
 	y := s.top
-	gw := 0 // global word counter
+	gw := 0       // global word counter
+	prevHead := 0 // level of the heading the previous block was, if it was one
 	newPage := func() {
 		s.pages = append(s.pages, cur)
 		cur = page{}
@@ -156,19 +158,39 @@ func (s *Article) paginate(a *App) {
 
 		sl, sr := s.shift(pi)
 		face, x, w, style := rdBody, s.m+sl*tabW, s.textW-(sl+sr)*tabW, uint8(0)
+		level := 0
+		subtitle := false
+		if kind == "h" {
+			level = 3
+			if pi < len(s.def.Levels) && s.def.Levels[pi] >= 1 {
+				level = min(s.def.Levels[pi], 3)
+			}
+		} else if kind == "p" && prevHead > 0 && isSubtitle(para) {
+			// "PART I" / "Perception": books set the line under a heading
+			// as part of the heading, but mark it up as a plain paragraph.
+			kind, level, subtitle = "h", min(prevHead+1, 3), true
+		}
+		prevHead = 0
+		if kind == "h" {
+			prevHead = level
+		}
 		switch kind {
 		case "h":
-			face, style = rdHead, 1
-			// a book's chapters each open on a fresh page
-			level := 3
-			if pi < len(s.def.Levels) {
-				level = s.def.Levels[pi]
-			}
-			if s.def.Kind == "book" && level <= 2 && len(cur.words)+len(cur.figs) > 0 {
-				newPage()
-			}
-			if len(cur.words) > 0 {
-				y += rdBody.Line / 3 // air above a heading
+			face, style = rdHeads[level], 1
+			if !subtitle {
+				used := float64(y-s.top) / float64(s.bottom-s.top)
+				onPage := len(cur.words)+len(cur.figs) > 0
+				switch {
+				case s.def.Kind == "book" && level <= 2 && onPage && used >= 0.5:
+					// a chapter opens on a fresh page — unless that would
+					// strand a mostly empty one; then it follows on, set
+					// well apart from what came before
+					newPage()
+				case s.def.Kind == "book" && level <= 2 && onPage && !lastWasHead(cur):
+					y += rdBody.Line * 2
+				case onPage:
+					y += rdBody.Line / 3 // air above a heading
+				}
 			}
 			// a heading must not be the last thing on a page
 			if y+face.Line*2+rdBody.Line*2 > s.bottom && len(cur.words)+len(cur.figs) > 0 {
@@ -181,7 +203,7 @@ func (s *Article) paginate(a *App) {
 		}
 		add := func(words []Word, n int) {
 			for i := 0; i < n; i++ {
-				cur.words = append(cur.words, pageWord{Word: words[i], Idx: gw, Para: pi, Style: style})
+				cur.words = append(cur.words, pageWord{Word: words[i], Idx: gw, Para: pi, Style: style, HL: uint8(level)})
 				gw++
 			}
 		}
@@ -249,6 +271,22 @@ func (s *Article) paginate(a *App) {
 		s.pages = []page{{}}
 	}
 	s.nWords = gw
+}
+
+// isSubtitle: a short line with no sentence punctuation, directly under a
+// heading, is the rest of that heading.
+func isSubtitle(text string) bool {
+	text = strings.TrimSpace(text)
+	if text == "" || len(text) > 60 || len(strings.Fields(text)) > 8 {
+		return false
+	}
+	return !strings.ContainsAny(text[len(text)-1:], ".,;:!?…”\"")
+}
+
+// lastWasHead: the page so far ends in a heading (a chapter heading straight
+// after a part heading needs no extra gap).
+func lastWasHead(p page) bool {
+	return len(p.words) > 0 && p.words[len(p.words)-1].Style == 1
 }
 
 // blockAt is the paragraph (server block) at the top of a page — the
@@ -344,7 +382,7 @@ func (s *Article) Render(a *App) {
 		}
 		face := rdBody
 		if w.Style == 1 {
-			face = rdHead
+			face = rdHeads[clamp(int(w.HL), 1, 3)]
 		}
 		space := Measure(face, " ")
 		DrawString(c, face, w.S, w.R.Min.X+space/2, w.B, 0)
@@ -640,86 +678,58 @@ func (s *Article) Touch(a *App, t Touch) {
 		return
 	}
 
+	// No button: the pen writes — anywhere, over the text as well as beside
+	// it — and a finger only taps. (Highlighting needs the side button; that
+	// is what keeps a scribble across a sentence from turning into one.)
 	switch t.Kind {
 	case TouchDown:
 		s.downAt = pt
-		s.dragging = false
-		// strokes starting beside the text are margin ink, not selection
-		if s.wordAt(pt) == nil && s.inMargin(a, pt) {
+		s.inkCur = nil
+		if t.Pen && pt.Y >= s.top-20 && pt.Y <= s.bottom+20 {
 			s.inkCur = [][2]int{{t.X, t.Y}}
 			s.inkLast = [2]int{t.X, t.Y}
 			s.inkBox = image.Rect(t.X, t.Y, t.X+1, t.Y+1)
-			s.selAnchor = -1
-			return
-		}
-		if w := s.wordAt(pt); w != nil {
-			s.selAnchor = w.Idx
-			s.selCur = w.Idx
-		} else {
-			s.selAnchor = -1
 		}
 
 	case TouchMove:
-		if s.inkCur != nil {
-			x := clamp(t.X, 6, a.W-6)
-			y := clamp(t.Y, s.top, s.bottom)
-			if abs(x-s.inkLast[0])+abs(y-s.inkLast[1]) < 3 {
-				return // jitter filter
-			}
-			Line(a.D.Canvas(), s.inkLast[0], s.inkLast[1], x, y, 4, 0)
-			seg := image.Rect(s.inkLast[0], s.inkLast[1], x, y).Canon().Inset(-8)
-			s.inkDirty = s.inkDirty.Union(seg)
-			s.inkBox = s.inkBox.Union(seg)
-			if time.Since(s.inkFlush) >= 60*time.Millisecond {
-				a.D.Refresh(s.inkDirty, RefreshPen)
-				s.inkDirty = image.Rectangle{}
-				s.inkFlush = time.Now()
-			}
-			s.inkCur = append(s.inkCur, [2]int{x, y})
-			s.inkLast = [2]int{x, y}
+		if s.inkCur == nil {
 			return
 		}
-		if s.selAnchor < 0 {
-			return
+		x := clamp(t.X, 6, a.W-6)
+		y := clamp(t.Y, s.top, s.bottom)
+		if abs(x-s.inkLast[0])+abs(y-s.inkLast[1]) < 3 {
+			return // jitter filter
 		}
-		d := pt.Sub(s.downAt)
-		if !s.dragging && d.X*d.X+d.Y*d.Y < 30*30 {
-			return // not a drag yet
+		Line(a.D.Canvas(), s.inkLast[0], s.inkLast[1], x, y, 4, 0)
+		seg := image.Rect(s.inkLast[0], s.inkLast[1], x, y).Canon().Inset(-8)
+		s.inkDirty = s.inkDirty.Union(seg)
+		s.inkBox = s.inkBox.Union(seg)
+		if time.Since(s.inkFlush) >= 60*time.Millisecond {
+			a.D.Refresh(s.inkDirty, RefreshPen)
+			s.inkDirty = image.Rectangle{}
+			s.inkFlush = time.Now()
 		}
-		if !s.dragging {
-			// Only start selecting once the drag reaches a *different* word:
-			// stylus taps skitter a few px and must still read as taps.
-			w := s.wordAt(pt)
-			if w == nil || w.Idx == s.selAnchor {
-				return
-			}
-			s.dragging = true
-			s.invertSel(a, s.selAnchor, s.selAnchor, false)
-		}
-		if w := s.wordAt(pt); w != nil && w.Idx != s.selCur {
-			old := s.selCur
-			s.selCur = w.Idx
-			s.updateSelDelta(a, old)
-		}
+		s.inkCur = append(s.inkCur, [2]int{x, y})
+		s.inkLast = [2]int{x, y}
 
 	case TouchUp:
-		if s.inkCur != nil {
-			if len(s.inkCur) > 1 {
-				mi := MarginInk{Article: s.def.ID, Page: s.cur,
-					Para: s.nearestPara(s.inkCur[0][1]), Stroke: s.inkCur}
-				// tie the stroke to the line it sits beside, so it follows
-				// the text through any re-layout
-				if w, ok := s.anchorFor(s.inkCur[0][1]); ok {
-					mi.Anchored, mi.AnchorWord, mi.Para = true, w.Idx, w.Para
-					rel := make([][2]int, len(s.inkCur))
-					for i, p := range s.inkCur {
-						rel[i] = [2]int{p[0], p[1] - w.R.Min.Y}
-					}
-					mi.Stroke = rel
+		stroke := s.inkCur
+		s.inkCur = nil
+		// a real stroke travels; anything smaller was a tap with the pen
+		if len(stroke) > 1 && s.inkBox.Dx()+s.inkBox.Dy() > 40 {
+			mi := MarginInk{Article: s.def.ID, Page: s.cur,
+				Para: s.nearestPara(stroke[0][1]), Stroke: stroke}
+			// tie the stroke to the line it sits on or beside, so it
+			// follows the text through any re-layout
+			if w, ok := s.anchorFor(stroke[0][1]); ok {
+				mi.Anchored, mi.AnchorWord, mi.Para = true, w.Idx, w.Para
+				rel := make([][2]int, len(stroke))
+				for i, p := range stroke {
+					rel[i] = [2]int{p[0], p[1] - w.R.Min.Y}
 				}
-				a.Store.AddMargin(mi)
+				mi.Stroke = rel
 			}
-			s.inkCur = nil
+			a.Store.AddMargin(mi)
 			if !s.inkDirty.Empty() {
 				a.D.Refresh(s.inkDirty, RefreshPen)
 				s.inkDirty = image.Rectangle{}
@@ -728,18 +738,21 @@ func (s *Article) Touch(a *App, t Touch) {
 			a.D.Refresh(s.inkBox.Inset(-12).Intersect(a.D.Bounds()), RefreshAuto)
 			return
 		}
-		if s.dragging && s.selAnchor >= 0 {
-			s.dragging = false
-			lo, hi := s.selRange()
-			s.showSelectionActions(a, lo, hi)
-			return
+		if len(stroke) > 1 { // a dot of ink from a pen tap: clean it off
+			s.inkDirty = image.Rectangle{}
+			a.Render(RefreshAuto)
 		}
-		s.selAnchor = -1
-		// tap on an existing highlight -> view note
+		// tap on an existing highlight: its note if it has one, otherwise
+		// the colour / note menu for it
 		if w := s.wordAt(pt); w != nil {
 			for _, h := range a.Store.ForArticle(s.def.ID) {
 				if w.Idx >= h.Start && w.Idx <= h.End {
-					s.openNoteEditor(a, h)
+					if h.Note != nil {
+						s.openNoteEditor(a, h)
+					} else {
+						h := h
+						s.showSelectionActions(a, h.Start, h.End, &h)
+					}
 					return
 				}
 			}
@@ -876,7 +889,9 @@ type hlPopover struct {
 	save     func(colorName string, note *Note)
 }
 
-func (s *Article) showSelectionActions(a *App, lo, hi int) {
+// showSelectionActions opens the colour / note menu for a word range. With
+// edit set it changes that existing highlight instead of creating one.
+func (s *Article) showSelectionActions(a *App, lo, hi int, edit *Highlight) {
 	// bounding box of the selection on the current page
 	var selR image.Rectangle
 	for _, w := range s.pages[s.cur].words {
@@ -896,12 +911,23 @@ func (s *Article) showSelectionActions(a *App, lo, hi int) {
 	m := &hlPopover{art: s, lo: lo, hi: hi, rect: image.Rect(px, py, px+pw, py+ph)}
 
 	m.save = func(colorName string, note *Note) {
-		a.Store.Add(Highlight{
-			Article: s.def.ID, Start: lo, End: hi,
-			Text:  s.selectedText(lo, hi),
-			Color: colorName,
-			Note:  note,
-		})
+		if edit != nil {
+			h := *edit
+			if colorName != "" {
+				h.Color = colorName
+			}
+			if note != nil {
+				h.Note = note
+			}
+			a.Store.Update(h)
+		} else {
+			a.Store.Add(Highlight{
+				Article: s.def.ID, Start: lo, End: hi,
+				Text:  s.selectedText(lo, hi),
+				Color: colorName,
+				Note:  note,
+			})
+		}
 		s.selAnchor = -1
 		a.CloseModal()
 	}

@@ -77,8 +77,9 @@ var (
 	rsTS      string
 	rsDirty   bool
 	rsPath    string
-	rdBody    Face // body text in the reader
-	rdHead    Face // headings in the reader
+	rdBody    Face    // body text in the reader
+	rdHead    Face    // headings in the reader (level 2)
+	rdHeads   [4]Face // by heading level 1..3 (index 0 unused)
 	rdFaceKey string
 	fontCache = map[string][]byte{}
 )
@@ -125,8 +126,16 @@ func applyReader() {
 	line := int(px*rdLineMul[RS.Line] + 0.5)
 	rdBody = mustFace(fontBytes(RS.Font, false), px)
 	rdBody.Line = line
-	rdHead = mustFace(fontBytes(RS.Font, true), px*1.12)
-	rdHead.Line = int(px*1.12*rdLineMul[RS.Line] + 0.5)
+	// Part > chapter > section: each a clear step down, all above body size.
+	for lvl, mul := range []float64{0, 1.5, 1.25, 1.1} {
+		if lvl == 0 {
+			continue
+		}
+		f := mustFace(fontBytes(RS.Font, true), px*mul)
+		f.Line = int(px*mul*rdLineMul[RS.Line] + 0.5)
+		rdHeads[lvl] = f
+	}
+	rdHead = rdHeads[2]
 }
 
 // LoadReaderSettings reads <data>/settings.json (missing = defaults).

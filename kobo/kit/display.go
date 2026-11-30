@@ -77,4 +77,5 @@ type Touch struct {
 	Pressure int
 	Eraser   bool
 	Button   bool
+	Pen      bool // the contact is the stylus (ABS_MT_TOOL_TYPE 1), not a finger
 }

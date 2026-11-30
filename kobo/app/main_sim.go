@@ -48,11 +48,11 @@ func main() {
 	// scribble: a small zigzag "handwriting" gesture around (x, y)
 	scribble := func(x, y, w, h int) {
 		pts := [][2]int{{0, h}, {w / 4, 0}, {w / 2, h}, {3 * w / 4, 0}, {w, h}}
-		a.Dispatch(Touch{Kind: TouchDown, X: x, Y: y + h})
+		a.Dispatch(Touch{Kind: TouchDown, X: x, Y: y + h, Pen: true})
 		for _, p := range pts {
-			a.Dispatch(Touch{Kind: TouchMove, X: x + p[0], Y: y + p[1]})
+			a.Dispatch(Touch{Kind: TouchMove, X: x + p[0], Y: y + p[1], Pen: true})
 		}
-		a.Dispatch(Touch{Kind: TouchUp, X: x + w, Y: y + h})
+		a.Dispatch(Touch{Kind: TouchUp, X: x + w, Y: y + h, Pen: true})
 	}
 	press := func(code int) { // short press
 		a.DispatchKey(KeyEvent{Code: code, Press: true})
@@ -112,7 +112,12 @@ func main() {
 	press(prevBtn)
 
 	// drag-select words -> colour popover -> highlight
-	drag(100, 520, 800, 530, 8)
+	// side button + drag on the text highlights at once; a tap on the
+	// highlight then opens the colour / note menu for it
+	a.Dispatch(Touch{Kind: TouchDown, X: 100, Y: 520, Button: true, Pen: true})
+	a.Dispatch(Touch{Kind: TouchMove, X: 450, Y: 525, Button: true, Pen: true})
+	a.Dispatch(Touch{Kind: TouchUp, X: 800, Y: 530, Button: true, Pen: true})
+	tap(400, 525)
 	d.Snap("article-popover")
 	tap(307, 635) // green swatch (position verified against the popover log)
 	d.Snap("article-highlight")
@@ -129,6 +134,8 @@ func main() {
 	swipeBtn(1230, 600, 1040)
 	swipeBtn(1230, 600, 1040)
 	d.Snap("article-margin-pushed")
+	scribble(300, 1100, 400, 60) // the pen writes over the text itself
+	d.Snap("article-ink-on-text")
 	// side button + drag ON the text: an instant highlight, no menu
 	a.Dispatch(Touch{Kind: TouchDown, X: 120, Y: 1000, Button: true})
 	a.Dispatch(Touch{Kind: TouchMove, X: 400, Y: 1005, Button: true})
