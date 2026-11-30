@@ -5,6 +5,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"sort"
 )
 
 // The article library: what the last sync left on the card.
@@ -37,6 +38,7 @@ type libMeta struct {
 	CreatedAt string       `json:"created_at"`
 	Progress  *libProgress `json:"progress,omitempty"`
 	// From the server's catalogue (absent until a document is catalogued).
+	Threads []string `json:"threads,omitempty"` // the curator's threads this belongs to
 	Topics  []string `json:"topics,omitempty"`
 	DocType string   `json:"doc_type,omitempty"`
 	Summary string   `json:"summary,omitempty"`
@@ -100,7 +102,7 @@ func LoadLibrary(dataDir string, store *Store) int {
 		}
 		def := ArticleDef{ID: m.ID, Title: m.Title, Byline: m.Source, Mins: m.Mins, Dek: m.Dek,
 			Kind: m.Kind, Words: m.Words, TOC: art.TOC, Imgs: map[int]string{},
-			Source: m.Source, Topics: m.Topics, DocType: m.DocType, Summary: m.Summary}
+			Source: m.Source, Topics: m.Topics, DocType: m.DocType, Summary: m.Summary, Threads: m.Threads}
 		if def.Kind == "" {
 			def.Kind = "article"
 		}
@@ -133,6 +135,11 @@ func LoadLibrary(dataDir string, store *Store) int {
 	suggested = nil
 	if data, err := os.ReadFile(filepath.Join(libDir(dataDir), "suggestions.json")); err == nil {
 		json.Unmarshal(data, &suggested)
+	}
+	curation = curatorData{}
+	curationPath = filepath.Join(libDir(dataDir), "curator.json")
+	if data, err := os.ReadFile(curationPath); err == nil {
+		json.Unmarshal(data, &curation)
 	}
 	rebuildIndex(store)
 	log.Printf("library: %d documents, %d shown on %d index pages", len(out), shownCount(), len(indexPages))
@@ -230,6 +237,19 @@ func rebuildIndex(store *Store) {
 		}
 	}
 	order := append(reading, rest...)
+	// inside a thread, the curator's reading order
+	if libFilter.Group == "topic" {
+		if th := curation.thread(libFilter.Key); th != nil {
+			pos := map[string]int{}
+			for i, id := range th.IDs {
+				pos[id] = i + 1
+			}
+			sort.SliceStable(order, func(i, j int) bool {
+				pi, pj := pos[articles[order[i]].ID], pos[articles[order[j]].ID]
+				return pi != 0 && (pj == 0 || pi < pj)
+			})
+		}
+	}
 	indexPages = nil
 	for i := 0; i < len(order); i += indexPerPage {
 		pg := IndexCategory{Label: "Saved"}

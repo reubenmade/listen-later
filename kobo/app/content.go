@@ -56,6 +56,7 @@ type ArticleDef struct {
 	// From the server: where it came from and its catalogue entry.
 	Source  string
 	Topics  []string
+	Threads []string
 	DocType string
 	Summary string
 }

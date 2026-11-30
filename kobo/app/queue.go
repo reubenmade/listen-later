@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"image"
 	"sort"
@@ -39,6 +40,69 @@ type suggestion struct {
 
 var suggested []suggestion
 
+// curatorData is the server curator's last look over the library: threads
+// (ordered reading lists on one subject), documents it would drop, a note.
+type curatorData struct {
+	Threads []curatorThread `json:"threads"`
+	Prune   []suggestion    `json:"prune"`
+	Note    string          `json:"note"`
+	Updated string          `json:"updated_at"`
+}
+
+type curatorThread struct {
+	ID      string   `json:"id"`
+	Name    string   `json:"name"`
+	Summary string   `json:"summary"`
+	IDs     []string `json:"ids"`
+}
+
+var (
+	curation     curatorData
+	curationPath string
+)
+
+func (c *curatorData) thread(name string) *curatorThread {
+	for i := range c.Threads {
+		if c.Threads[i].Name == name {
+			return &c.Threads[i]
+		}
+	}
+	return nil
+}
+
+// pruneList: the drop proposals that still apply (the document is here and
+// has not been dealt with).
+func pruneList(store *Store) []suggestion {
+	var out []suggestion
+	for _, p := range curation.Prune {
+		for i := range articles {
+			if articles[i].ID == p.ID {
+				if st, _ := statusOf(store, p.ID); st != "done" {
+					out = append(out, p)
+				}
+				break
+			}
+		}
+	}
+	return out
+}
+
+// pruneDone removes a proposal once the reader has answered it.
+func pruneDone(id string) {
+	var keep []suggestion
+	for _, p := range curation.Prune {
+		if p.ID != id {
+			keep = append(keep, p)
+		}
+	}
+	curation.Prune = keep
+	if curationPath != "" {
+		if data, err := json.Marshal(curation); err == nil {
+			writeFileAtomic(curationPath, data)
+		}
+	}
+}
+
 const (
 	qM      = 56  // side margin of the queue screens
 	qRowH   = 118 // a document row
@@ -51,7 +115,7 @@ const (
 var groupModes = []struct{ ID, Label, Title string }{
 	{"length", "By length", "By length"},
 	{"type", "By type", "By type"},
-	{"topic", "By topic", "By topic"},
+	{"topic", "Threads", "Threads"},
 	{"source", "By source", "By source"},
 }
 
@@ -95,6 +159,12 @@ func groupsOf(mode string, d *ArticleDef) []string {
 		}
 		return []string{"Not catalogued yet"}
 	case "topic":
+		if len(curation.Threads) > 0 { // the curator has grouped the library
+			if len(d.Threads) == 0 {
+				return []string{"Not in a thread"}
+			}
+			return d.Threads
+		}
 		if len(d.Topics) == 0 {
 			return []string{"No topic yet"}
 		}
@@ -159,6 +229,18 @@ func buildGroups(store *Store, mode string) []queueGroup {
 			if g := idx[k]; g != nil {
 				out = append(out, *g)
 			}
+		}
+		return out
+	}
+	if mode == "topic" && len(curation.Threads) > 0 { // the curator's own order, strays last
+		for _, t := range curation.Threads {
+			if g := idx[t.Name]; g != nil {
+				g.Newest = t.Summary
+				out = append(out, *g)
+			}
+		}
+		if g := idx["Not in a thread"]; g != nil {
+			out = append(out, *g)
 		}
 		return out
 	}
@@ -274,13 +356,23 @@ func RenderQueueCover(a *App, p *Pager, r image.Rectangle) []coverHit {
 
 	y := queueHeader(c, r, "Reading", fmt.Sprintf("%d to read  ·  %s", toRead, fmtDur(minsLeft)))
 
+	if curation.Note != "" { // the curator's read on how it is going
+		yn := WrapDrawMax(c, Small, curation.Note, x0, y, x1-x0, 110, 3)
+		y = yn + 14
+	}
+
 	// the doors sit at the bottom; everything above shares what is left
 	const doorH, doorGap = 104, 14
 	cols := 2
 	if a.W > a.H {
 		cols = 5
 	}
-	doorRows := (len(groupModes) + 1 + cols - 1) / cols
+	prune := pruneList(a.Store)
+	nDoors := len(groupModes) + 1
+	if len(prune) > 0 {
+		nDoors++
+	}
+	doorRows := (nDoors + cols - 1) / cols
 	doorsTop := r.Max.Y - doorRows*(doorH+doorGap) - 6
 	room := (doorsTop - 40 - y - 2*(Small.Line+22)) / qRowH
 
@@ -360,11 +452,15 @@ func RenderQueueCover(a *App, p *Pager, r image.Rectangle) []coverHit {
 		p.last["index"] = 0
 		p.push(a, Level{Kind: LvlIndex})
 	}})
+	if len(prune) > 0 {
+		doors = append(doors, door{"Review to drop", plural(len(prune), "suggestion"),
+			func() { p.push(a, Level{Kind: LvlPrune}) }})
+	}
 	dw := (x1 - x0 - (cols-1)*doorGap) / cols
 	for i, d := range doors {
 		col, rw := i%cols, i/cols
 		box := image.Rect(x0+col*(dw+doorGap), doorsTop+rw*(doorH+doorGap), x0+col*(dw+doorGap)+dw, doorsTop+rw*(doorH+doorGap)+doorH)
-		if i == len(doors)-1 && cols == 2 { // the odd one out spans the row
+		if i == len(doors)-1 && cols == 2 && len(doors)%2 == 1 { // the odd one out spans the row
 			box.Max.X = x1
 		}
 		StrokeRect(c, box, 3, 0)
@@ -403,9 +499,12 @@ func RenderGroups(a *App, p *Pager, mode string, page int, r image.Rectangle) []
 		DrawStringTop(c, H2, count, x1-Measure(H2, count), y+10, 0)
 		DrawStringTop(c, Bold, fitText(Bold, g.Key, row.Dx()-140), x0, y+10, 0)
 		sub := fmtDur(g.Mins) + " to read"
-		if g.N == 1 {
+		switch {
+		case mode == "topic" && curation.thread(g.Key) != nil:
+			sub += "  ·  " + g.Newest // the thread's one-line summary
+		case g.N == 1:
 			sub += "  ·  " + g.Newest
-		} else {
+		default:
 			sub += "  ·  newest: " + g.Newest
 		}
 		DrawStringTop(c, Small, fitText(Small, sub, row.Dx()-140), x0, y+10+Bold.Line+2, 110)
@@ -493,4 +592,83 @@ func topicCounts() map[string]int {
 		}
 	}
 	return topicN
+}
+
+// ---- review: what the curator would drop. Nothing goes without a tap.
+
+const qPruneH = 190
+
+func prunePerPage(a *App) int { return max((contentRect(a).Dy()-qHeadH+40)/qPruneH, 2) }
+
+func RenderPrune(a *App, p *Pager, page int, r image.Rectangle) []coverHit {
+	c := a.D.Canvas()
+	x0, x1 := r.Min.X+qM, r.Max.X-qM
+	list := pruneList(a.Store)
+	y := queueHeader(c, r, "Review to drop", plural(len(list), "suggestion"))
+	HLine(c, x0, x1, y, 2, 0)
+	y += 18
+	if len(list) == 0 {
+		DrawStringTop(c, Body, "Nothing left to review.", x0, y+20, 90)
+		return nil
+	}
+	per := prunePerPage(a)
+	var hits []coverHit
+	answered := func(id string) {
+		pruneDone(id)
+		if t := p.top(); t.Kind == LvlPrune {
+			t.Idx = clamp(t.Idx, 0, max((len(pruneList(a.Store))+per-1)/per-1, 0))
+		}
+		a.Render(RefreshAuto)
+	}
+	for _, it := range list[min(page*per, len(list)):min((page+1)*per, len(list))] {
+		it := it
+		var d *ArticleDef
+		for i := range articles {
+			if articles[i].ID == it.ID {
+				d = &articles[i]
+			}
+		}
+		if d == nil {
+			continue
+		}
+		DrawStringTop(c, Bold, fitText(Bold, d.Title, x1-x0), x0, y+6, 0)
+		DrawStringTop(c, Small, fitText(Small, it.Reason, x1-x0), x0, y+6+Bold.Line+2, 60)
+		by := y + 6 + Bold.Line + Small.Line + 14
+		keep := image.Rect(x0, by, x0+240, by+74)
+		drop := image.Rect(x0+260, by, x0+500, by+74)
+		read := image.Rect(x0+520, by, x0+760, by+74)
+		for _, b := range []struct {
+			r     image.Rectangle
+			label string
+			fill  bool
+		}{{keep, "Keep", false}, {drop, "Drop", true}, {read, "Open", false}} {
+			if b.fill {
+				FillRect(c, b.r, 0)
+				DrawStringTop(c, Body, b.label, b.r.Min.X+(b.r.Dx()-Measure(Body, b.label))/2, b.r.Min.Y+18, 255)
+			} else {
+				StrokeRect(c, b.r, 2, 0)
+				DrawStringTop(c, Body, b.label, b.r.Min.X+(b.r.Dx()-Measure(Body, b.label))/2, b.r.Min.Y+18, 0)
+			}
+		}
+		HLine(c, x0, x1, y+qPruneH-16, 1, 200)
+		doc := *d
+		hits = append(hits,
+			coverHit{keep, func() {
+				a.Store.Event("keep", it.ID, nil) // tells the curator not to ask again
+				answered(it.ID)
+			}},
+			coverHit{drop, func() {
+				a.Store.Archive(it.ID)
+				a.Store.Event("drop", it.ID, map[string]any{"reason": it.Reason})
+				p.dropArchived(a)
+				answered(it.ID)
+			}},
+			coverHit{read, func() {
+				libFilter.Group, libFilter.Key = "", ""
+				rebuildIndex(a.Store)
+				p.open(a, doc)
+			}})
+		y += qPruneH
+	}
+	return hits
 }

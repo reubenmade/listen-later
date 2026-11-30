@@ -37,6 +37,14 @@ func main() {
 
 	pg := a.stack[0].(*Pager)
 	mid := func(r image.Rectangle) (int, int) { return (r.Min.X + r.Max.X) / 2, (r.Min.Y + r.Max.Y) / 2 }
+	// door i on the desk: length, type, threads, source, everything, (review)
+	door := func(i int) int {
+		n := 5
+		if len(pruneList(store)) > 0 {
+			n = 6
+		}
+		return len(pg.coverHits) - n + i
+	}
 	tap := func(x, y int) {
 		a.Dispatch(Touch{Kind: TouchDown, X: x, Y: y})
 		a.Dispatch(Touch{Kind: TouchUp, X: x, Y: y})
@@ -77,7 +85,7 @@ func main() {
 
 	// ---- descend into the index, page through the three categories
 	press(nextBtn)
-	tap(mid(pg.coverHits[len(pg.coverHits)-1].R)) // the desk's "Everything" door
+	tap(mid(pg.coverHits[door(4)].R)) // the desk's "Everything" door
 	d.Snap("index-p1")
 	press(nextBtn)
 	d.Snap("index-p2")
@@ -167,7 +175,18 @@ func main() {
 	d.Snap("back-to-cover")
 
 	// ---- the queue grouped: by length, into its first group
-	tap(mid(pg.coverHits[len(pg.coverHits)-5].R))
+	if len(pruneList(store)) > 0 {
+		tap(mid(pg.coverHits[door(5)].R))
+		d.Snap("review-to-drop")
+		hold(prevBtn)
+	}
+	tap(mid(pg.coverHits[door(2)].R))
+	d.Snap("groups-threads")
+	tap(mid(pg.coverHits[0].R))
+	d.Snap("thread-list")
+	hold(prevBtn)
+	hold(prevBtn)
+	tap(mid(pg.coverHits[door(0)].R))
 	d.Snap("groups-length")
 	tap(mid(pg.coverHits[0].R))
 	d.Snap("group-list")
@@ -193,8 +212,8 @@ func main() {
 
 	// ---- rotation: annotate in portrait, turn the device, the ink follows
 	press(nextBtn)
-	tap(mid(pg.coverHits[len(pg.coverHits)-1].R)) // the desk's "Everything" door
-	tap(mid(pg.hits[0].R))                        // first document in the list
+	tap(mid(pg.coverHits[door(4)].R)) // the desk's "Everything" door
+	tap(mid(pg.hits[0].R))            // first document in the list
 	// an underline along one line of text, a handwritten squiggle over the
 	// text, and a note in the right margin
 	a.Dispatch(Touch{Kind: TouchDown, X: 200, Y: 362, Pen: true})

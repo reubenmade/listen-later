@@ -24,6 +24,7 @@ type LevelKind int
 const (
 	LvlCategories LevelKind = iota // 0: Summary | Index cover | Deck cover
 	LvlGroups                      // the queue grouped one way (Mode): its groups
+	LvlPrune                       // the curator's drop proposals, to answer one by one
 	LvlIndex                       // pages of the document list
 	LvlArticle                     // one article's pages (leaf)
 )
@@ -54,6 +55,7 @@ type Pager struct {
 	swiping   bool
 	store     *Store
 	groupsPer int // group rows per page on this screen shape
+	prunePer  int
 	ghost     int // page-turn ghosting accumulated since the last full flash
 	attached  bool
 	sess      *readSession // the sitting in progress, if a document is open
@@ -291,6 +293,20 @@ func (p *Pager) docMenu(a *App) {
 	a.ShowModal(NewListSheet(a, def.Title, items))
 }
 
+// dropArchived takes archived documents out of the in-memory library.
+func (p *Pager) dropArchived(a *App) {
+	var kept []ArticleDef
+	for _, d := range articles {
+		if pr := a.Store.Progress[d.ID]; pr != nil && pr.Archived {
+			continue
+		}
+		kept = append(kept, d)
+	}
+	articles = kept
+	topicN = nil
+	rebuildIndex(a.Store)
+}
+
 // leaveDoc goes back up to the index after a document was finished/archived,
 // with the index rebuilt for its new state.
 func (p *Pager) leaveDoc(a *App) {
@@ -344,6 +360,9 @@ func (p *Pager) count(l *Level) int {
 		n := len(buildGroups(p.store, l.Mode))
 		per := max(p.groupsPer, 1)
 		return max((n+per-1)/per, 1)
+	case LvlPrune:
+		per := max(p.prunePer, 1)
+		return max((len(pruneList(p.store))+per-1)/per, 1)
 	case LvlIndex:
 		return len(indexPages)
 	case LvlArticle:
@@ -357,6 +376,8 @@ func ident(l *Level) string {
 	switch l.Kind {
 	case LvlGroups:
 		return "groups:" + l.Mode
+	case LvlPrune:
+		return "prune"
 	case LvlIndex:
 		return "index"
 	case LvlArticle:
@@ -391,6 +412,10 @@ func (p *Pager) Render(a *App) {
 		DrawStatusBar(a)
 		p.groupsPer = groupsPerPage(a)
 		p.coverHits = RenderGroups(a, p, t.Mode, t.Idx, contentRect(a))
+	case LvlPrune:
+		DrawStatusBar(a)
+		p.prunePer = prunePerPage(a)
+		p.coverHits = RenderPrune(a, p, t.Idx, contentRect(a))
 	case LvlIndex:
 		DrawStatusBar(a)
 		p.hits = RenderIndexPage(a, t.Idx, contentRect(a).Inset(8))
@@ -420,6 +445,8 @@ func (p *Pager) drawChrome(a *App) {
 			}
 		case LvlGroups:
 			crumb = append(crumb, modeTitle(l.Mode))
+		case LvlPrune:
+			crumb = append(crumb, "Review to drop")
 		case LvlIndex:
 			if libFilter.Group != "" {
 				crumb = append(crumb, libFilter.Key)
@@ -617,7 +644,7 @@ func (p *Pager) Touch(a *App, t Touch) {
 				}
 			}
 		}
-	case LvlGroups:
+	case LvlGroups, LvlPrune:
 		if t.Kind == TouchUp {
 			for _, h := range p.coverHits {
 				if image.Pt(t.X, t.Y).In(h.R) {

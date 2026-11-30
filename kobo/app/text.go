@@ -128,3 +128,17 @@ func WrapDraw(c *image.RGBA, f Face, text string, x, y, maxW int, g uint8) int {
 	DrawWords(c, f, words, g)
 	return endY
 }
+
+// WrapDrawMax is WrapDraw limited to maxLines lines (the rest is dropped).
+func WrapDrawMax(c *image.RGBA, f Face, text string, x, y, maxW int, g uint8, maxLines int) int {
+	words, endY := LayoutWords(f, text, x, y, maxW)
+	limit := y + maxLines*f.Line
+	var kept []Word
+	for _, w := range words {
+		if w.R.Min.Y < limit {
+			kept = append(kept, w)
+		}
+	}
+	DrawWords(c, f, kept, g)
+	return min(endY, limit)
+}

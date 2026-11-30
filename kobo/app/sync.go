@@ -195,8 +195,9 @@ func SyncNow(dataDir string) (SyncResult, error) {
 
 	// ---- 2. pull
 	var index struct {
-		Articles    []libMeta    `json:"articles"`
-		Suggestions []suggestion `json:"suggestions"`
+		Articles    []libMeta       `json:"articles"`
+		Suggestions []suggestion    `json:"suggestions"`
+		Curator     json.RawMessage `json:"curator"`
 		Settings    struct {
 			Reader json.RawMessage `json:"reader"`
 			TS     string          `json:"ts"`
@@ -248,6 +249,9 @@ func SyncNow(dataDir string) (SyncResult, error) {
 		}
 		res.Fetched++
 	}
+	if len(index.Curator) > 0 {
+		writeFileAtomic(filepath.Join(libDir(dataDir), "curator.json"), index.Curator)
+	}
 	if sg, err := json.Marshal(index.Suggestions); err == nil {
 		writeFileAtomic(filepath.Join(libDir(dataDir), "suggestions.json"), sg)
 	}
@@ -284,6 +288,9 @@ func SyncNow(dataDir string) (SyncResult, error) {
 			id := strings.TrimSuffix(name, ".json")
 			if i := strings.Index(name, "-img"); i > 0 && strings.HasSuffix(name, ".dat") {
 				id = name[:i]
+			}
+			if name == "suggestions.json" || name == "curator.json" { // not documents
+				continue
 			}
 			if name != "index.json" && !keep[id] {
 				os.Remove(filepath.Join(libDir(dataDir), f.Name()))
