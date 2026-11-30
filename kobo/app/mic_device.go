@@ -160,6 +160,11 @@ func (m *devMic) helperState(s string) {
 	log.Printf("mic: %s", s)
 	m.mu.Lock()
 	m.state = s
+	if s == "bye" { // the helper is leaving; do not wait on its pipe to learn that
+		m.cmd, m.stdin, m.state = nil, nil, ""
+		m.mu.Unlock()
+		return
+	}
 	if strings.HasPrefix(s, "listening") && m.want && m.cap == nil {
 		m.cap = startCapture()
 	}
