@@ -129,7 +129,48 @@ func NewArticle(a *App, def ArticleDef) *Article {
 	// Even margins: the text column is centred. Room for notes is made per
 	// paragraph, on either side, by pushing its margin in (pushMargin).
 	s.textW = a.W - 2*s.m
-	s.shift = func(para int) (int, int) { return a.Store.Shift(def.ID, para) }
+	// A note written in a wider margin than this layout has (landscape ->
+	// portrait, or a smaller margin setting) makes its own room: its
+	// paragraph is pushed in by as many tab stops as the note needs, exactly
+	// as if the margin had been pushed by hand.
+	autoL, autoR := map[int]int{}, map[int]int{}
+	for _, mi := range a.Store.MarginForArticle(def.ID) {
+		if len(mi.Pts) == 0 || mi.LH <= 0 {
+			continue
+		}
+		reach := 0 // how far out from the paragraph's edge the stroke goes, px
+		for _, p := range mi.Pts {
+			if (p[1] == 1 || p[1] == 2) && p[2] > reach {
+				reach = p[2]
+			}
+		}
+		if reach == 0 {
+			continue
+		}
+		need := reach*rdBody.Line/mi.LH + 24 - s.m // beyond what the margin holds
+		if need <= 0 {
+			continue
+		}
+		tabs := min((need+tabW-1)/tabW, maxTabs)
+		side := autoL
+		if mi.Pts[0][1] == 2 {
+			side = autoR
+		}
+		side[mi.Para] = max(side[mi.Para], tabs)
+	}
+	s.shift = func(para int) (int, int) {
+		l, r := a.Store.Shift(def.ID, para)
+		l, r = max(l, autoL[para]), max(r, autoR[para])
+		// never squeeze the text itself below a readable column
+		for (s.textW-(l+r)*tabW) < 520 && l+r > 0 {
+			if l >= r {
+				l--
+			} else {
+				r--
+			}
+		}
+		return l, r
+	}
 	t0 := time.Now()
 	s.paginate(a)
 	if d := time.Since(t0); d > 200*time.Millisecond {
@@ -655,12 +696,6 @@ func (s *Article) drawFoot(a *App) {
 		switch {
 		case hasNext && ch.Page == next.Page:
 			FillRect(c, image.Rect(at(ch.Page)-1, y-9, at(ch.Page)+2, y+11), 0)
-		case footMarks && ch.Page > 0:
-			g := uint8(120)
-			if ch.Page <= s.cur {
-				g = 255 // behind us: a notch out of the filled bar
-			}
-			FillRect(c, image.Rect(at(ch.Page)-1, y-6, at(ch.Page)+1, y+8), g)
 		}
 	}
 	DrawTracked(c, Small, label, a.W-s.m-lw, y-18, 90, 2)
@@ -674,13 +709,116 @@ func (s *Article) footTap(a *App, pt image.Point) {
 			footMode = 2
 		}
 	} else {
-		footMarks = !footMarks
+		s.showChapters(a) // the line: where you are among the chapters
+		return
 	}
 	saveFooter()
 	strip := image.Rect(0, s.bottom+6, a.W, a.H)
 	FillRect(a.D.Canvas(), strip, 255)
 	s.drawFoot(a)
 	a.D.Refresh(strip, RefreshAuto)
+}
+
+// showChapters lists the chapters: which are behind you, which you are in,
+// and where your highlights, notes and pen marks are. Tap one to go there.
+func (s *Article) showChapters(a *App) {
+	if len(s.chapters) == 0 {
+		return
+	}
+	hls := a.Store.ForArticle(s.def.ID)
+	inks := a.Store.MarginForArticle(s.def.ID)
+	var items []sheetItem
+	curItem := 0
+	for i, ch := range s.chapters {
+		ch := ch
+		endWord, endPage := s.nWords, len(s.pages)
+		if i+1 < len(s.chapters) {
+			endWord, endPage = s.chapters[i+1].Word, s.chapters[i+1].Page
+		}
+		nHl, nNote, nInk := 0, 0, 0
+		for _, h := range hls {
+			if h.Start >= ch.Word && h.Start < endWord {
+				nHl++
+				if h.Note != nil {
+					nNote++
+				}
+			}
+		}
+		for _, mi := range inks {
+			if len(mi.Pts) > 0 && mi.Pts[0][0] >= ch.Word && mi.Pts[0][0] < endWord {
+				nInk++
+			} else if len(mi.Pts) == 0 && mi.Anchored && mi.AnchorWord >= ch.Word && mi.AnchorWord < endWord {
+				nInk++
+			}
+		}
+		state := 0 // 0 ahead, 1 reading, 2 read
+		switch {
+		case s.cur >= endPage:
+			state = 2
+		case s.cur >= ch.Page:
+			state, curItem = 1, i
+		}
+		frac := 0.0
+		if state == 1 && endPage > ch.Page {
+			frac = float64(s.cur-ch.Page+1) / float64(endPage-ch.Page)
+		}
+		items = append(items, sheetItem{
+			OnTap: func() {
+				a.modal = nil
+				if a.OnGoto != nil {
+					a.OnGoto(ch.Page)
+				}
+			},
+			Draw: func(c *image.RGBA, row image.Rectangle) {
+				// read state: a box that is empty, part filled, or solid
+				box := image.Rect(row.Min.X+22, row.Min.Y+32, row.Min.X+50, row.Min.Y+60)
+				StrokeRect(c, box, 2, 0)
+				switch state {
+				case 2:
+					FillRect(c, box, 0)
+				case 1:
+					FillRect(c, image.Rect(box.Min.X, box.Min.Y, box.Min.X+max(int(float64(box.Dx())*frac), 4), box.Max.Y), 0)
+				}
+				// right to left: page, then the marks made in this chapter
+				x := row.Max.X - 24
+				pg := fmt.Sprintf("p %d", ch.Page+1)
+				x -= Measure(Small, pg)
+				DrawStringTop(c, Small, pg, x, row.Min.Y+30, 100)
+				cy := row.Min.Y + 46
+				mark := func(n int, icon func(cx int)) {
+					if n == 0 {
+						return
+					}
+					num := fmt.Sprintf("%d", n)
+					x -= 28 + Measure(Small, num)
+					DrawStringTop(c, Small, num, x, row.Min.Y+30, 0)
+					x -= 34
+					icon(x + 14)
+				}
+				mark(nInk, func(cx int) { // a pen squiggle
+					Line(c, cx-12, cy+6, cx-5, cy-7, 3, 0)
+					Line(c, cx-5, cy-7, cx+2, cy+6, 3, 0)
+					Line(c, cx+2, cy+6, cx+10, cy-7, 3, 0)
+				})
+				mark(nNote, func(cx int) { drawAsterisk(c, cx, cy, 10) })
+				mark(nHl, func(cx int) { // a highlighter bar
+					FillRect(c, image.Rect(cx-13, cy-8, cx+13, cy+8), 150)
+				})
+				face := Body
+				if state == 1 {
+					face = Bold
+				}
+				DrawStringTop(c, face, fitText(face, ch.Title, x-(row.Min.X+72)-20), row.Min.X+72, row.Min.Y+22, 0)
+			},
+		})
+	}
+	title := "Chapters"
+	if s.def.Kind != "book" {
+		title = "Sections"
+	}
+	sheet := NewListSheet(a, title, items)
+	sheet.page = curItem / sheetPerPage
+	a.ShowModal(sheet)
 }
 
 // pageWeight says how hard a page is on the screen when it is turned away
@@ -1207,6 +1345,9 @@ func (s *Article) Touch(a *App, t Touch) {
 			if pts, anc, ok := s.inkToWords(a, stroke, s.inkBox); ok {
 				mi.Pts, mi.LH, mi.Stroke = pts, anc.lh, nil
 				mi.AnchorWord = anc.word
+				if w := s.pageWordIndex()[anc.word]; w != nil {
+					mi.Para = w.Para
+				}
 				anc.at, anc.box, anc.page = time.Now(), s.inkBox, s.cur
 				s.lastInk = anc
 			}

@@ -21,7 +21,11 @@ import (
 // beat() keeps the stall watchdog fed (legitimate suspend retries can hold the
 // main goroutine for tens of seconds). drain() flushes queued input during
 // retries so nothing replays as phantom taps on wake.
-func suspendRitual(cfg Config, beat, drain func()) {
+//
+// It returns whether Wi-Fi was up and still needs reviving: the caller does
+// that AFTER repainting (wifiUp takes seconds, and a wake that shows the
+// sleep screen for three more seconds looks broken).
+func suspendRitual(cfg Config, beat, drain func()) (reviveWifi bool) {
 	wifiWasUp := wifiIsUp()
 	log.Printf("suspend: wifi up=%v charging=%v usbOnline=%v", wifiWasUp, isCharging(), usbOnline())
 
@@ -30,7 +34,7 @@ func suspendRitual(cfg Config, beat, drain func()) {
 	// reads 1 permanently on some PMICs and would block sleep forever.
 	if isCharging() {
 		log.Printf("suspend: charging — NOT suspending (MTK kernel hazard)")
-		return
+		return false
 	}
 
 	fl, hadFL := FrontlightPercent()
@@ -92,9 +96,7 @@ func suspendRitual(cfg Config, beat, drain func()) {
 	if autosleep0 != "" && autosleep0 != "off" {
 		writeSysfs("/sys/power/autosleep", autosleep0)
 	}
-	if wifiWasUp {
-		wifiUp()
-	}
+	return wifiWasUp
 }
 
 func writeSysfs(path, val string) {

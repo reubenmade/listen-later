@@ -196,8 +196,9 @@ func main() {
 	d.Snap("rot-portrait")
 	tap(1150, 1650) // footer figure: next mode
 	d.Snap("foot-mode-next")
-	tap(400, 1648) // footer line: all chapter marks
-	d.Snap("foot-all-marks")
+	tap(400, 1648) // footer line: the chapter list
+	d.Snap("chapters")
+	a.CloseModal()
 	a.SetTurn(1)
 	d.Snap("rot-landscape")
 	scribble(1450, 300, 160, 60) // a note in the wide landscape margin

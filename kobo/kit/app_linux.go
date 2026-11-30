@@ -270,12 +270,15 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 		time.Sleep(800 * time.Millisecond) // let the flash finish before power loss
 		battery.Event("suspend", "")
 		t0 := time.Now().Unix() // wall clock: the monotonic one pauses in suspend
-		suspendRitual(cfg, beat, drainInput)
-		battery.Event("wake", fmt.Sprintf("slept=%d", time.Now().Unix()-t0))
-		// Screen FIRST on wake: the wifi revival costs ~5s and doing it before
-		// the repaint makes every wake look dead.
+		revive := suspendRitual(cfg, beat, drainInput)
+		// Screen FIRST on wake: the wifi revival costs seconds and doing it
+		// before the repaint makes every wake look dead.
 		PasteRect(fb.Canvas(), b, saved)
 		fb.Refresh(b, RefreshFull)
+		battery.Event("wake", fmt.Sprintf("slept=%d", time.Now().Unix()-t0))
+		if revive {
+			go wifiUp()
+		}
 		drainInput()
 	}
 

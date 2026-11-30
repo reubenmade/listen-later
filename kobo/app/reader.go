@@ -310,6 +310,8 @@ type sheetItem struct {
 	Label string
 	Sub   string
 	OnTap func()
+	// Draw, when set, paints the row itself (Label and Sub are not drawn).
+	Draw func(c *image.RGBA, row image.Rectangle)
 }
 
 const sheetPerPage = 9
@@ -340,8 +342,12 @@ func (m *ListSheet) Render(a *App) {
 		it := it
 		row := image.Rect(x0, y, x1, y+92)
 		StrokeRect(c, row, 2, 0)
-		DrawStringTop(c, Body, fitText(Body, it.Label, row.Dx()-60-Measure(Small, it.Sub)), row.Min.X+24, y+22, 0)
-		if it.Sub != "" {
+		if it.Draw != nil {
+			it.Draw(c, row)
+		} else {
+			DrawStringTop(c, Body, fitText(Body, it.Label, row.Dx()-60-Measure(Small, it.Sub)), row.Min.X+24, y+22, 0)
+		}
+		if it.Sub != "" && it.Draw == nil {
 			DrawStringTop(c, Small, it.Sub, row.Max.X-24-Measure(Small, it.Sub), y+30, 100)
 		}
 		m.btns = append(m.btns, &Button{R: row, OnTap: it.OnTap})

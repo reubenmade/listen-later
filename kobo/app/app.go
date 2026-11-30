@@ -70,7 +70,8 @@ type Modal interface {
 type App struct {
 	D        Display
 	W, H     int
-	touching bool // a finger or the pen is down
+	touching bool           // a finger or the pen is down
+	OnGoto   func(page int) // jump the open document to a page
 	Touches  chan Touch
 	Keys     chan KeyEvent // physical button press/release events
 	Store    *Store

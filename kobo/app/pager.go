@@ -131,6 +131,16 @@ func (p *Pager) attach(a *App) {
 	a.Background = func() { p.endSession(a) }
 	a.OnLayoutChange = func() { p.relayout(a) }
 	a.OnDocMenu = func() { p.docMenu(a) }
+	a.OnGoto = func(page int) {
+		t := p.top()
+		if t.Kind != LvlArticle {
+			return
+		}
+		t.Idx = clamp(page, 0, len(t.Art.pages)-1)
+		p.turned(a, t)
+		p.ghost = 0
+		a.Render(RefreshFull)
+	}
 }
 
 // relayout re-flows the open document after a reader-settings change, keeping
@@ -196,8 +206,15 @@ func (p *Pager) TopTap(a *App, t Touch) bool {
 		return false
 	}
 	if !p.chrome {
+		// Only the top strip changes: paint it with the fast waveform so the
+		// tap answers at once, then settle its greys.
 		p.chrome = true
-		a.Render(RefreshAuto)
+		art := p.top().Art
+		art.chrome = true
+		art.drawHead(a)
+		head := image.Rect(0, 0, a.W, readerHeadH)
+		a.D.Refresh(head, RefreshFast)
+		a.D.Refresh(head, RefreshAuto)
 		return true
 	}
 	if t.Y >= StatusBarH+statusTapSlop {
