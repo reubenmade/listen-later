@@ -206,12 +206,32 @@ _HEAD = {'h1': 1, 'h2': 2, 'h3': 3, 'h4': 3, 'h5': 3, 'h6': 3}
 _CONTAINERS = {'div', 'section', 'article', 'main', 'body', 'html', 'figure', 'span', 'center', 'td', 'tr', 'tbody', 'table'}
 
 
-def _text(node):
-    # No separator: inline elements carry their own spacing, and joining them
-    # with ' ' produces "a link , then" artefacts. Only <br> needs a space.
+_PARA_BREAK = re.compile(r'\n[ \t\r\f\v]*\n\s*')
+
+
+def _parts(node):
+    """The paragraphs inside one element. Usually one — but hand-written HTML
+    (and some extractors) separate paragraphs with <br><br> inside a single
+    element, and that must not become one 900-word block: positions and
+    margin notes address blocks. A lone <br> is just a line break (a space).
+
+    No separator between inline elements: they carry their own spacing, and
+    joining them with ' ' produces "a link , then" artefacts."""
+    for text in node.find_all(string=True):
+        if '\n' in text:
+            text.replace_with(text.replace('\n', ' '))  # source newlines mean nothing
     for br in node.find_all('br'):
-        br.replace_with(' ')
-    return _WS.sub(' ', node.get_text()).strip()
+        br.replace_with('\n')
+    out = []
+    for piece in _PARA_BREAK.split(node.get_text()):
+        piece = _WS.sub(' ', piece).strip()
+        if piece:
+            out.append(piece)
+    return out
+
+
+def _text(node):
+    return ' '.join(_parts(node))
 
 
 def html_to_blocks(html, title='', base_url=None):
@@ -264,7 +284,8 @@ def html_to_blocks(html, title='', base_url=None):
                 flush()
                 for img in child.find_all('img'):
                     emit_img(img)
-                emit('p', _text(child))
+                for part in _parts(child):
+                    emit('p', part)
             elif name in ('ul', 'ol'):
                 flush()
                 for li in child.find_all('li', recursive=False):
@@ -286,12 +307,16 @@ def html_to_blocks(html, title='', base_url=None):
                 walk(child)
             elif name == 'br':
                 flush()
-            else:  # inline element at block level (a, em, strong…)
+            else:  # inline element at block level (a, em, strong, font…)
                 for img in child.find_all('img'):
                     emit_img(img)
-                st = _text(child)
-                if st:
-                    loose.append(st)
+                parts = _parts(child)
+                if len(parts) > 1:  # it was holding whole paragraphs
+                    flush()
+                    for part in parts:
+                        emit('p', part)
+                elif parts:
+                    loose.append(parts[0])
         flush()
 
     walk(soup.body or soup)
@@ -308,7 +333,7 @@ _LIST_COLS = ("id, title, source_url, created_at, kind, author, length(html) AS 
 def _fingerprint(row):
     """Cheap change detector for a document without hashing megabytes: title,
     length and both ends of the HTML. Doubles as the hash clients compare."""
-    raw = '\0'.join([row.get('title') or '', str(row.get('n')), row.get('head') or '', row.get('tail') or '', 'v2'])
+    raw = '\0'.join([row.get('title') or '', str(row.get('n')), row.get('head') or '', row.get('tail') or '', 'v3'])
     return hashlib.sha1(raw.encode('utf-8', 'replace')).hexdigest()[:16]
 
 
@@ -379,6 +404,41 @@ def _row(article_id):
     r = cur.fetchone()
     conn.close()
     return dict(r) if r else None
+
+
+def block_for_pct(article_id, pct):
+    """The block at which a fraction `pct` of a document's words have gone by:
+    how a position recorded as a percentage by another reader (Nickel,
+    Instapaper) becomes one of ours."""
+    row = _row(article_id)
+    if not row:
+        return 0
+    _, blocks, _ = _doc(row, need_blocks=True)
+    total = sum(len(b['text'].split()) for b in blocks if b['t'] != 'img')
+    target, seen = max(0.0, min(float(pct), 1.0)) * total, 0
+    for i, b in enumerate(blocks):
+        if b['t'] == 'img':
+            continue
+        n = len(b['text'].split())
+        if seen + n > target:
+            return i
+        seen += n
+    return max(0, len(blocks) - 1)
+
+
+def set_progress(cur, article_id, pct, ts, device, block=None, word=0, finished=False):
+    """Record a reading position if it is newer than the one on file."""
+    ts = _utc(ts)
+    cur.execute('SELECT ts FROM kobo_progress WHERE article_id = ?', (article_id,))
+    row = cur.fetchone()
+    if row and row['ts'] and ts < row['ts']:
+        return False
+    if block is None:
+        block = block_for_pct(article_id, pct)
+    cur.execute('''INSERT OR REPLACE INTO kobo_progress (article_id, block, word, pct, finished, ts, device)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)''',
+                (article_id, int(block), int(word or 0), float(pct or 0), 1 if finished else 0, ts, device))
+    return True
 
 
 def _progress_map():
@@ -626,14 +686,9 @@ def _apply(cur, device, op):
         upsert('ponder', op['data'])
     elif name == 'progress' and isinstance(op.get('data'), dict):
         d = op['data']
-        ts = _utc(d.get('ts'))
-        cur.execute('SELECT ts FROM kobo_progress WHERE article_id = ?', (d.get('article'),))
-        row = cur.fetchone()
-        if not row or not row['ts'] or ts >= row['ts']:  # last writer wins
-            cur.execute('''INSERT OR REPLACE INTO kobo_progress (article_id, block, word, pct, finished, ts, device)
-                           VALUES (?, ?, ?, ?, ?, ?, ?)''',
-                        (d.get('article'), int(d.get('block') or 0), int(d.get('word') or 0),
-                         float(d.get('pct') or 0), 1 if d.get('finished') else 0, ts, device))
+        # a client that only knows a percentage may omit "block"
+        set_progress(cur, d.get('article'), d.get('pct') or 0, d.get('ts'), device,
+                     block=d.get('block'), word=d.get('word'), finished=bool(d.get('finished')))
     elif name == 'archive' and isinstance(op.get('data'), dict):
         d = op['data']
         cur.execute('UPDATE articles SET archived = ? WHERE id = ?',

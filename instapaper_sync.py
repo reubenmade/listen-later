@@ -115,6 +115,34 @@ def init_app(app, db, require_device):
         conn.close()
         return jsonify({'configured': True})
 
+    @bp.route('/api/kobo/instapaper/progress', methods=['POST'])
+    @require_device
+    def import_progress():
+        """Carry reading positions over from another reader of the same
+        Instapaper bookmarks (the Kobo's built-in Instapaper integration keeps
+        its own). Body: {"items": [{"bookmark_id", "pct" 0..1, "ts"}]}. A
+        position is only taken if it is newer than what we hold."""
+        import kobo_sync
+        items = (request.get_json(silent=True) or {}).get('items') or []
+        conn = _db.get_connection()
+        cur = conn.cursor()
+        cur.execute('SELECT bookmark_id, article_id FROM instapaper_items WHERE article_id IS NOT NULL')
+        mapping = {r['bookmark_id']: r['article_id'] for r in cur.fetchall()}
+        applied, unknown, stale = 0, 0, 0
+        for it in items:
+            aid = mapping.get(str(it.get('bookmark_id')))
+            if not aid:
+                unknown += 1
+                continue
+            pct = max(0.0, min(float(it.get('pct') or 0), 1.0))
+            if kobo_sync.set_progress(cur, aid, pct, it.get('ts'), 'kobo-nickel', finished=pct >= 0.98):
+                applied += 1
+            else:
+                stale += 1
+        conn.commit()
+        conn.close()
+        return jsonify({'applied': applied, 'not_in_queue': unknown, 'older_than_ours': stale})
+
     @bp.route('/api/kobo/instapaper/auto', methods=['POST'])
     @require_device
     def auto():
