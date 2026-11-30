@@ -120,7 +120,9 @@ func main() {
 	a.Dispatch(Touch{Kind: TouchDown, X: 100, Y: 520, Button: true, Pen: true})
 	a.Dispatch(Touch{Kind: TouchMove, X: 450, Y: 525, Button: true, Pen: true})
 	a.Dispatch(Touch{Kind: TouchUp, X: 800, Y: 530, Button: true, Pen: true})
-	tap(400, 525)
+	// side button + tap on the highlight opens its menu
+	a.Dispatch(Touch{Kind: TouchDown, X: 400, Y: 525, Button: true, Pen: true})
+	a.Dispatch(Touch{Kind: TouchUp, X: 400, Y: 525, Button: true, Pen: true})
 	d.Snap("article-popover")
 	tap(307, 635) // green swatch (position verified against the popover log)
 	d.Snap("article-highlight")
@@ -148,6 +150,10 @@ func main() {
 	scribble(1075, 560, 110, 50)
 	scribble(1075, 700, 110, 40)
 	d.Snap("article-margin-ink")
+	// a finger swipe turns the page; swipe back again
+	drag(900, 900, 300, 910, 4)
+	d.Snap("article-swiped-next")
+	drag(300, 900, 900, 910, 4)
 	// eraser end over the first stroke removes it; the second stays
 	a.Dispatch(Touch{Kind: TouchDown, X: 1110, Y: 590, Eraser: true})
 	a.Dispatch(Touch{Kind: TouchUp, X: 1110, Y: 590, Eraser: true})

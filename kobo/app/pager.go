@@ -49,8 +49,10 @@ type Pager struct {
 	nbInk  InkLayer            // notebook ink capture
 	down   map[int]time.Time   // pressed-at per key code (long-press timing)
 
-	coverHits []coverHit // tap targets on the visible home-stack cover
-	chrome    bool       // reader: status bar + running head called up
+	coverHits []coverHit  // tap targets on the visible home-stack cover
+	chrome    bool        // reader: status bar + running head called up
+	swipeAt   image.Point // where the finger went down (page swipe)
+	swiping   bool
 	attached  bool
 	sess      *readSession // the sitting in progress, if a document is open
 }
@@ -546,6 +548,32 @@ func (p *Pager) Key(a *App, e KeyEvent) {
 
 func (p *Pager) Touch(a *App, t Touch) {
 	top := p.top()
+
+	// A finger swipe sideways turns the page, like the page buttons: left to
+	// go on, right to go back. Fingers only — the pen writes, and a
+	// side-button stroke is a highlight or a margin push.
+	if !t.Pen && !t.Button && !t.Eraser {
+		switch t.Kind {
+		case TouchDown:
+			p.swipeAt, p.swiping = image.Pt(t.X, t.Y), true
+		case TouchUp:
+			if p.swiping {
+				p.swiping = false
+				dx, dy := t.X-p.swipeAt.X, t.Y-p.swipeAt.Y
+				if abs(dx) >= 110 && abs(dx) > 2*abs(dy) {
+					if dx < 0 {
+						p.lateral(a, +1)
+					} else {
+						p.lateral(a, -1)
+					}
+					return // not a tap
+				}
+			}
+		}
+	} else {
+		p.swiping = false
+	}
+
 	switch top.Kind {
 	case LvlCategories:
 		switch top.Idx {

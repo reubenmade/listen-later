@@ -64,6 +64,12 @@ device and agent tokens.
   hairline that fills as you read plus "page / pages" — the pager's dot
   ladder and "HOLD — UP" hint are not drawn inside a document. The document
   menu has "Back to the queue" (long-pressing a page button still works).
+- **Page swipe**: a finger swipe sideways turns the page at every level of
+  the pager (left = on, right = back). Fingers only.
+- **Highlights**: drawn as one band per line (no seams between words). A tap
+  on a highlight — finger or pen — opens the note for the whole highlight; a
+  tap with the side button held opens its menu (colour, note, remove). A
+  highlight with a note has an asterisk in the margin beside its first line.
 - **Pen writes anywhere** in the reader, over the text as well as beside it;
   a finger only taps (the kit now reports pen vs finger as `Touch.Pen`).
   Highlighting needs the side button. Tapping an existing highlight opens the

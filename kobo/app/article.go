@@ -363,27 +363,42 @@ func (s *Article) Render(a *App) {
 		}
 		drawFigure(c, f.R, f.Style)
 	}
-	// words + saved highlights: colour highlights fill the text background,
-	// noted segments get an underline instead.
+	// Saved highlights. Colour is laid down as ONE band per line of each
+	// highlight (word-by-word rectangles leave hairline seams between words);
+	// a highlight that carries a note gets an asterisk in the margin beside
+	// its first line, and an underline if it has no colour.
 	hls := a.Store.ForArticle(s.def.ID)
-	for _, w := range p.words {
-		var bg *color.RGBA
-		underline := false
-		for _, h := range hls {
-			if w.Idx >= h.Start && w.Idx <= h.End {
-				if h.Color != "" {
-					cc := hlColorByName(h.Color)
-					bg = &cc
-				}
-				// underline marks a note ONLY when there's no colour fill
-				if h.Note != nil && h.Color == "" {
-					underline = true
-				}
+	underlined := map[int]bool{}
+	for _, h := range hls {
+		var band image.Rectangle
+		first := true
+		flush := func() {
+			if !band.Empty() && h.Color != "" {
+				FillRGB(c, band, hlColorByName(h.Color))
 			}
+			band = image.Rectangle{}
 		}
-		if bg != nil {
-			FillRGB(c, w.R, *bg)
+		for _, w := range p.words {
+			if w.Idx < h.Start || w.Idx > h.End {
+				continue
+			}
+			if h.Note != nil && h.Color == "" {
+				underlined[w.Idx] = true
+			}
+			if h.Note != nil && first {
+				l, _ := s.column(a, w.Para)
+				drawAsterisk(c, max(l-22, 14), (w.R.Min.Y+w.R.Max.Y)/2, 9)
+			}
+			first = false
+			if !band.Empty() && w.R.Min.Y != band.Min.Y { // wrapped to a new line
+				flush()
+			}
+			band = band.Union(w.R)
 		}
+		flush()
+	}
+	for _, w := range p.words {
+		underline := underlined[w.Idx]
 		face := rdBody
 		if w.Style == 1 {
 			face = rdHeads[clamp(int(w.HL), 1, 3)]
@@ -443,6 +458,24 @@ func (s *Article) Render(a *App) {
 			Line(c, pts[i-1][0], pts[i-1][1], pts[i][0], pts[i][1], 4, 0)
 		}
 	}
+}
+
+// drawAsterisk marks "there is a note here" in the margin.
+func drawAsterisk(c *image.RGBA, cx, cy, r int) {
+	Line(c, cx, cy-r, cx, cy+r, 3, 0)
+	dx, dy := r*87/100, r/2
+	Line(c, cx-dx, cy-dy, cx+dx, cy+dy, 3, 0)
+	Line(c, cx-dx, cy+dy, cx+dx, cy-dy, 3, 0)
+}
+
+// highlightAt is the saved highlight covering a word, if any.
+func (s *Article) highlightAt(a *App, idx int) (Highlight, bool) {
+	for _, h := range a.Store.ForArticle(s.def.ID) {
+		if idx >= h.Start && idx <= h.End {
+			return h, true
+		}
+	}
+	return Highlight{}, false
 }
 
 // drawHead paints the status bar and running head over the top of the page.
@@ -677,6 +710,12 @@ func (s *Article) Touch(a *App, t Touch) {
 				if s.selAnchor >= 0 {
 					lo, hi := s.selRange()
 					s.selAnchor = -1
+					// a button-tap (no drag) on a highlight opens that
+					// highlight's menu: colour, note, remove
+					if h, ok := s.highlightAt(a, lo); ok && lo == hi {
+						s.showSelectionActions(a, h.Start, h.End, &h)
+						return
+					}
 					a.Store.Add(Highlight{Article: s.def.ID, Start: lo, End: hi,
 						Text: s.selectedText(lo, hi), Color: hlPalette[lastHlColor].Name})
 					a.Render(RefreshAuto)
@@ -780,19 +819,13 @@ func (s *Article) Touch(a *App, t Touch) {
 			s.inkDirty = image.Rectangle{}
 			a.Render(RefreshAuto)
 		}
-		// tap on an existing highlight: its note if it has one, otherwise
-		// the colour / note menu for it
+		// a tap (finger or pen) anywhere on a highlight opens the note for
+		// that whole highlight — new or existing. Its colour menu is a tap
+		// with the side button held.
 		if w := s.wordAt(pt); w != nil {
-			for _, h := range a.Store.ForArticle(s.def.ID) {
-				if w.Idx >= h.Start && w.Idx <= h.End {
-					if h.Note != nil {
-						s.openNoteEditor(a, h)
-					} else {
-						h := h
-						s.showSelectionActions(a, h.Start, h.End, &h)
-					}
-					return
-				}
+			if h, ok := s.highlightAt(a, w.Idx); ok {
+				s.openNoteEditor(a, h)
+				return
 			}
 		}
 		// no edge-tap page turns: paging belongs to the physical buttons
@@ -997,6 +1030,14 @@ func (s *Article) showSelectionActions(a *App, lo, hi int, edit *Highlight) {
 			s.selAnchor = -1
 			a.CloseModal()
 		}},
+	}
+	if edit != nil {
+		id := edit.ID
+		m.btns = append(m.btns, &Button{R: image.Rect(px+28+300+16, by, px+pw-28-90-16, by+90), Label: "remove", OnTap: func() {
+			a.Store.Delete(id)
+			s.selAnchor = -1
+			a.CloseModal()
+		}})
 	}
 	log.Printf("ui: highlight popover at %v", m.rect)
 	a.ShowModal(m)
