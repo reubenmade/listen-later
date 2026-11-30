@@ -1,0 +1,218 @@
+# reubenOS — status, footguns, unfinished work
+
+Written 2026-11-30 at the end of the session that took this project from "USB
+deploy of experiments" to "our app is the Kobo's main UI, synced with a server
+and a web reader". Read this before picking the work back up. Device facts
+live in `FIELD-NOTES.md`; how things are built lives in `CLAUDE.md`.
+
+Two repos are involved:
+
+- **kobo-pkm** (this one, branch `reubenos`, not pushed): the device app, the
+  OS layer, the dev tooling.
+- **listen-later** (`~/DEV/listen-later`, deploys to production on every push
+  to `main`): the server — sync API, web reader, Instapaper, enrichment.
+
+Secrets are NOT in either repo: the device token is in the Kobo's
+`config.cfg`, the Instapaper token is in the server's database, the Anthropic
+key is in the server's `.env`. The `/kobo` admin page on the server shows the
+device and agent tokens.
+
+---
+
+## 1. What works
+
+### Dev loop (`dev/`)
+- `kobod`: a pure-Go ssh agent on the device — key auth, sftp, `kobo.local`
+  via mDNS, self-restarting (supervisor), started at boot by a udev rule.
+- **ssh over USB**: the same agent speaks ssh on a USB serial gadget whenever
+  Nickel is not running, so every `dev` command works with Wi-Fi down. The
+  CLI falls back to it automatically.
+- `dev run APP`: build → verified push → relaunch in ~1.5s (Nickel stays dead
+  between runs). `dev shot` (screenshot), `log`, `status`, `stop`, `config`,
+  `battery`, `os …`.
+- Pushes are checksummed on the device and synced before being swapped in; a
+  build that dies within 5s of launch is rolled back to the previous one.
+
+### reubenOS (`os/`)
+- `rcS` is patched (two lines wrapped) so boot runs `boot.sh`, which starts
+  our app instead of Nickel. App on screen ~6s after power-on, Wi-Fi ~14s.
+- Ways back to stock, all verified on device except the last two: hold a page
+  button during boot; two failed boots in a row (crash-loop guard);
+  `dev os default nickel`; `dev os uninstall`; a firmware update (rewrites
+  rcS); factory reset (recovery partition untouched).
+- One supervisor (`session.sh`) for boot / NickelMenu / dev. Clean exit =
+  switch to Kobo; crash after a healthy run = relaunch.
+- Cold Wi-Fi bring-up without Nickel (`wifi.sh`), clock sync, status LED.
+
+### The app (`app/`, deployed as `listenlater`)
+- Runs on the kit runtime: sleep/wake, stall watchdog, battery ledger.
+- **Control center** (tap the status bar): Wi-Fi toggle, sleep, switch to
+  Kobo, brightness + warmth sliders, battery detail, pen status, sync now,
+  layout, restart / power off.
+- **Library** synced from the server: articles and books as paragraph blocks
+  with headings, lists, quotes and images.
+- **Reader**: three fonts, sizes, line spacing, margins (shared with the web
+  reader); resumes at the saved position; document menu (layout, contents,
+  mark finished, archive); highlights, margin ink.
+- Reading position, reading sessions (active time, pages, words), opens and
+  finishes are recorded and pushed.
+- Index filters (to read / reading / finished / all, kind, length); a
+  designed queue cover on the home stack.
+
+### Server (listen-later)
+- `kobo_sync.py`: the one API every client uses — queue, article blocks,
+  images, push of annotations/events/progress/archive, shared layout
+  settings, stats, EPUB upload (`?replace=<id>` re-imports in place).
+- `reader_web.py` + `templates/reader.html`: the web reader at `/read`
+  (library, paginated/scroll reader, highlights, progress, sessions, stats,
+  upload, home-screen install).
+- `instapaper_sync.py`: Instapaper's official v2 API with a personal access
+  token. Imports unread bookmarks, links bookmarks that point at documents
+  hosted here, mirrors archive state both ways. Automatic (≤ every 20 min, on
+  client syncs).
+- `enrich.py`: per document, once — duplicate detection (no model), and one
+  Claude call for a catalogue entry (title fix, author, summary, topics,
+  type, difficulty, garbled flag). Needs `ANTHROPIC_API_KEY`.
+- `agent_api.py`: a read-only library for an external reading agent with its
+  own token (documents + catalogue + engagement facts + reading habits +
+  highlights + plain text per document), and a suggestions channel back.
+- Nothing expires. Opens, sessions, finishes are events; pruning is meant to
+  be a deliberate (agent-assisted) act.
+
+### The data model worth remembering
+- A reading **position is a block index (+ word)**, never a page or scroll
+  offset. It means the same thing at any font size on any client.
+- A **highlight is an inclusive global word range**, counting the
+  whitespace-separated words of every non-image block in order.
+- Device paragraph N **is** server block N. Nothing may be dropped or merged
+  between the two.
+- The device writes one file per mutation into `data/queue/`; the server
+  replies with the ids it stored and only those are deleted. Ops are
+  idempotent by id.
+
+---
+
+## 2. Footguns (each one cost time today)
+
+### Device / OS
+- **Cold Wi-Fi needs Nickel's exact sequence**: `insmod wmt_drv` →
+  `wmt_loader` → `wmt_launcher` → the other modules → the `wmt_dbg` poke →
+  `echo 1 > /dev/wmtWifi`. Skipping `wmt_loader` resets the device seconds
+  after boot. (The crash-loop guard caught it.)
+- **Never hand a radio we started to a freshly launched Nickel.** It worked
+  once and twice left the chip's Bluetooth side in a reset loop (load 7,
+  Wi-Fi menu hung, password re-prompt). From an app-booted device, "switch to
+  Kobo" is now a one-shot **reboot** into Nickel (`nickel-once` flag). A
+  Nickel that was merely killed by a takeover can still be restarted in place
+  — its own radio processes are left running.
+- **Two `wmt_launcher` processes** = `WMT_open … -EIO` every 2s and no Wi-Fi.
+- **A Nickel started from ssh/udev has no environment** (dbus session
+  address, `NICKEL_HOME`, `WIFI_MODULE`…). `nickel.sh` restores it from
+  `/tmp/reubenos/nickel.env`, captured from rcS or from the live Nickel.
+- **The status LED blinks forever by default** (kernel trigger `timer`).
+  `session.sh` sets it to charging-or-full.
+- **FAT loses unsynced writes on a hard power-off.** A half-written app binary
+  segfaulted at boot and dropped the device into Nickel. Hence verified,
+  synced, atomic pushes and the rollback.
+- **Three taps in a top corner used to quit the app** — and the status bar is
+  in the top corners. Under reubenOS it is six taps, top-left only; the status
+  bar's tap target also extends 30px below the drawn bar.
+- **A sync right after boot is slow** when documents changed: every figure is
+  re-requested (most are decorative 404s, remembered as empty `.dat` files).
+- macOS has **no RNDIS driver** (no USB networking); the Mac may show an
+  "Allow accessory" prompt the first time the serial gadget appears. A stale
+  shell left on `/dev/ttyGS0` by an older agent eats the ssh handshake.
+- The device has **no sound card at all** (`/proc/asound/cards` is empty): no
+  microphone, no speaker. Bluetooth is run by Nickel's own daemons and is
+  unavailable in app mode.
+- The **Kobo Stylus 2 reports no charge level**, only a low/ok signal that
+  arrives as an undecoded key event (41 or 42).
+- zsh: `GID` is a read-only-ish special variable; a script that assigns a
+  UUID to it dies with "bad math expression". (Also `UID`, `EUID`, `status`.)
+- A foreground `sleep` in a chained shell command is blocked by the harness
+  and makes the chain report failure. `[ … ] && cmd` as the last line of a
+  `case` arm returns 1 when the test is false.
+
+### Server
+- **Every push to listen-later's `main` deploys to production**, and the
+  deploy lags the push by several minutes. Probing "is the new version live?"
+  with a request that has side effects on the *old* version creates mess (a
+  duplicate book, here). Wait on the GitHub Actions run instead.
+- **SQLite is shared by two web workers, the download worker and background
+  threads.** Opening a write transaction and then doing anything that writes
+  on another connection (parsing a document writes the parse cache) is a
+  self-deadlock: "database is locked" for everyone. Resolve first, then open
+  the writing connection. Connections now wait 30s.
+- **Bumping the parser version re-fingerprints every document**, so every
+  client re-fetches everything and enrichment re-runs.
+- **Instapaper's website is a JavaScript app**; the list pages are empty
+  shells. Use the official v2 API (`/api/2/…`, bearer token from the user's
+  own application under instapaper.com/developers). Its terms: parsed text is
+  for showing the article to the person who saved it — not for redistribution
+  or building a corpus.
+- The **Kobo's built-in Instapaper reader never reports progress back** to
+  Instapaper; positions were imported once from a copy of Nickel's database
+  (`POST /api/kobo/instapaper/progress`). **Never edit
+  `KoboReader.sqlite` in place** — copy it off and read the copy.
+- **DRM**: library loans and Kobo-store books cannot be opened in our reader
+  and will not be made to. They stay in Kobo mode.
+- Model IDs and API shapes: enrichment uses `claude-opus-5-5` with structured
+  output and server-side fallbacks. It was written without a key to test
+  against; the first real calls happened in production.
+
+---
+
+## 3. Unfinished / untested
+
+### Never exercised on the device
+- **Sleep/wake as the main OS** (the device was on USB all session; the kit
+  will not suspend while charging). This also gates all battery numbers — the
+  ledger has no discharging data yet.
+- **Wall-charger behaviour** (the app should now only exit for a computer).
+- **Control center, document menu, layout panel, filters, queue cover**: all
+  verified in the simulator and by screenshot, none by an actual tap session.
+- **Opening a 215,000-word book** on the device: pagination lays out the
+  whole book at once. Likely needs per-chapter layout.
+- **Archiving from our side to Instapaper** (the move endpoint has not been
+  called for real).
+- The **reboot path for switch-to-Kobo** and the **LED trigger at boot**
+  (applied live; not yet seen across a restart).
+
+### Known gaps
+- Bluetooth in app mode; a pen battery reading; justified text on e-ink;
+  bold/italic inside paragraphs (dropped at ingest); image captions.
+- Highlights deleted on one client are not removed from the others. Margin
+  ink and pen notes do not sync down at all (they are page-positioned).
+- Archived documents cannot be listed or restored; "finished" cannot be unset.
+- The web reader has only been tested in a headless desktop browser. On a real
+  iPhone the highlight menu appeared but colours did nothing; a fix (act on
+  touch release) is deployed and **unconfirmed**.
+- Agent suggestions are stored but shown nowhere. Catalogue topics are not
+  used for filtering. Instapaper likes/tags are stored, not displayed.
+- Reading stats exist on the web only, not on the Kobo.
+- The dashboard is still mock data (calendar, todos, weather, highlight loop).
+- Kit `sim` has no test for the OS scripts; `os/*.sh` are only tested on the
+  device.
+- `experiments/riddle` and `experiments/unclench` have not been run since the
+  kit changes (they compile).
+
+### Decided, not built
+- **Notes** (next): needs architecture. The device has no microphone, so a
+  "voice keyboard" means the phone records and the server transcribes, with
+  the note appearing on the Kobo at its next sync — or pen notes transcribed
+  by Claude on the server (strokes are already captured and pushed).
+- **Handwriting to text, pen-mark commands, glosses** (Claude, server side).
+- **Obsidian export** (one-way, from the server's database).
+- **Simple native todos**, and the real dashboard (Google Calendar).
+- **Library loans**: show them in our library and hand off to Nickel for
+  reading; possibly browse/borrow through Libby's unofficial API.
+- A tidy redesign of the whole home stack.
+- A proper "home" for the agent: suggestions on the Kobo and web home screens,
+  a finish/archive prompt ("more like this / less like this").
+
+### Housekeeping
+- kobo-pkm work is on branch `reubenos`, unpushed and unmerged.
+- The Instapaper consumer secret and access token were shown in screenshots in
+  the chat; regenerate the token if that transcript is ever shared.
+- `oddessy.mp4` and `experiments/odyssey/assets` are large and ignored /
+  untracked by design.

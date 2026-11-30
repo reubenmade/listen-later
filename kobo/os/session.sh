@@ -68,6 +68,14 @@ if pkill -0 nickel 2>/dev/null; then
     say "nickel gone (waited $((t * 250))ms)"
 fi
 
+# The status LED's kernel default trigger is "timer" — it blinks forever.
+# Nickel normally takes it over; without Nickel that is our job. Lit while
+# charging or full, dark otherwise (what you'd expect of a charge light).
+LED=/sys/class/leds/LED
+if [ -w "$LED/trigger" ]; then
+    echo bd71827_bat-charging-or-full > "$LED/trigger" 2>/dev/null || echo none > "$LED/trigger"
+fi
+
 # At boot rcS left its spinner looping on the panel; nothing else will stop it.
 if [ "$MODE" = "--boot" ]; then
     tr_ "stopping boot animation"

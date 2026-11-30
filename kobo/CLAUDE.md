@@ -7,6 +7,8 @@ launched from NickelMenu, restoring stock Nickel on exit.
 
 ## Read these first
 
+- **`STATUS.md`** — where the project stands: what works, the footguns that
+  cost time, and what is unfinished or untested. Start here.
 - **`FIELD-NOTES.md`** — every hard-won device fact (display driver, waveforms,
   stylus protocol, suspend ritual, NickelMenu hazards). If something about the
   hardware surprises you, the answer is almost certainly already in here.
