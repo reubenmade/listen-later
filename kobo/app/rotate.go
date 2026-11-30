@@ -63,10 +63,7 @@ func (a *App) SetTurn(k int) {
 
 // shapeChanged adjusts whatever depends on the canvas being tall or wide.
 func (a *App) shapeChanged() {
-	per := 4
-	if a.W > a.H {
-		per = 3
-	}
+	per := max((contentRect(a).Dy()-qHeadH)/qRowH, 3) // list rows that fit this shape
 	if per != indexPerPage {
 		indexPerPage = per
 		rebuildIndex(a.Store)

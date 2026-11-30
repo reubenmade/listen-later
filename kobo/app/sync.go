@@ -195,8 +195,9 @@ func SyncNow(dataDir string) (SyncResult, error) {
 
 	// ---- 2. pull
 	var index struct {
-		Articles []libMeta `json:"articles"`
-		Settings struct {
+		Articles    []libMeta    `json:"articles"`
+		Suggestions []suggestion `json:"suggestions"`
+		Settings    struct {
 			Reader json.RawMessage `json:"reader"`
 			TS     string          `json:"ts"`
 		} `json:"settings"`
@@ -246,6 +247,9 @@ func SyncNow(dataDir string) (SyncResult, error) {
 			return res, err
 		}
 		res.Fetched++
+	}
+	if sg, err := json.Marshal(index.Suggestions); err == nil {
+		writeFileAtomic(filepath.Join(libDir(dataDir), "suggestions.json"), sg)
 	}
 	data, _ := json.MarshalIndent(index.Articles, "", " ")
 	if err := writeFileAtomic(filepath.Join(libDir(dataDir), "index.json"), data); err != nil {

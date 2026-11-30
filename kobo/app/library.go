@@ -36,6 +36,10 @@ type libMeta struct {
 	Images    int          `json:"images"`
 	CreatedAt string       `json:"created_at"`
 	Progress  *libProgress `json:"progress,omitempty"`
+	// From the server's catalogue (absent until a document is catalogued).
+	Topics  []string `json:"topics,omitempty"`
+	DocType string   `json:"doc_type,omitempty"`
+	Summary string   `json:"summary,omitempty"`
 }
 
 type libBlock struct {
@@ -95,7 +99,8 @@ func LoadLibrary(dataDir string, store *Store) int {
 			continue
 		}
 		def := ArticleDef{ID: m.ID, Title: m.Title, Byline: m.Source, Mins: m.Mins, Dek: m.Dek,
-			Kind: m.Kind, Words: m.Words, TOC: art.TOC, Imgs: map[int]string{}}
+			Kind: m.Kind, Words: m.Words, TOC: art.TOC, Imgs: map[int]string{},
+			Source: m.Source, Topics: m.Topics, DocType: m.DocType, Summary: m.Summary}
 		if def.Kind == "" {
 			def.Kind = "article"
 		}
@@ -124,6 +129,10 @@ func LoadLibrary(dataDir string, store *Store) int {
 		return 0
 	}
 	articles = out
+	suggested = nil
+	if data, err := os.ReadFile(filepath.Join(libDir(dataDir), "suggestions.json")); err == nil {
+		json.Unmarshal(data, &suggested)
+	}
 	rebuildIndex(store)
 	log.Printf("library: %d documents, %d shown on %d index pages", len(out), shownCount(), len(indexPages))
 	return len(out)
@@ -137,6 +146,8 @@ type LibFilter struct {
 	Status string // "open" (unread + reading) | "reading" | "done" | "all"
 	Kind   string // "all" | "article" | "book"
 	Length string // "any" | "short" (<10 min) | "long" (>30 min)
+	// Group / Key: only documents in this group of a grouping ("topic", "ai").
+	Group, Key string
 }
 
 var libFilter = LibFilter{Status: "open", Kind: "all", Length: "any"}
@@ -180,6 +191,14 @@ func (f LibFilter) match(store *Store, d *ArticleDef) bool {
 	case "long":
 		return d.Mins > 30
 	}
+	if f.Group != "" {
+		for _, k := range groupsOf(f.Group, d) {
+			if k == f.Key {
+				return true
+			}
+		}
+		return false
+	}
 	return true
 }
 
@@ -195,7 +214,7 @@ func shownCount() int {
 // what you're in the middle of first, then newest first.
 // indexPerPage: entries on one contents page — four upright, three when the
 // screen is on its side and shorter.
-var indexPerPage = 4
+var indexPerPage = 11
 
 func rebuildIndex(store *Store) {
 	var reading, rest []int

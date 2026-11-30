@@ -3,6 +3,7 @@
 package main
 
 import (
+	"image"
 	"log"
 	"os"
 	"time"
@@ -34,6 +35,8 @@ func main() {
 	a.stack = append(a.stack, NewPager())
 	a.Render(RefreshFull)
 
+	pg := a.stack[0].(*Pager)
+	mid := func(r image.Rectangle) (int, int) { return (r.Min.X + r.Max.X) / 2, (r.Min.Y + r.Max.Y) / 2 }
 	tap := func(x, y int) {
 		a.Dispatch(Touch{Kind: TouchDown, X: x, Y: y})
 		a.Dispatch(Touch{Kind: TouchUp, X: x, Y: y})
@@ -74,7 +77,7 @@ func main() {
 
 	// ---- descend into the index, page through the three categories
 	press(nextBtn)
-	tap(632, 800)
+	tap(mid(pg.coverHits[len(pg.coverHits)-1].R)) // the desk's "Everything" door
 	d.Snap("index-p1")
 	press(nextBtn)
 	d.Snap("index-p2")
@@ -84,7 +87,7 @@ func main() {
 	press(prevBtn)
 
 	// ---- open the first article, read, annotate
-	tap(632, 560)
+	tap(mid(pg.hits[0].R)) // first document in the list
 	d.Snap("article-p1")
 
 	// the reader hides its chrome: a tap on the top edge brings the status
@@ -163,6 +166,13 @@ func main() {
 	hold(prevBtn)
 	d.Snap("back-to-cover")
 
+	// ---- the queue grouped: by length, into its first group
+	tap(mid(pg.coverHits[len(pg.coverHits)-5].R))
+	d.Snap("groups-length")
+	tap(mid(pg.coverHits[0].R))
+	d.Snap("group-list")
+	hold(prevBtn)
+	hold(prevBtn)
 	// ---- home
 	press(prevBtn) // cover: index -> summary
 	d.Snap("home")
@@ -183,8 +193,8 @@ func main() {
 
 	// ---- rotation: annotate in portrait, turn the device, the ink follows
 	press(nextBtn)
-	tap(632, 800)
-	tap(632, 560)
+	tap(mid(pg.coverHits[len(pg.coverHits)-1].R)) // the desk's "Everything" door
+	tap(mid(pg.hits[0].R))                        // first document in the list
 	// an underline along one line of text, a handwritten squiggle over the
 	// text, and a note in the right margin
 	a.Dispatch(Touch{Kind: TouchDown, X: 200, Y: 362, Pen: true})

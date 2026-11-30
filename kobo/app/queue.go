@@ -1,0 +1,465 @@
+package main
+
+import (
+	"fmt"
+	"image"
+	"sort"
+	"strings"
+)
+
+// The reading queue: a desk (what is open, what is next, ways in), the same
+// library grouped four ways (length, type, topic, source), and a plain list.
+// One line of title and one figure per document; no ornament.
+
+// coverHit is a tappable region on the desk.
+type coverHit struct {
+	R   image.Rectangle
+	Act func()
+}
+
+// indexHit is a tappable document row on a list page.
+type indexHit struct {
+	R   image.Rectangle
+	Art int
+}
+
+// indexChip is a tappable filter word on a list page.
+type indexChip struct {
+	R   image.Rectangle
+	Set func()
+}
+
+var indexChips []indexChip
+
+// suggestion is something the agent picked to read next (from the last sync).
+type suggestion struct {
+	ID     string `json:"id"`
+	Reason string `json:"reason"`
+}
+
+var suggested []suggestion
+
+const (
+	qM      = 56  // side margin of the queue screens
+	qRowH   = 118 // a document row
+	qHeadH  = 176 // title + filter line above a list
+	qGroupH = 124 // a group row
+)
+
+// ---- grouping
+
+var groupModes = []struct{ ID, Label, Title string }{
+	{"length", "By length", "By length"},
+	{"type", "By type", "By type"},
+	{"topic", "By topic", "By topic"},
+	{"source", "By source", "By source"},
+}
+
+func modeTitle(id string) string {
+	for _, m := range groupModes {
+		if m.ID == id {
+			return m.Title
+		}
+	}
+	return "Everything"
+}
+
+var lengthGroups = []string{"Under 10 min", "10 to 30 min", "Over 30 min", "Books"}
+
+var docTypeNames = map[string]string{
+	"essay": "Essays", "news": "News", "research_paper": "Papers", "report": "Reports", "book": "Books",
+	"tutorial": "Tutorials", "reference": "Reference", "transcript": "Transcripts",
+	"correspondence": "Email and letters", "other": "Other",
+}
+
+// groupsOf says which groups a document belongs to under a grouping.
+func groupsOf(mode string, d *ArticleDef) []string {
+	book := d.Kind == "book"
+	switch mode {
+	case "length":
+		switch {
+		case book:
+			return []string{"Books"}
+		case d.Mins < 10:
+			return []string{"Under 10 min"}
+		case d.Mins <= 30:
+			return []string{"10 to 30 min"}
+		}
+		return []string{"Over 30 min"}
+	case "type":
+		if book {
+			return []string{"Books"}
+		}
+		if n, ok := docTypeNames[d.DocType]; ok {
+			return []string{n}
+		}
+		return []string{"Not catalogued yet"}
+	case "topic":
+		if len(d.Topics) == 0 {
+			return []string{"No topic yet"}
+		}
+		return d.Topics
+	case "source":
+		switch {
+		case book:
+			return []string{"Books"}
+		case d.Source != "":
+			return []string{d.Source}
+		}
+		return []string{"Email and uploads"}
+	}
+	return nil
+}
+
+type queueGroup struct {
+	Key    string
+	N      int
+	Mins   int
+	Newest string
+}
+
+// buildGroups: the unfinished library under one grouping. Length keeps its
+// natural order; the rest go biggest first.
+func buildGroups(store *Store, mode string) []queueGroup {
+	idx := map[string]*queueGroup{}
+	var order []string
+	for i := range articles {
+		d := &articles[i]
+		st, pct := statusOf(store, d.ID)
+		if st == "done" {
+			continue
+		}
+		for _, k := range groupsOf(mode, d) {
+			g := idx[k]
+			if g == nil {
+				g = &queueGroup{Key: k, Newest: d.Title}
+				idx[k] = g
+				order = append(order, k)
+			}
+			g.N++
+			g.Mins += int(float64(d.Mins)*(1-pct) + 0.5)
+		}
+	}
+	var out []queueGroup
+	if mode == "length" {
+		for _, k := range lengthGroups {
+			if g := idx[k]; g != nil {
+				out = append(out, *g)
+			}
+		}
+		return out
+	}
+	for _, k := range order {
+		out = append(out, *idx[k])
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].N != out[j].N {
+			return out[i].N > out[j].N
+		}
+		return out[i].Key < out[j].Key
+	})
+	return out
+}
+
+func groupsPerPage(a *App) int {
+	return max((contentRect(a).Dy()-qHeadH+40)/qGroupH, 3)
+}
+
+func fmtDur(mins int) string {
+	if mins >= 90 {
+		return fmt.Sprintf("%d h", (mins+30)/60)
+	}
+	return fmt.Sprintf("%d min", mins)
+}
+
+// ---- shared drawing
+
+func queueHeader(c *image.RGBA, r image.Rectangle, title, right string) int {
+	y := r.Min.Y + 34
+	DrawStringTop(c, H1, fitText(H1, title, r.Dx()-2*qM-Measure(Small, right)-40), r.Min.X+qM, y, 0)
+	if right != "" {
+		DrawStringTop(c, Small, right, r.Max.X-qM-Measure(Small, right), y+H1.Line-Small.Line-6, 90)
+	}
+	return y + H1.Line + 14
+}
+
+// docRow draws one document: title, one figure, a quiet second line. Unread
+// is bold, in progress carries its percentage, finished is grey; a book has a
+// spine down its left edge.
+func docRow(a *App, c *image.RGBA, row image.Rectangle, d *ArticleDef, note string) {
+	st, pct := statusOf(a.Store, d.ID)
+	face, g := Bold, uint8(0)
+	fig := fmtDur(d.Mins)
+	switch st {
+	case "reading":
+		fig = fmt.Sprintf("%d%% · %s left", int(pct*100+0.5), fmtDur(int(float64(d.Mins)*(1-pct)+0.5)))
+	case "done":
+		face, g, fig = Body, 110, "finished"
+	}
+	x := row.Min.X
+	if d.Kind == "book" {
+		FillRect(c, image.Rect(x, row.Min.Y+14, x+6, row.Max.Y-18), 0)
+		x += 22
+	}
+	fw := Measure(Small, fig)
+	DrawStringTop(c, face, fitText(face, d.Title, row.Max.X-x-fw-36), x, row.Min.Y+14, g)
+	DrawStringTop(c, Small, fig, row.Max.X-fw, row.Min.Y+22, 90)
+	sub := note
+	if sub == "" {
+		sub = d.Byline
+		if nHl, nInk := len(a.Store.ForArticle(d.ID)), len(a.Store.MarginForArticle(d.ID)); nHl+nInk > 0 {
+			sub += fmt.Sprintf("  ·  %d marks", nHl+nInk)
+		}
+	}
+	DrawStringTop(c, Small, fitText(Small, sub, row.Max.X-x), x, row.Min.Y+14+face.Line+2, 110)
+	if st == "reading" {
+		bar := image.Rect(x, row.Max.Y-12, row.Max.X, row.Max.Y-8)
+		FillRect(c, bar, 200)
+		FillRect(c, image.Rect(bar.Min.X, bar.Min.Y, bar.Min.X+int(float64(bar.Dx())*pct), bar.Max.Y), 0)
+	} else {
+		HLine(c, x, row.Max.X, row.Max.Y-10, 1, 200)
+	}
+}
+
+// ---- the desk
+
+// RenderQueueCover draws the desk into r and returns its tap targets.
+func RenderQueueCover(a *App, p *Pager, r image.Rectangle) []coverHit {
+	c := a.D.Canvas()
+	x0, x1 := r.Min.X+qM, r.Max.X-qM
+	var hits []coverHit
+	openDoc := func(d ArticleDef) func() {
+		return func() {
+			libFilter.Group, libFilter.Key = "", ""
+			rebuildIndex(a.Store)
+			p.pushQuiet(Level{Kind: LvlIndex})
+			p.open(a, d)
+		}
+	}
+
+	var reading, unread []*ArticleDef
+	byID := map[string]*ArticleDef{}
+	toRead, minsLeft := 0, 0
+	for i := range articles {
+		d := &articles[i]
+		byID[d.ID] = d
+		st, pct := statusOf(a.Store, d.ID)
+		if st == "done" {
+			continue
+		}
+		toRead++
+		minsLeft += int(float64(d.Mins)*(1-pct) + 0.5)
+		if st == "reading" {
+			reading = append(reading, d)
+		} else {
+			unread = append(unread, d)
+		}
+	}
+	sort.SliceStable(reading, func(i, j int) bool { // most recently read first
+		return a.Store.Progress[reading[i].ID].TS > a.Store.Progress[reading[j].ID].TS
+	})
+
+	y := queueHeader(c, r, "Reading", fmt.Sprintf("%d to read  ·  %s", toRead, fmtDur(minsLeft)))
+
+	// the doors sit at the bottom; everything above shares what is left
+	const doorH, doorGap = 104, 14
+	cols := 2
+	if a.W > a.H {
+		cols = 5
+	}
+	doorRows := (len(groupModes) + 1 + cols - 1) / cols
+	doorsTop := r.Max.Y - doorRows*(doorH+doorGap) - 6
+	room := (doorsTop - 40 - y - 2*(Small.Line+22)) / qRowH
+
+	section := func(label string) {
+		DrawTracked(c, Small, label, x0, y+6, 90, 3)
+		y += Small.Line + 22
+	}
+	section("OPEN")
+	nOpen := min(min(len(reading), 2), max(room-3, 1))
+	for _, d := range reading[:nOpen] {
+		row := image.Rect(x0, y, x1, y+qRowH)
+		docRow(a, c, row, d, "")
+		hits = append(hits, coverHit{row, openDoc(*d)})
+		y += qRowH
+	}
+	if nOpen == 0 {
+		DrawStringTop(c, Body, "Nothing open. Pick something below.", x0, y+10, 90)
+		y += qRowH - 30
+	}
+	y += 16
+
+	// next: what the agent picked, then the newest unread
+	type nextItem struct {
+		d    *ArticleDef
+		note string
+	}
+	var next []nextItem
+	seen := map[string]bool{}
+	for _, sg := range suggested {
+		d := byID[sg.ID]
+		if d == nil || seen[d.ID] {
+			continue
+		}
+		if st, _ := statusOf(a.Store, d.ID); st != "unread" {
+			continue
+		}
+		seen[d.ID] = true
+		next = append(next, nextItem{d, sg.Reason})
+	}
+	label := "NEXT"
+	if len(next) > 0 {
+		label = "NEXT  ·  SUGGESTED FIRST"
+	}
+	for _, d := range unread {
+		if !seen[d.ID] {
+			next = append(next, nextItem{d, ""})
+		}
+	}
+	section(label)
+	for _, it := range next {
+		if y+qRowH > doorsTop-10 {
+			break
+		}
+		row := image.Rect(x0, y, x1, y+qRowH)
+		docRow(a, c, row, it.d, it.note)
+		hits = append(hits, coverHit{row, openDoc(*it.d)})
+		y += qRowH
+	}
+	if len(next) == 0 {
+		DrawStringTop(c, Body, "Nothing unread.", x0, y+10, 90)
+	}
+
+	// doors: the same library, four ways, and all of it
+	type door struct {
+		label, sub string
+		act        func()
+	}
+	var doors []door
+	for _, m := range groupModes {
+		m := m
+		doors = append(doors, door{m.Label, plural(len(buildGroups(a.Store, m.ID)), "group"),
+			func() { p.push(a, Level{Kind: LvlGroups, Mode: m.ID}) }})
+	}
+	doors = append(doors, door{"Everything", plural(len(articles), "document"), func() {
+		libFilter.Group, libFilter.Key = "", ""
+		rebuildIndex(a.Store)
+		p.last["index"] = 0
+		p.push(a, Level{Kind: LvlIndex})
+	}})
+	dw := (x1 - x0 - (cols-1)*doorGap) / cols
+	for i, d := range doors {
+		col, rw := i%cols, i/cols
+		box := image.Rect(x0+col*(dw+doorGap), doorsTop+rw*(doorH+doorGap), x0+col*(dw+doorGap)+dw, doorsTop+rw*(doorH+doorGap)+doorH)
+		if i == len(doors)-1 && cols == 2 { // the odd one out spans the row
+			box.Max.X = x1
+		}
+		StrokeRect(c, box, 3, 0)
+		DrawStringTop(c, Bold, d.label, box.Min.X+24, box.Min.Y+14, 0)
+		DrawStringTop(c, Small, d.sub, box.Min.X+24, box.Min.Y+14+Bold.Line+2, 100)
+		hits = append(hits, coverHit{box, d.act})
+	}
+	return hits
+}
+
+// ---- a grouping: its groups as rows
+
+func RenderGroups(a *App, p *Pager, mode string, page int, r image.Rectangle) []coverHit {
+	c := a.D.Canvas()
+	x0, x1 := r.Min.X+qM, r.Max.X-qM
+	groups := buildGroups(a.Store, mode)
+	y := queueHeader(c, r, modeTitle(mode), plural(len(groups), "group"))
+	HLine(c, x0, x1, y, 2, 0)
+	y += 18
+	if len(groups) == 0 {
+		DrawStringTop(c, Body, "Nothing to read.", x0, y+20, 90)
+		return nil
+	}
+	if mode == "topic" || mode == "type" {
+		if n := len(groups); n == 1 && strings.HasPrefix(groups[0].Key, "No") {
+			DrawStringTop(c, Body, "The server hasn't catalogued these yet. Sync again in a while.", x0, y+20, 90)
+			y += 90
+		}
+	}
+	per := groupsPerPage(a)
+	var hits []coverHit
+	for _, g := range groups[min(page*per, len(groups)):min((page+1)*per, len(groups))] {
+		g := g
+		row := image.Rect(x0, y, x1, y+qGroupH-14)
+		count := fmt.Sprintf("%d", g.N)
+		DrawStringTop(c, H2, count, x1-Measure(H2, count), y+10, 0)
+		DrawStringTop(c, Bold, fitText(Bold, g.Key, row.Dx()-140), x0, y+10, 0)
+		sub := fmtDur(g.Mins) + " to read"
+		if g.N == 1 {
+			sub += "  ·  " + g.Newest
+		} else {
+			sub += "  ·  newest: " + g.Newest
+		}
+		DrawStringTop(c, Small, fitText(Small, sub, row.Dx()-140), x0, y+10+Bold.Line+2, 110)
+		HLine(c, x0, x1, row.Max.Y, 1, 200)
+		hits = append(hits, coverHit{row, func() {
+			libFilter.Group, libFilter.Key, libFilter.Status = mode, g.Key, "open"
+			rebuildIndex(a.Store)
+			p.last["index"] = 0
+			p.push(a, Level{Kind: LvlIndex})
+		}})
+		y += qGroupH
+	}
+	return hits
+}
+
+// ---- a list page
+
+// RenderIndexPage draws list page pi into r and returns its document rows.
+func RenderIndexPage(a *App, pi int, r image.Rectangle) []indexHit {
+	c := a.D.Canvas()
+	pi = clamp(pi, 0, len(indexPages)-1) // the library can shrink under us after a sync
+	cat := indexPages[pi]
+	x0, x1 := r.Min.X+qM, r.Max.X-qM
+	title := "Everything"
+	if libFilter.Group != "" {
+		title = libFilter.Key
+		if title != "" {
+			title = strings.ToUpper(title[:1]) + title[1:]
+		}
+	}
+	y := queueHeader(c, r, title, plural(shownCount(), "document"))
+
+	// one filter line: which reading state
+	indexChips = nil
+	fx := x0
+	for _, o := range []struct{ id, label string }{{"open", "To read"}, {"reading", "Reading"}, {"done", "Finished"}, {"all", "All"}} {
+		o := o
+		w := Measure(Small, o.label)
+		box := image.Rect(fx, y, fx+w+36, y+Small.Line+22)
+		if libFilter.Status == o.id {
+			FillRect(c, box, 0)
+			DrawStringTop(c, Small, o.label, fx+18, y+11, 255)
+		} else {
+			StrokeRect(c, box, 2, 0)
+			DrawStringTop(c, Small, o.label, fx+18, y+11, 0)
+		}
+		indexChips = append(indexChips, indexChip{box.Inset(-8), func() { libFilter.Status = o.id }})
+		fx = box.Max.X + 14
+	}
+	y += Small.Line + 22 + 18
+
+	if len(cat.Articles) == 0 {
+		DrawStringTop(c, Body, "Nothing here in this state.", x0, y+30, 90)
+	}
+	var hits []indexHit
+	for _, ai := range cat.Articles {
+		row := image.Rect(x0, y, x1, y+qRowH)
+		docRow(a, c, row, &articles[ai], "")
+		hits = append(hits, indexHit{row, ai})
+		y += qRowH
+	}
+	return hits
+}
+
+func plural(n int, word string) string {
+	if n == 1 {
+		return "1 " + word
+	}
+	return fmt.Sprintf("%d %ss", n, word)
+}

@@ -33,9 +33,9 @@ import (
 // UI other than the status bar.
 
 const (
-	ChromeH   = 104 // reserved strip above the bottom edge
-	dotBig    = 22  // active row dot size (px, square-ish circle)
-	dotSmall  = 11  // ancestor row dot size
+	ChromeH   = 64 // reserved strip above the bottom edge
+	dotBig    = 22 // active row dot size (px, square-ish circle)
+	dotSmall  = 11 // ancestor row dot size
 	dotGapBig = 34
 	dotGapSm  = 20
 	rowGap    = 16

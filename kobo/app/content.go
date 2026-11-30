@@ -53,6 +53,11 @@ type ArticleDef struct {
 	Imgs   map[int]string // paragraph index -> downloaded image file
 	Words  int
 	TOC    []tocEntry
+	// From the server: where it came from and its catalogue entry.
+	Source  string
+	Topics  []string
+	DocType string
+	Summary string
 }
 
 type tocEntry struct {

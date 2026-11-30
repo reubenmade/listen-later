@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"log"
+	"strings"
 	"time"
 )
 
@@ -22,7 +23,8 @@ type LevelKind int
 
 const (
 	LvlCategories LevelKind = iota // 0: Summary | Index cover | Deck cover
-	LvlIndex                       // the 3 index pages
+	LvlGroups                      // the queue grouped one way (Mode): its groups
+	LvlIndex                       // pages of the document list
 	LvlArticle                     // one article's pages (leaf)
 )
 
@@ -30,6 +32,7 @@ type Level struct {
 	Kind LevelKind
 	Idx  int      // sibling index at this depth
 	Art  *Article // LvlArticle payload
+	Mode string   // LvlGroups: "length" | "type" | "topic" | "source"
 }
 
 const longPress = 550 * time.Millisecond
@@ -49,6 +52,8 @@ type Pager struct {
 	chrome    bool        // reader: status bar + running head called up
 	swipeAt   image.Point // where the finger went down (page swipe)
 	swiping   bool
+	store     *Store
+	groupsPer int // group rows per page on this screen shape
 	ghost     int // page-turn ghosting accumulated since the last full flash
 	attached  bool
 	sess      *readSession // the sitting in progress, if a document is open
@@ -128,6 +133,7 @@ func (p *Pager) endSession(a *App) {
 // knows which document is open).
 func (p *Pager) attach(a *App) {
 	p.attached = true
+	p.store = a.Store
 	a.Background = func() { p.endSession(a) }
 	a.OnLayoutChange = func() { p.relayout(a) }
 	a.OnDocMenu = func() { p.docMenu(a) }
@@ -334,6 +340,10 @@ func (p *Pager) count(l *Level) int {
 	switch l.Kind {
 	case LvlCategories:
 		return 2
+	case LvlGroups:
+		n := len(buildGroups(p.store, l.Mode))
+		per := max(p.groupsPer, 1)
+		return max((n+per-1)/per, 1)
 	case LvlIndex:
 		return len(indexPages)
 	case LvlArticle:
@@ -345,6 +355,8 @@ func (p *Pager) count(l *Level) int {
 // ident names a level for position persistence.
 func ident(l *Level) string {
 	switch l.Kind {
+	case LvlGroups:
+		return "groups:" + l.Mode
 	case LvlIndex:
 		return "index"
 	case LvlArticle:
@@ -372,11 +384,13 @@ func (p *Pager) Render(a *App) {
 			p.dash.Render(a)
 		case 1:
 			DrawStatusBar(a)
-			r := contentRect(a).Inset(34)
 			p.hits = nil
-			p.coverHits = RenderQueueCover(a, p, r)
-			DrawCoverFrame(a, r)
+			p.coverHits = RenderQueueCover(a, p, contentRect(a))
 		}
+	case LvlGroups:
+		DrawStatusBar(a)
+		p.groupsPer = groupsPerPage(a)
+		p.coverHits = RenderGroups(a, p, t.Mode, t.Idx, contentRect(a))
 	case LvlIndex:
 		DrawStatusBar(a)
 		p.hits = RenderIndexPage(a, t.Idx, contentRect(a).Inset(8))
@@ -390,32 +404,39 @@ func (p *Pager) Render(a *App) {
 	p.drawChrome(a)
 }
 
+// drawChrome is the footer of every screen but a document: where you are,
+// and which page of how many.
 func (p *Pager) drawChrome(a *App) {
-	rows := make([]ChromeRow, len(p.levels))
+	c := a.D.Canvas()
+	var crumb []string
 	for i := range p.levels {
 		l := &p.levels[i]
-		rows[i] = ChromeRow{Count: p.count(l), Idx: l.Idx, Wraps: l.Kind == LvlCategories}
-	}
-	DrawPagerChrome(a, rows, p.hint())
-	// depth escape hint, bottom-left, only once we're below the surface
-	if len(p.levels) > 1 {
-		DrawTracked(a.D.Canvas(), Small, "HOLD — UP", 40, a.H-40, 150, 2)
-	}
-}
-
-// hint is the small-caps line under the dot ladder: only covers get one.
-func (p *Pager) hint() string {
-	t := p.top()
-	switch t.Kind {
-	case LvlCategories:
-		switch t.Idx {
-		case 1:
-			return "tap continue, or open the queue"
+		switch l.Kind {
+		case LvlCategories:
+			if l.Idx == 0 {
+				crumb = append(crumb, "Today")
+			} else {
+				crumb = append(crumb, "Reading")
+			}
+		case LvlGroups:
+			crumb = append(crumb, modeTitle(l.Mode))
+		case LvlIndex:
+			if libFilter.Group != "" {
+				crumb = append(crumb, libFilter.Key)
+			} else {
+				crumb = append(crumb, "Everything")
+			}
 		}
-	case LvlIndex:
-		return "tap an article to read"
 	}
-	return ""
+	y := a.H - 44
+	HLine(c, qM, a.W-qM, y-14, 1, 200)
+	t := p.top()
+	right := ""
+	if n := p.count(t); n > 1 {
+		right = fmt.Sprintf("%d / %d", t.Idx+1, n)
+	}
+	DrawStringTop(c, Small, fitText(Small, strings.Join(crumb, "  ›  "), a.W-2*qM-Measure(Small, right)-30), qM, y, 100)
+	DrawStringTop(c, Small, right, a.W-qM-Measure(Small, right), y, 100)
 }
 
 // ------------------------------------------------------------ navigation
@@ -594,7 +615,15 @@ func (p *Pager) Touch(a *App, t Touch) {
 						return
 					}
 				}
-				p.push(a, Level{Kind: LvlIndex}) // anywhere else on the card opens the queue
+			}
+		}
+	case LvlGroups:
+		if t.Kind == TouchUp {
+			for _, h := range p.coverHits {
+				if image.Pt(t.X, t.Y).In(h.R) {
+					h.Act()
+					return
+				}
 			}
 		}
 	case LvlIndex:

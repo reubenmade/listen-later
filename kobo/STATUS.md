@@ -104,8 +104,22 @@ device and agent tokens.
 - **Pondering deck and notebooks removed** (code and assets; the store's
   ponder functions and the server ops remain, unused). The home loop is now
   dashboard <-> queue cover.
-- **Queue redesign**: four options mocked up for the user (state / source /
-  time budget / topic); nothing built — waiting on a choice.
+- **Queue rebuilt** (`app/queue.go`; `cover.go` / `index.go` are gone): the
+  desk (open documents, "next" = agent suggestions then newest unread, five
+  doors), the library grouped by length / type / topic / source
+  (`LvlGroups`), and a plain list at 11 rows a page (8 in landscape) with a
+  reading-state filter. Footer everywhere but a document is a breadcrumb and
+  page count (the dot ladder and "HOLD — UP" are no longer drawn). Topics,
+  doc_type, summary and suggestions come from `/api/kobo/sync` (server commit
+  6642c8f); until a sync after that deploy, "by type" and "by topic" show one
+  "not catalogued" group. Simulator only so far; design reference:
+  https://claude.ai/artifact/SdP7UrdzUKor7WSBYpvu7P
+- **Chapter list**: tap the reader's footer line. Read / reading / ahead per
+  chapter, counts of highlights, notes and pen marks, tap to jump.
+- **Margin notes make room**: a note whose stroke reaches further out than
+  this layout's margin pushes its paragraph in (auto tab stops, text column
+  never under 520 px).
+- **Wake from sleep** repaints before reviving Wi-Fi (now in a goroutine).
 - **Light sleep** (`cfg.LightSleepSec`, 4 s under reubenOS; `light_sleep_sec
   = 0` in config.cfg turns it off): after 4 s without input on any screen
   with nothing open, the kit suspends (`mem`, state-extended 0) and the
