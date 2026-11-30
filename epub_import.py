@@ -88,6 +88,33 @@ def epub_to_html(data):
         if start_at in paths and paths.index(start_at) <= len(paths) // 3:
             spine = spine[paths.index(start_at):]
 
+    # Chapter titles. Many books (Calibre conversions especially) style their
+    # chapter headings as ordinary paragraphs, so the text has no headings at
+    # all; the table of contents (EPUB2 toc.ncx, EPUB3 nav document) is where
+    # the publisher says what each file is called.
+    labels = {}
+    for item in manifest.values():
+        mt = item.get('media-type') or ''
+        ipath = resolve(opf_path, item.get('href') or '')
+        if not ipath:
+            continue
+        try:
+            if mt == 'application/x-dtbncx+xml':
+                ncx = BeautifulSoup(z.read(ipath), 'xml')
+                for pt in ncx.find_all('navPoint'):
+                    text, content = pt.find('text'), pt.find('content')
+                    target = resolve(ipath, content.get('src') or '') if content else None
+                    if text and target:
+                        labels.setdefault(target, text.get_text(' ', strip=True))
+            elif 'nav' in (item.get('properties') or ''):
+                nav = BeautifulSoup(z.read(ipath), 'lxml')
+                for a in nav.find_all('a', href=True):
+                    target = resolve(ipath, a['href'])
+                    if target:
+                        labels.setdefault(target, a.get_text(' ', strip=True))
+        except Exception:
+            pass  # a broken table of contents just means no added headings
+
     parts = []
     for item in spine:
         if 'nav' in (item.get('properties') or ''):
@@ -112,6 +139,11 @@ def epub_to_html(data):
                 img.decompose()
         for a in body.find_all('a'):  # internal links mean nothing outside the zip
             a.unwrap()
+        label = labels.get(path)
+        if label and not body.find(['h1', 'h2', 'h3']):
+            heading = doc.new_tag('h2')
+            heading.string = label
+            body.insert(0, heading)
         inner = body.decode_contents().strip()
         if re.sub(r'<[^>]+>|\s+', '', inner):  # has text or an image
             parts.append('<section>' + inner + '</section>')

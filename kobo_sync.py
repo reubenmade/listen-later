@@ -539,7 +539,8 @@ def article_image(article_id, n):
 @bp.route('/api/kobo/upload', methods=['POST'])
 @require_device
 def upload():
-    """Add a book. Body = the raw .epub bytes (or multipart field "file")."""
+    """Add a book. Body = the raw .epub bytes (or multipart field "file").
+    ?replace=<id> re-imports over an existing book instead of adding one."""
     import epub_import
     f = request.files.get('file')
     data = f.read() if f else request.get_data()
@@ -550,9 +551,18 @@ def upload():
     except Exception as e:
         logger.error(f'kobo: epub import failed: {e}')
         return jsonify({'error': f'not a readable EPUB: {e}'}), 400
-    result = _db.add_article(title, html, ttl_days=36500)
-    conn = _db.get_connection()
-    conn.execute("UPDATE articles SET kind = 'book', author = ? WHERE id = ?", (author, result['id']))
+    replace = request.args.get('replace')
+    if replace and _row(replace):
+        # Re-import over an existing book (a better conversion): same id, so
+        # its position, highlights and history stay attached.
+        result = {'id': replace}
+        conn = _db.get_connection()
+        conn.execute("UPDATE articles SET title = ?, html = ?, kind = 'book', author = ? WHERE id = ?",
+                     (title, html, author, replace))
+    else:
+        result = _db.add_article(title, html, ttl_days=36500)
+        conn = _db.get_connection()
+        conn.execute("UPDATE articles SET kind = 'book', author = ? WHERE id = ?", (author, result['id']))
     conn.commit()
     conn.close()
     meta, _, _ = _doc(_row(result['id']))
