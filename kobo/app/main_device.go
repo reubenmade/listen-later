@@ -145,6 +145,7 @@ func main() {
 	if os.Getenv("REUBENOS") != "" && !cfg.AutoSleepSet {
 		cfg.AutoSleepMin = 10 // a main OS that never sleeps is a flat battery
 	}
+	cfg.IdleTickMs = 100 // nothing here animates without input; don't spin while a page is being read
 
 	kit.Run(cfg, base, func(rt *kit.Runtime) kit.Handler {
 		store := OpenStore(filepath.Join(base, "data"))

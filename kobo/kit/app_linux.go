@@ -253,7 +253,42 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 	corner := 0
 	W := fb.Bounds().Dx()
 	powerGrace := time.Now()
-	lastInput := time.Now() // for auto-sleep; the monotonic clock pauses in suspend
+	lastInput := time.Now()  // for auto-sleep; the monotonic clock pauses in suspend
+	lastActive := time.Now() // any input at all, hover included: sets the loop's pace
+
+	onTouch := func(t Touch, ok bool) {
+		if !ok {
+			exitClean("touch device lost")
+		}
+		lastActive = time.Now()
+		if t.Kind != TouchHover {
+			lastInput = time.Now()
+		}
+		if t.Kind == TouchDown {
+			// 3 taps in a top corner exit — the corner set is closed
+			// under any swap/mirror miscalibration.
+			if (t.X < 160 || (t.X > W-160 && !cfg.CornerLeftOnly)) && t.Y < 160 {
+				corner++
+				if corner >= max(cfg.CornerTaps, 3) {
+					exitClean("corner-exit")
+				}
+			} else {
+				corner = 0
+			}
+		}
+		h.Touch(t)
+	}
+	onKey := func(code int) {
+		log.Printf("key: %d", code)
+		lastInput, lastActive = time.Now(), time.Now()
+		if (code == KeyPower || code == KeyCoverClosed) && time.Now().After(powerGrace) {
+			doSleep()
+			powerGrace = time.Now().Add(3 * time.Second)
+			lastInput = time.Now()
+		} else {
+			h.Key(code)
+		}
+	}
 
 	for {
 		beat()
@@ -278,40 +313,31 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 		for {
 			select {
 			case t, ok := <-touches:
-				if !ok {
-					exitClean("touch device lost")
-				}
-				if t.Kind != TouchHover {
-					lastInput = time.Now()
-				}
-				if t.Kind == TouchDown {
-					// 3 taps in a top corner exit — the corner set is closed
-					// under any swap/mirror miscalibration.
-					if (t.X < 160 || (t.X > W-160 && !cfg.CornerLeftOnly)) && t.Y < 160 {
-						corner++
-						if corner >= max(cfg.CornerTaps, 3) {
-							exitClean("corner-exit")
-						}
-					} else {
-						corner = 0
-					}
-				}
-				h.Touch(t)
+				onTouch(t, ok)
 			case code := <-keys:
-				log.Printf("key: %d", code)
-				lastInput = time.Now()
-				if (code == KeyPower || code == KeyCoverClosed) && time.Now().After(powerGrace) {
-					doSleep()
-					powerGrace = time.Now().Add(3 * time.Second)
-					lastInput = time.Now()
-				} else {
-					h.Key(code)
-				}
+				onKey(code)
 			default:
 				break drain
 			}
 		}
 		h.Step()
+		// Pacing. While something is happening the loop spins every 3 ms so
+		// ink and animation stay tight. Left alone for a moment it parks on
+		// the input channels instead: 300 wake-ups a second keep the CPU out
+		// of its idle state and cost tens of mA for nothing. Input still
+		// wakes it at once (the pen hovers before it lands).
+		if cfg.IdleTickMs > 0 && time.Since(lastActive) > 1500*time.Millisecond {
+			idle := time.NewTimer(time.Duration(cfg.IdleTickMs) * time.Millisecond)
+			select {
+			case t, ok := <-touches:
+				onTouch(t, ok)
+			case code := <-keys:
+				onKey(code)
+			case <-idle.C:
+			}
+			idle.Stop()
+			continue
+		}
 		time.Sleep(3 * time.Millisecond)
 	}
 }

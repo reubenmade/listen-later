@@ -64,6 +64,11 @@ device and agent tokens.
   hairline that fills as you read plus "page / pages" — the pager's dot
   ladder and "HOLD — UP" hint are not drawn inside a document. The document
   menu has "Back to the queue" (long-pressing a page button still works).
+- **Power, measured 2026-11-30** (awake, `current_now`, noisy ±20 mA):
+  floor with Wi-Fi off and light off ≈ 25–65 mA; Wi-Fi associated adds
+  ≈ 100 mA; frontlight at 10–15% adds ≈ 60–90 mA. The kit loop used to spin
+  every 3 ms (3.7% CPU, ≈ 30–40 mA); with `cfg.IdleTickMs` it parks on input
+  after 1.5 s of quiet (0.3% CPU). "Wi-Fi kept on" is the big one.
 - **Page swipe**: a finger swipe sideways turns the page at every level of
   the pager (left = on, right = back). Fingers only.
 - **Highlights**: drawn as one band per line (no seams between words). A tap

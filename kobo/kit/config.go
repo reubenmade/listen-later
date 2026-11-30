@@ -37,6 +37,10 @@ type Config struct {
 	// AutoSleepMin suspends after this many minutes without a touch or key
 	// (0 = never). Never while charging: the MTK kernel hangs on suspend then.
 	AutoSleepMin int
+	// IdleTickMs, when > 0, lets the main loop park on input after 1.5 s of
+	// quiet and call Step only this often. 0 keeps the 3 ms spin (handlers
+	// that animate on their own with no input need that).
+	IdleTickMs   int
 	AutoSleepSet bool // auto_sleep_min was given explicitly
 
 	// Safety.
