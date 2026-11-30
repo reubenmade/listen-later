@@ -475,15 +475,13 @@ def _catalogue_map():
 
 
 def _suggestions():
-    """What the agent last suggested reading, in rank order."""
+    """What the agent last suggested reading, in rank order (the most recently
+    written agent's set — see pkm.organise)."""
     try:
-        conn = _db.get_connection()
-        cur = conn.cursor()
-        cur.execute('SELECT article_id, rank, reason FROM agent_suggestions ORDER BY rank')
-        rows = [{'id': r['article_id'], 'reason': r['reason'] or ''} for r in cur.fetchall()]
-        conn.close()
-        return rows
+        import pkm.organise
+        return [{'id': r['article_id'], 'reason': r['reason'] or ''} for r in pkm.organise.current_suggestions()]
     except Exception:
+        logger.debug('no suggestions', exc_info=True)
         return []
 
 
@@ -499,6 +497,8 @@ def sync():
     import curator
     curator.maybe_run_async()  # background: threads, what to read next, what to drop
     threads_of, curation = curator.for_sync()
+    import pkm.device
+    extras = pkm.device.sync_extras()  # runs document expiry first, so the listing is current
     progress = _progress_map()
     catalogue = _catalogue_map()
     articles = []
@@ -513,9 +513,12 @@ def sync():
         meta.update(catalogue.get(row['id'], {}))
         if row['id'] in threads_of:
             meta['threads'] = threads_of[row['id']]
+        meta.update(extras['per_doc'].get(row['id'], {}))  # added_by, added_note, expires_at (when set)
         articles.append(meta)
     return jsonify({'server_time': datetime.utcnow().isoformat() + 'Z', 'articles': articles,
-                    'suggestions': _suggestions(), 'curator': curation, 'settings': _get_settings()})
+                    'suggestions': _suggestions(), 'curator': curation, 'settings': _get_settings(),
+                    # additive (schema 2): the home-screen feed, every collection, the contract version
+                    'feed': extras['feed'], 'collections': extras['collections'], 'schema': extras['schema']})
 
 
 @bp.route('/api/kobo/articles/<article_id>', methods=['GET'])
@@ -623,8 +626,11 @@ def annotations():
         cur.execute('SELECT * FROM kobo_annotations WHERE article_id = ? AND deleted = 0 ORDER BY created_at', (article_id,))
     else:
         cur.execute('SELECT * FROM kobo_annotations WHERE deleted = 0 ORDER BY updated_at DESC LIMIT 500')
+    # author: 'user' for the owner's own (every row before schema 2), else the
+    # agent id; parent_id: the annotation a reply answers (additive, schema 2)
     out = [{'id': r['id'], 'kind': r['kind'], 'article': r['article_id'], 'device': r['device'],
-            'updated_at': r['updated_at'], 'data': json.loads(r['data'])} for r in cur.fetchall()]
+            'updated_at': r['updated_at'], 'data': json.loads(r['data']),
+            'author': r['author'] or 'user', 'parent_id': r['parent_id']} for r in cur.fetchall()]
     conn.close()
     return jsonify({'annotations': out})
 
@@ -669,48 +675,8 @@ def stats():
     sitting in one document, reported by the client with its active seconds
     (idle gaps already removed), pages turned and words covered."""
     days = _int_arg('days', 30, 1, 365)
-    conn = _db.get_connection()
-    cur = conn.cursor()
-    cur.execute('''SELECT e.article_id, e.ts, e.data, e.device, a.title, a.kind FROM kobo_events e
-                   LEFT JOIN articles a ON a.id = e.article_id
-                   WHERE e.type = 'session' AND substr(e.ts, 1, 10) >= date('now', ?) ORDER BY e.ts''', (f'-{days} days',))
-    by_day = defaultdict(lambda: {'seconds': 0, 'words': 0, 'pages': 0, 'sessions': 0})
-    by_doc = defaultdict(lambda: {'seconds': 0, 'words': 0, 'pages': 0, 'sessions': 0, 'title': '', 'kind': ''})
-    sessions = []
-    for r in cur.fetchall():
-        d = json.loads(r['data'] or '{}')
-        secs, words, pages = int(d.get('seconds') or 0), int(d.get('words') or 0), int(d.get('pages') or 0)
-        if secs <= 0:
-            continue
-        day = (d.get('local_day') or (r['ts'] or '')[:10])
-        for bucket in (by_day[day], by_doc[r['article_id']]):
-            bucket['seconds'] += secs
-            bucket['words'] += words
-            bucket['pages'] += pages
-            bucket['sessions'] += 1
-        by_doc[r['article_id']]['title'] = r['title'] or '(removed)'
-        by_doc[r['article_id']]['kind'] = r['kind'] or 'article'
-        sessions.append({'article': r['article_id'], 'title': r['title'], 'ts': r['ts'], 'device': r['device'],
-                         'seconds': secs, 'words': words, 'pages': pages,
-                         'wpm': round(words * 60 / secs) if secs >= 30 and words else None})
-    conn.close()
-
-    def finish(b):
-        b['minutes'] = round(b['seconds'] / 60, 1)
-        b['wpm'] = round(b['words'] * 60 / b['seconds']) if b['seconds'] >= 60 and b['words'] else None
-        return b
-
-    total = {'seconds': sum(b['seconds'] for b in by_day.values()),
-             'words': sum(b['words'] for b in by_day.values()),
-             'pages': sum(b['pages'] for b in by_day.values()),
-             'sessions': sum(b['sessions'] for b in by_day.values())}
-    return jsonify({
-        'days': days,
-        'total': finish(total),
-        'by_day': [dict(day=k, **finish(v)) for k, v in sorted(by_day.items())],
-        'by_doc': sorted([dict(article=k, **finish(v)) for k, v in by_doc.items()], key=lambda x: -x['seconds']),
-        'recent': sessions[-50:][::-1],
-    })
+    import pkm.reading
+    return jsonify(pkm.reading.stats(days))
 
 
 def _apply(cur, device, op):
@@ -759,7 +725,9 @@ def _apply(cur, device, op):
         cur.execute('INSERT INTO kobo_events (type, article_id, ts, data, device) VALUES (?, ?, ?, ?, ?)',
                     (d.get('type', '?'), d.get('article'), d.get('ts'), json.dumps(d.get('data') or {}), device))
     else:
-        raise ValueError(f'unknown op {name!r}')
+        import pkm.device  # ops added with the service layer: card actions, replies, keep
+        if not pkm.device.apply_new(cur, device, op):
+            raise ValueError(f'unknown op {name!r}')
 
 
 @bp.route('/api/kobo/push', methods=['POST'])
@@ -782,8 +750,11 @@ def push():
                 d['block'] = block_for_pct(d.get('article'), d.get('pct') or 0)
             except Exception:
                 d['block'] = 0
+    import pkm.device
     conn = _db.get_connection()
     cur = conn.cursor()
+    cur.execute('BEGIN')  # one transaction for the whole push; savepoints per op inside it
+    touched = []
     for op in ops:
         op_id = str(op.get('id') or '')
         if not op_id:
@@ -793,12 +764,35 @@ def push():
             done.append(op_id)
             continue
         try:
+            cur.execute('SAVEPOINT op')  # a failing op leaves nothing half-written
             _apply(cur, device, op)
             cur.execute('INSERT INTO kobo_ops (op_id) VALUES (?)', (op_id,))
+            cur.execute('RELEASE op')
             done.append(op_id)
         except Exception as e:  # one bad op must not wedge the device's queue
+            cur.execute('ROLLBACK TO op')
+            cur.execute('RELEASE op')
             logger.error(f'kobo: op {op_id} failed: {e}')
             failed.append({'id': op_id, 'error': str(e)})
+            continue
+        # what the rest of the system hears about it (events, expiry, proposals);
+        # never a reason to reject an op the device has already applied
+        try:
+            cur.execute('SAVEPOINT obs')
+            touched.append(pkm.device.observe(cur, device, op))
+            cur.execute('RELEASE obs')
+        except Exception:
+            cur.execute('ROLLBACK TO obs')
+            cur.execute('RELEASE obs')
+            logger.exception(f'kobo: observing op {op_id} failed')
+    try:
+        cur.execute('SAVEPOINT after')
+        pkm.device.after_push(cur, touched)
+        cur.execute('RELEASE after')
+    except Exception:
+        cur.execute('ROLLBACK TO after')
+        cur.execute('RELEASE after')
+        logger.exception('kobo: post-push bookkeeping failed')
     conn.commit()
     conn.close()
     if ops:
@@ -811,6 +805,7 @@ _ADMIN = '''<!doctype html><meta charset="utf-8"><title>Kobo sync</title>
 <h1>Kobo sync</h1>
 <p>Device token (goes in the Kobo's <code>config.cfg</code> as <code>token = …</code>):</p>
 <pre style="background:#eee;padding:12px;overflow:auto">{{ token or "not configured" }}</pre>
+<p>Agents (tokens, OAuth connections, what each has done, undo): <a href="/agents">/agents</a></p>
 <p>Agent token (read-only library access for an external reading agent, <code>GET /api/agent/library</code>):</p>
 <pre style="background:#eee;padding:12px;overflow:auto">{{ agent_token or "not configured" }}</pre>
 <p>Ingest catalogue (Claude): {{ "on" if enrich_on else "off — set ANTHROPIC_API_KEY in the server's .env" }}</p>

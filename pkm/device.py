@@ -1,0 +1,125 @@
+"""The e-reader's side of the service layer: what /api/kobo/sync adds to its
+listing, the new push ops, and what the push endpoint tells the rest of the
+system after applying the ops it always applied.
+
+New push ops (idempotent by op id, like every op):
+
+    {"op": "card-action", "data": {"card": "<card id>", "action": "check" | "uncheck" |
+        "dismiss" | "done" | "answer" | "open", "item": "<list item id>",
+        "choice": "<one of the question's choices>", "text": "<typed or recognised answer>",
+        "ts": "<RFC 3339>"}}
+    {"op": "reply", "data": {"id": "<new annotation id>", "parent": "<annotation id>",
+        "text": "<reply>", "created_at": "<RFC 3339>"}}
+    {"op": "keep", "data": {"article": "<id>"}}        same as the existing keep event
+
+The existing {"op": "event", "data": {"type": "keep", "article": ...}} is the
+canonical keep: it answers an archive proposal and cancels a document's expiry.
+"""
+
+import logging
+
+from . import annotations, cards, collections, documents, events, organise, store
+from .schema import SCHEMA_VERSION
+
+logger = logging.getLogger(__name__)
+
+
+def apply_new(cur, device, op):
+    """Ops the device push did not know before this layer. Returns True if
+    handled (raises ValueError on a malformed op, like _apply)."""
+    name = op.get('op', '')
+    d = op.get('data') if isinstance(op.get('data'), dict) else None
+    if d is None:
+        return False
+    if name == 'card-action':
+        if not d.get('card') or not d.get('action'):
+            raise ValueError('card-action needs card and action')
+        cards.act(cur, d['card'], d['action'], item=d.get('item'), checked=d.get('checked'),
+                  choice=d.get('choice'), text=d.get('text'), ts=d.get('ts'))
+        return True
+    if name == 'reply':
+        parent = cur.execute('SELECT article_id, data FROM kobo_annotations WHERE id = ?', (d.get('parent'),)).fetchone()
+        if not d.get('id') or not parent:
+            raise ValueError('reply needs id and an existing parent')
+        text = str(d.get('text') or '').strip()[:2000]
+        if not text:
+            raise ValueError('reply needs text')
+        pd = store.loads(parent['data'], {}) or {}
+        obj = {'id': d['id'], 'article': parent['article_id'], 'parent': d['parent'], 'start': pd.get('start'),
+               'end': pd.get('end'), 'para': pd.get('para'), 'text': pd.get('text'),
+               'note': {'type': 'text', 'text': text}, 'created_at': d.get('created_at') or store.now()}
+        cur.execute('''INSERT INTO kobo_annotations (id, kind, article_id, data, device, deleted, created_at, updated_at,
+                                                     author, parent_id)
+                       VALUES (?, 'note', ?, ?, ?, 0, ?, ?, NULL, ?)
+                       ON CONFLICT(id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at''',
+                    (d['id'], parent['article_id'], store.dumps(obj), device, obj['created_at'], store.now(), d['parent']))
+        annotations.observe_owner(cur, 'note', obj, 'reply', parent_id=d['parent'])
+        return True
+    if name == 'keep':
+        if not d.get('article'):
+            raise ValueError('keep needs article')
+        cur.execute("INSERT INTO kobo_events (type, article_id, ts, data, device) VALUES ('keep', ?, ?, '{}', ?)",
+                    (d['article'], d.get('ts') or store.now(), device))
+        return True
+    return False
+
+
+def observe(cur, device, op):
+    """After an op is applied: events, expiry, proposals. Returns the article
+    id it touched (for the engagement check at the end of the push)."""
+    name = op.get('op', '')
+    d = op.get('data') if isinstance(op.get('data'), dict) else {}
+    if name in ('add', 'update') and isinstance(op.get('highlight'), dict):
+        annotations.observe_owner(cur, 'highlight', op['highlight'], name)
+        return op['highlight'].get('article')
+    if name in ('add-margin', 'add-ponder-ink'):
+        annotations.observe_owner(cur, 'margin' if name == 'add-margin' else 'ponder', d, name)
+        return d.get('article')
+    if name == 'archive':
+        if d.get('archived') is False:
+            documents.keep(cur, d.get('article'), 'restored')
+        else:
+            organise.resolve(cur, d.get('article'), 'archived')
+        return d.get('article')
+    if (name == 'event' and d.get('type') in ('keep', 'drop')) or name == 'keep':
+        if name == 'keep' or d.get('type') == 'keep':
+            documents.keep(cur, d.get('article'), 'kept')
+            organise.resolve(cur, d.get('article'), 'kept')
+        else:
+            organise.resolve(cur, d.get('article'), 'archived')
+        return d.get('article')
+    if name in ('progress', 'event'):
+        return d.get('article')
+    return None
+
+
+def after_push(cur, touched):
+    """Once per push, inside its transaction."""
+    events.mirror_device(cur)
+    documents.check_engagement(cur, touched)
+
+
+def sync_extras():
+    """What /api/kobo/sync adds: per-document sender/expiry, the feed, every
+    collection, and the schema version. Runs the (lazy) expiry first."""
+    try:
+        documents.expire_due()
+    except Exception:
+        logger.exception('pkm: expiry sweep failed')
+    with store.read() as cur:
+        per_doc = {}
+        for r in cur.execute('''SELECT id, added_by, added_note, reading_expires_at, kept_at, expired_at FROM articles
+                                WHERE added_by IS NOT NULL OR reading_expires_at IS NOT NULL''').fetchall():
+            x = {}
+            if r['added_by'] and r['added_by'] != 'user':
+                x['added_by'] = r['added_by']
+                if r['added_note']:
+                    x['added_note'] = r['added_note']
+            exp = documents._expiry_view(dict(r))
+            if exp:
+                x['expires_at'] = exp
+            if x:
+                per_doc[r['id']] = x
+    feed = [{k: c[k] for k in ('id', 'agent', 'agent_name', 'key', 'kind', 'title', 'text', 'body', 'priority',
+                               'pinned', 'actions', 'response', 'updated_at', 'expires_at')} for c in cards.feed()]
+    return {'per_doc': per_doc, 'feed': feed, 'collections': collections.for_device(), 'schema': SCHEMA_VERSION}
