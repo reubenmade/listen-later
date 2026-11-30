@@ -674,7 +674,8 @@ def stats():
 def _apply(cur, device, op):
     """Apply one device op. Shapes come straight from app/store.go's queue:
         {op: add|update|delete, highlight: {...}}
-        {op: add-margin | add-ponder-ink | event | progress | archive, data: {...}}
+        {op: add-margin | add-ponder-ink | delete-margin | delete-ponder-ink |
+             para-margin | event | progress | archive, data: {...}}
     """
     name = op.get('op', '')
     now = datetime.utcnow().isoformat()
@@ -694,6 +695,14 @@ def _apply(cur, device, op):
         upsert('margin', op['data'])
     elif name == 'add-ponder-ink' and isinstance(op.get('data'), dict):
         upsert('ponder', op['data'])
+    elif name in ('delete-margin', 'delete-ponder-ink') and isinstance(op.get('data'), dict):
+        # the pen's eraser end: keep the row (it is history) but mark it gone
+        cur.execute('UPDATE kobo_annotations SET deleted = 1, updated_at = ? WHERE id = ?',
+                    (now, op['data'].get('id')))
+    elif name == 'para-margin' and isinstance(op.get('data'), dict):
+        # a paragraph's margins pushed in to make room for notes: layout, but
+        # also a signal that the passage got attention
+        upsert('layout', op['data'], deleted=1 if not (op['data'].get('left') or op['data'].get('right')) else 0)
     elif name == 'progress' and isinstance(op.get('data'), dict):
         d = op['data']
         # a client that only knows a percentage may omit "block"
