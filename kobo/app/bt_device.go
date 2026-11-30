@@ -8,6 +8,7 @@ import (
 	"log"
 	"math"
 	"os"
+	"os/exec"
 	"strings"
 	"sync"
 	"time"
@@ -89,6 +90,15 @@ func (b *mtkBT) SetPower(on bool) error {
 		c.Object(btDest, btAdapter).SetProperty("org.bluez.Adapter1.Powered", dbus.MakeVariant(false))
 		err := b.call(c, "/", "com.kobo.bluetooth.BluedroidManager1.Off", 15*time.Second)
 		btOn.Store(false)
+		// Stop the daemons too: Bluetooth shares its chip with Wi-Fi, and a
+		// daemon left holding the Bluetooth side is one more thing that can
+		// be in the way when the radio is next powered up. Asking for
+		// Bluetooth again starts them afresh.
+		time.Sleep(500 * time.Millisecond)
+		exec.Command("killall", "mtkbtd", "btservice").Run()
+		b.mu.Lock()
+		b.agent = false
+		b.mu.Unlock()
 		return err
 	}
 	// The first call starts the daemon; give it time to come up.

@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"log"
 	"os"
 	"os/exec"
@@ -10,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/reubenmade/kobo-pkm/kit"
 )
@@ -118,6 +120,27 @@ func SetWarmth(pct int) {
 	}
 }
 
+// shOutTimeout runs a shell command but gives up, killing it and everything
+// it started, after d. The bool is false on a timeout.
+func shOutTimeout(cmd string, d time.Duration) (string, bool) {
+	c := exec.Command("/bin/sh", "-c", cmd)
+	c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	var buf bytes.Buffer
+	c.Stdout, c.Stderr = &buf, &buf
+	if err := c.Start(); err != nil {
+		return err.Error(), true
+	}
+	done := make(chan struct{})
+	go func() { c.Wait(); close(done) }()
+	select {
+	case <-done:
+		return buf.String(), true
+	case <-time.After(d):
+		syscall.Kill(-c.Process.Pid, syscall.SIGKILL)
+		return buf.String(), false
+	}
+}
+
 func shOut(cmd string) string {
 	out, _ := exec.Command("/bin/sh", "-c", cmd).CombinedOutput()
 	return string(out)
@@ -128,7 +151,15 @@ func shOut(cmd string) string {
 // kit does before suspend.
 func SetWifi(on bool) {
 	if on {
-		log.Printf("wifi: up (control center): %s", strings.TrimSpace(shOut("/bin/sh "+wifiScript+" 2>&1 | tail -n 2")))
+		// Bringing the radio up has hung before (the chip not answering): it
+		// must not leave the control stuck on "working" for good.
+		log.Printf("wifi: bringing up…")
+		out, ok := shOutTimeout("/bin/sh "+wifiScript+" 2>&1 | tail -n 2", 75*time.Second)
+		if !ok {
+			log.Printf("wifi: up TIMED OUT after 75s — gave up (%s)", strings.TrimSpace(out))
+			return
+		}
+		log.Printf("wifi: up (control center): %s", strings.TrimSpace(out))
 		return
 	}
 	log.Printf("wifi: down (control center)")
