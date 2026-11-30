@@ -117,12 +117,14 @@ func (ns *NoteSheet) Render(a *App) {
 		{R: image.Rect(a.W-m-170, r.Min.Y+16, a.W-m, r.Min.Y+86), Label: "close", OnTap: func() { a.CloseModal() }},
 		{R: image.Rect(a.W-m-170-190, r.Min.Y+16, a.W-m-190, r.Min.Y+86), Label: "reply", OnTap: func() {
 			n := ns.note
-			a.ShowModal(NewKeyboard(a, "Reply to "+authorName(n.Author), func(text string) {
+			kb := NewKeyboard(a, "Reply to "+authorName(n.Author), func(text string) {
 				if text != "" {
 					a.Store.Reply(n.Article, n.ID, text)
 				}
 				a.ShowModal(ns)
-			}))
+			})
+			kb.Sentence = true
+			a.ShowModal(kb)
 		}},
 	}
 	for _, b := range ns.btns {

@@ -24,6 +24,9 @@ type Keys struct {
 	OnSwap func(n int, s string) image.Rectangle
 	// NeedSpace says whether a word arriving now needs a space before it.
 	NeedSpace func() bool
+	// AutoCap says whether the next letter starts a sentence (nil = never:
+	// passwords and the like).
+	AutoCap func() bool
 
 	ShowMic bool
 	MicLive bool   // the mic key is drawn filled
@@ -241,11 +244,13 @@ func (k *Keys) Touch(a *App, t Touch) bool {
 			words := swipeDecode(path, cen, kw)
 			dirty := image.Rectangle{}
 			if len(words) > 0 && k.OnText != nil {
-				w := words[0]
-				if k.caps {
-					w = strings.ToUpper(w[:1]) + w[1:]
+				if k.caps || (k.AutoCap != nil && k.AutoCap()) {
+					for i, w := range words {
+						words[i] = strings.ToUpper(w[:1]) + w[1:]
+					}
 					k.caps = false
 				}
+				w := words[0]
 				k.lead = ""
 				if k.NeedSpace != nil && k.NeedSpace() {
 					k.lead = " "
@@ -303,7 +308,7 @@ func (k *Keys) tap(a *App, key *kbKey) {
 		}
 	default:
 		ch := key.Code
-		if k.caps {
+		if k.caps || (k.layer == 0 && k.AutoCap != nil && k.AutoCap()) {
 			ch = strings.ToUpper(ch)
 		}
 		if k.OnText != nil {
@@ -331,8 +336,9 @@ func (k *Keys) tap(a *App, key *kbKey) {
 // dictation is the mic key's state, shared by every screen that has one:
 // 0 idle, 1 the microphone is coming up, 2 listening, 3 waiting for words.
 type dictation struct {
-	phase  int
-	status string
+	phase   int
+	status  string
+	partial string // the server's rough text so far, while still speaking
 }
 
 // tap starts a dictation, finishes one, or calls one off while the
@@ -348,8 +354,16 @@ func (d *dictation) tap(a *App, changed func(), text func(string)) {
 	}
 	switch d.phase {
 	case 0:
+		d.partial = ""
 		set(1, micStatus("starting"))
 		Mic.Start(a, func(s string) {
+			if rough, ok := strings.CutPrefix(s, "partial "); ok {
+				if (d.phase == 2 || d.phase == 3) && rough != d.partial {
+					d.partial = rough
+					changed()
+				}
+				return
+			}
 			if d.phase != 1 && d.phase != 2 {
 				return // called off, or already finishing
 			}
@@ -375,7 +389,7 @@ func (d *dictation) tap(a *App, changed func(), text func(string)) {
 			case words == "":
 				set(0, "Mic: heard nothing")
 			default:
-				d.phase, d.status = 0, ""
+				d.phase, d.status, d.partial = 0, "", ""
 				text(words)
 			}
 		})
@@ -387,5 +401,5 @@ func (d *dictation) end() {
 	if d.phase != 0 && Mic != nil {
 		Mic.Cancel()
 	}
-	d.phase, d.status = 0, ""
+	d.phase, d.status, d.partial = 0, "", ""
 }

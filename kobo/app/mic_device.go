@@ -166,7 +166,14 @@ func (m *devMic) helperState(s string) {
 		return
 	}
 	if strings.HasPrefix(s, "listening") && m.want && m.cap == nil {
-		m.cap = startCapture()
+		m.cap = startCapture(func(rough string) { // the server's preview, as chunks are answered
+			m.mu.Lock()
+			on := m.onState
+			m.mu.Unlock()
+			if on != nil {
+				on("partial " + rough)
+			}
+		})
 	}
 	on := m.onState
 	m.mu.Unlock()
@@ -261,12 +268,13 @@ type micCapture struct {
 	done  chan struct{}
 	bytes int
 	err   error // the first upload failure that retries did not cure
+	rough func(string)
 }
 
-func startCapture() *micCapture {
+func startCapture(rough func(string)) *micCapture {
 	id := make([]byte, 8)
 	rand.Read(id)
-	c := &micCapture{sid: hex.EncodeToString(id), stop: make(chan struct{}), done: make(chan struct{})}
+	c := &micCapture{sid: hex.EncodeToString(id), stop: make(chan struct{}), done: make(chan struct{}), rough: rough}
 	go c.run()
 	return c
 }
@@ -358,7 +366,13 @@ func (c *micCapture) post(path, ctype string, body []byte, out any) error {
 func (c *micCapture) upload(seq int, data []byte) error {
 	var err error
 	for try := 0; try < 12; try++ {
-		if err = c.post(fmt.Sprintf("/api/kobo/voice/%s/chunk?seq=%d", c.sid, seq), "application/octet-stream", data, nil); err == nil {
+		var reply struct {
+			Partial string `json:"partial"`
+		}
+		if err = c.post(fmt.Sprintf("/api/kobo/voice/%s/chunk?seq=%d", c.sid, seq), "application/octet-stream", data, &reply); err == nil {
+			if reply.Partial != "" && c.rough != nil {
+				c.rough(strings.TrimSpace(reply.Partial))
+			}
 			return nil
 		}
 		time.Sleep(2 * time.Second)

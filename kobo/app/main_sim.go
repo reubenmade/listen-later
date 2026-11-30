@@ -154,7 +154,17 @@ func main() {
 				tap(mid(b.R))
 			}
 		}
-		nv.text = "This is the first paragraph of a longer note, written to see how it sets.\nAnd a second one."
+		nv.add("This is the first paragraph of a longer note, written to see how it sets.\nAnd a second one.")
+		a.Render(RefreshAuto)
+		// the pen writes under the text; what is typed next follows the handwriting
+		scribble(nv.body.Min.X+60, nv.endY+30, 420, 70)
+		scribble(nv.body.Min.X+540, nv.endY+10, 200, 60)
+		for _, b := range nv.btns {
+			if b.Label == "." {
+				nv.add("so this")
+				tap(mid(b.R))
+			}
+		}
 		if nv.keys != nil {
 			cen, _ := nv.keys.centres()
 			var pts [][2]int
@@ -171,7 +181,7 @@ func main() {
 		}
 		a.Render(RefreshAuto)
 		d.Snap("note-typing")
-		log.Printf("sim: note text now %q", nv.text)
+		log.Printf("sim: note blocks now %s", nv.encode())
 		nv.close(a)
 	}
 	d.Snap("article-highlight")

@@ -59,10 +59,12 @@ type Keyboard struct {
 	Title  string
 	Text   string
 	OnDone func(text string) // called with "" on cancel
-	rect   image.Rectangle
-	keys   *Keys
-	mic    dictation
-	btns   []*Button
+	// Sentence: capitalise the start of sentences (prose, not passwords).
+	Sentence bool
+	rect     image.Rectangle
+	keys     *Keys
+	mic      dictation
+	btns     []*Button
 }
 
 type kbKey struct {
@@ -78,6 +80,7 @@ func NewKeyboard(a *App, title string, onDone func(string)) *Keyboard {
 	k.keys.layout(a)
 	k.rect = image.Rect(0, k.keys.Rect.Min.Y-136, a.W, a.H)
 	k.keys.NeedSpace = func() bool { return textNeedsSpace(k.Text) }
+	k.keys.AutoCap = func() bool { return k.Sentence && capNext(k.Text) }
 	k.keys.OnText = func(s string) image.Rectangle {
 		k.Text += s
 		return k.drawField(a)
@@ -155,6 +158,12 @@ func (k *Keyboard) Render(a *App) {
 	line := k.Title
 	if k.mic.status != "" {
 		line = k.mic.status
+	}
+	if k.mic.partial != "" && k.mic.phase >= 2 { // the rough preview while speaking
+		line = "… " + k.mic.partial
+		for Measure(Bold, line) > a.W-260 && len(line) > 8 {
+			line = "… " + line[len(line)/4:]
+		}
 	}
 	DrawStringTop(c, Bold, fitText(Bold, line, a.W-260), 30, k.rect.Min.Y+14, 0)
 	k.btns = []*Button{{R: image.Rect(a.W-30-160, k.rect.Min.Y+8, a.W-30, k.rect.Min.Y+58), Label: "cancel",

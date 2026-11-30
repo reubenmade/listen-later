@@ -14,7 +14,21 @@ import (
 type Note struct {
 	Type    string     `json:"type"` // "text" | "pen"
 	Text    string     `json:"text,omitempty"`
-	Strokes [][][2]int `json:"strokes,omitempty"` // normalized to the pen pad
+	Strokes [][][2]int `json:"strokes,omitempty"` // every pen stroke in the note
+	// Blocks is the note as it was made: text and handwriting in order.
+	// Text and Strokes above are kept alongside for readers that want one
+	// plain text (the server, agents) — Blocks is what the device draws.
+	Blocks []NoteBlock `json:"blocks,omitempty"`
+}
+
+// NoteBlock is a run of text (paragraphs separated by newlines) or a patch
+// of handwriting (points relative to the patch, at the width it was made).
+type NoteBlock struct {
+	T       string     `json:"t"` // "text" | "ink"
+	Text    string     `json:"text,omitempty"`
+	Strokes [][][2]int `json:"strokes,omitempty"`
+	W       int        `json:"w,omitempty"`
+	H       int        `json:"h,omitempty"`
 }
 
 type Highlight struct {

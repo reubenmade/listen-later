@@ -349,11 +349,13 @@ func (d *Dashboard) drawCard(a *App, card *Card, y int) int {
 		}
 		if b.AllowText || len(b.Choices) == 0 {
 			choose("Write…", func() {
-				a.ShowModal(NewKeyboard(a, fitText(H2, card.Title, a.W-80), func(text string) {
+				kb := NewKeyboard(a, fitText(H2, card.Title, a.W-80), func(text string) {
 					if text != "" {
 						answer("", text)
 					}
-				}))
+				})
+				kb.Sentence = true
+				a.ShowModal(kb)
 			})
 		}
 		y += Small.Line + 24
