@@ -201,6 +201,15 @@ device and agent tokens.
   "voice keyboard" means the phone records and the server transcribes, with
   the note appearing on the Kobo at its next sync — or pen notes transcribed
   by Claude on the server (strokes are already captured and pushed).
+- **Auto-sleep and Wi-Fi policy** (asked for 2026-11-30, not built). Today
+  the device only sleeps on the power button or cover, and Wi-Fi stays up
+  permanently because the dev loop needs it. Intended shape: suspend after N
+  idle minutes (no touch, key or page turn; never while charging — the MTK
+  kernel hangs); Wi-Fi off by default, raised only for a sync (launch, wake,
+  "Sync now") and dropped again; a "Keep Wi-Fi on (dev)" toggle in the control
+  center with a visible battery warning while it is on, auto-expiring after a
+  few hours. With Wi-Fi off, the USB cable is the dev channel. Use the battery
+  ledger to measure before/after.
 - **Handwriting to text, pen-mark commands, glosses** (Claude, server side).
 - **Obsidian export** (one-way, from the server's database).
 - **Simple native todos**, and the real dashboard (Google Calendar).
