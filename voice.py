@@ -51,7 +51,7 @@ logger = logging.getLogger(__name__)
 bp = Blueprint('voice', __name__)
 
 MODEL = os.environ.get('VOICE_WHISPER_MODEL', 'small')
-PARTIAL_MODEL = os.environ.get('VOICE_PARTIAL_MODEL', 'base')  # '' turns the live preview off
+PARTIAL_MODEL = os.environ.get('VOICE_PARTIAL_MODEL', 'tiny')  # '' turns the live preview off
 PARTIAL_MAX_SECONDS = 90      # past this the preview stops growing (each pass redoes all of it)
 KEEP_DAYS = 7                 # recordings are kept this long, for debugging
 MAX_SESSION_BYTES = 40 << 20  # about an hour of Bluetooth voice
