@@ -399,6 +399,8 @@ def _progress_map():
 def sync():
     import instapaper_sync
     instapaper_sync.maybe_sync_async()  # background, at most every 20 min, only once enabled
+    import enrich
+    enrich.maybe_run_async()  # background: catalogue a few new documents per sync
     progress = _progress_map()
     articles = []
     for row in _queue_rows():
@@ -683,6 +685,9 @@ _ADMIN = '''<!doctype html><meta charset="utf-8"><title>Kobo sync</title>
 <h1>Kobo sync</h1>
 <p>Device token (goes in the Kobo's <code>config.cfg</code> as <code>token = …</code>):</p>
 <pre style="background:#eee;padding:12px;overflow:auto">{{ token or "not configured" }}</pre>
+<p>Agent token (read-only library access for an external reading agent, <code>GET /api/agent/library</code>):</p>
+<pre style="background:#eee;padding:12px;overflow:auto">{{ agent_token or "not configured" }}</pre>
+<p>Ingest catalogue (Claude): {{ "on" if enrich_on else "off — set ANTHROPIC_API_KEY in the server's .env" }}</p>
 <p>{{ n_articles }} article(s) in the device queue · {{ n_ann }} annotation(s) · {{ n_events }} event(s)</p>
 <h2>Recent annotations</h2>
 <table cellpadding="6" style="border-collapse:collapse;font-size:14px">
@@ -718,5 +723,8 @@ def admin():
                    ORDER BY e.id DESC LIMIT 30''')
     events = [dict(r) for r in cur.fetchall()]
     conn.close()
-    return render_template_string(_ADMIN, token=device_token(), n_articles=len(_queue_rows()),
+    import agent_api
+    import enrich
+    return render_template_string(_ADMIN, token=device_token(), agent_token=agent_api.agent_token(),
+                                  enrich_on=enrich.configured(), n_articles=len(_queue_rows()),
                                   n_ann=n_ann, n_events=n_events, recent=recent, events=events)

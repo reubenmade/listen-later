@@ -92,6 +92,15 @@ import instapaper_sync
 instapaper_sync.init_app(app, db, kobo_sync.require_device)
 limiter.exempt(instapaper_sync.bp)
 
+# Ingest enrichment (dedupe, and a Claude-written catalogue entry when
+# ANTHROPIC_API_KEY is set) and the read-only API an external reading agent
+# pulls from. See enrich.py / agent_api.py.
+import enrich
+import agent_api
+enrich.init(db)
+agent_api.init_app(app, db)
+limiter.exempt(agent_api.bp)
+
 # Web reader (/read): the phone/tablet client of the same API.
 import reader_web
 app.register_blueprint(reader_web.bp)

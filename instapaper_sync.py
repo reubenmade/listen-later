@@ -68,6 +68,10 @@ def init_app(app, db, require_device):
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     ''')
+    try:
+        conn.execute('ALTER TABLE instapaper_items ADD COLUMN meta TEXT')
+    except Exception:
+        pass  # already there
     conn.execute('''
         CREATE TABLE IF NOT EXISTS instapaper_runs (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -246,7 +250,11 @@ def _walk(session, section, report):
             seen.add(str(bid))
             fresh += 1
             out.append({'id': str(bid), 'title': str(r.get('title') or '').strip(),
-                        'url': str(r.get('url') or r.get('original_url') or '').strip()})
+                        'url': str(r.get('url') or r.get('original_url') or '').strip(),
+                        # what Instapaper itself knows: kept for the reading agent
+                        'meta': {k: r.get(k) for k in ('time', 'liked', 'tags', 'progress', 'progress_timestamp',
+                                                       'author', 'site_name', 'words', 'pubtime', 'reading_time')
+                                 if r.get(k) not in (None, '', [])}})
         if not fresh:
             break
         more = payload.get('has_more') if isinstance(payload, dict) else None
@@ -321,7 +329,11 @@ def run(dry=False):
             report['notes'].append(why)
             return _finish(report, dry)
         report['form_key'] = bool(form_key)
-        unread = _walk(session, 'unread', report)
+        # The unread list is the app's "home" section ("unread" is rejected
+        # with a 400, seen 2026-11-30); keep the other name as a fallback.
+        unread = _walk(session, 'home', report)
+        if not unread and any(n.startswith('home: HTTP') for n in report['notes']):
+            unread = _walk(session, 'unread', report)
         time.sleep(PAUSE)
         archived = _walk(session, 'archive', report)
         if dry and unread:  # prove the text endpoint without importing anything
@@ -436,9 +448,9 @@ def _finish(report, dry):
 
 def _remember(b, article_id, state):
     conn = _db.get_connection()
-    conn.execute('''INSERT OR REPLACE INTO instapaper_items (bookmark_id, url, title, article_id, state, updated_at)
-                    VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)''',
-                 (b['id'], b['url'], b['title'], article_id, state))
+    conn.execute('''INSERT OR REPLACE INTO instapaper_items (bookmark_id, url, title, article_id, state, meta, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)''',
+                 (b['id'], b['url'], b['title'], article_id, state, json.dumps(b.get('meta') or {})))
     conn.commit()
     conn.close()
 
