@@ -84,6 +84,9 @@ func (h *handler) Step() {
 	// wall-clock gap between two Steps means we just woke; give the radio a
 	// few seconds to come back first.
 	now := wallNow()
+	if btBeforeSleep != 0 { // the first step after a full sleep
+		bluetoothWake()
+	}
 	if !h.lastStep.IsZero() && now.Unix()-h.lastStep.Unix() > 20 {
 		wifiTouch() // just woke: give the radio its grace period again
 		// Raising the radio costs battery, so a quick look at the device

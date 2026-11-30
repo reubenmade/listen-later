@@ -392,12 +392,18 @@ func (c *micCapture) abandon() {
 	<-c.done
 }
 
+// What Bluetooth was doing when the device went to sleep, so that waking
+// puts it back: 0 nothing, 1 Bluetooth was on, 2 on with the microphone
+// helper waiting for the mic.
+var btBeforeSleep int
+
 // bluetoothSleep runs as the device goes fully to sleep (cover, power button,
 // the auto-sleep timer): the microphone helper is stopped and Bluetooth is
-// switched off with its daemons, so nothing is left drawing power. It stays
-// off on waking until something asks for it again. Bounded: sleep must not
-// wait on a radio that will not answer.
+// switched off with its daemons, so nothing is left drawing power.
+// bluetoothWake undoes it. Bounded: sleep must not wait on a radio that will
+// not answer.
 func bluetoothSleep() {
+	btBeforeSleep = 0
 	if m, ok := Mic.(*devMic); ok {
 		m.mu.Lock()
 		if m.warm != nil {
@@ -412,6 +418,7 @@ func bluetoothSleep() {
 			go c.abandon()
 		}
 		if cmd != nil {
+			btBeforeSleep = 2
 			for i := 0; i < 20; i++ { // up to 2 s to leave cleanly
 				m.mu.Lock()
 				gone := m.cmd != cmd
@@ -429,9 +436,13 @@ func bluetoothSleep() {
 		}
 	}
 	if BT == nil || !(btOn.Load() || BT.Powered()) {
+		btBeforeSleep = 0
 		return
 	}
-	log.Printf("sleep: switching Bluetooth off")
+	if btBeforeSleep == 0 {
+		btBeforeSleep = 1
+	}
+	log.Printf("sleep: switching Bluetooth off (to come back on waking)")
 	done := make(chan struct{})
 	go func() {
 		if err := BT.SetPower(false); err != nil {
@@ -446,4 +457,35 @@ func bluetoothSleep() {
 		shOut("killall mtkbtd btservice")
 	}
 	btOn.Store(false)
+}
+
+// bluetoothWake puts Bluetooth back the way sleep found it: on, and — if the
+// microphone helper was waiting for the mic — waiting again, so a paired
+// device can connect straight after the cover opens. Runs off the UI thread.
+func bluetoothWake() {
+	was := btBeforeSleep
+	btBeforeSleep = 0
+	if was == 0 || BT == nil {
+		return
+	}
+	log.Printf("wake: Bluetooth back on (state %d)", was)
+	btOn.Store(true)
+	go func() {
+		if m, ok := Mic.(*devMic); ok && was == 2 && m.Available() {
+			m.mu.Lock()
+			if m.cmd == nil {
+				if err := m.spawn(); err != nil {
+					log.Printf("wake: mic helper: %v", err)
+				}
+				m.btWasOff = false // it was on before the sleep: leave it on
+			}
+			m.keepWarm()
+			m.mu.Unlock()
+			return
+		}
+		if err := BT.SetPower(true); err != nil {
+			log.Printf("wake: bluetooth on: %v", err)
+		}
+		btOn.Store(BT.Powered())
+	}()
 }
