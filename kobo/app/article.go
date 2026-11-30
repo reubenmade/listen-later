@@ -603,7 +603,7 @@ func (s *Article) Render(a *App) {
 	for _, mi := range a.Store.MarginForArticle(s.def.ID) {
 		for _, pts := range s.inkOnPage(a, mi) {
 			for i := 1; i < len(pts); i++ {
-				Line(c, pts[i-1][0], pts[i-1][1], pts[i][0], pts[i][1], 4, 0)
+				InkLine(c, float64(pts[i-1][0]), float64(pts[i-1][1]), float64(pts[i][0]), float64(pts[i][1]), InkWidth, c.Bounds())
 			}
 		}
 	}
@@ -1394,7 +1394,7 @@ func (s *Article) Touch(a *App, t Touch) {
 		if abs(x-s.inkLast[0])+abs(y-s.inkLast[1]) < 3 {
 			return // jitter filter
 		}
-		Line(a.D.Canvas(), s.inkLast[0], s.inkLast[1], x, y, 4, 0)
+		InkLine(a.D.Canvas(), float64(s.inkLast[0]), float64(s.inkLast[1]), float64(x), float64(y), InkWidth, a.D.Bounds())
 		seg := image.Rect(s.inkLast[0], s.inkLast[1], x, y).Canon().Inset(-8)
 		s.inkDirty = s.inkDirty.Union(seg)
 		s.inkBox = s.inkBox.Union(seg)

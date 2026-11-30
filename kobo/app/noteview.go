@@ -29,8 +29,14 @@ type NoteView struct {
 	btns     []*Button
 	swatches []image.Rectangle
 	body     image.Rectangle
-	back     int // pixels scrolled back from the end
+	top      int  // pixels of the note scrolled off above the view
+	follow   bool // bring the end into view at the next draw (text was added)
 	overflow bool
+
+	// undo: the note as it was before each change, and what was undone
+	undo, redo []string
+	lastEdit   string
+	lastAt     time.Time
 
 	// where things landed at the last draw, for the pen
 	endY   int         // screen y just below the last block
@@ -41,7 +47,7 @@ type NoteView struct {
 }
 
 func (s *Article) openNote(a *App, h Highlight) {
-	n := &NoteView{art: s, h: h, inkTop: map[int]int{}}
+	n := &NoteView{art: s, h: h, inkTop: map[int]int{}, follow: true}
 	if h.Note != nil {
 		n.blocks = append(n.blocks, h.Note.Blocks...)
 		if len(n.blocks) == 0 { // a note from before notes had blocks
@@ -85,16 +91,58 @@ func (n *NoteView) tail() string {
 	return n.blocks[len(n.blocks)-1].Text
 }
 
+// mark records the note as it is now, before a change of the given kind, so
+// that undo can come back to it. A run of typed letters is one step.
+func (n *NoteView) mark(kind string) {
+	run := kind == "type" && n.lastEdit == "type" && time.Since(n.lastAt) < 3*time.Second
+	n.lastEdit, n.lastAt = kind, time.Now()
+	if run {
+		return
+	}
+	n.undo = append(n.undo, n.encode())
+	if len(n.undo) > 200 {
+		n.undo = n.undo[1:]
+	}
+	n.redo = nil
+}
+
+func (n *NoteView) restore(from, to *[]string) bool {
+	if len(*from) == 0 {
+		return false
+	}
+	*to = append(*to, n.encode())
+	last := (*from)[len(*from)-1]
+	*from = (*from)[:len(*from)-1]
+	n.blocks = nil
+	json.Unmarshal([]byte(last), &n.blocks)
+	n.lastEdit, n.follow = "", true
+	return true
+}
+
 func (n *NoteView) add(s string) {
+	kind := "type"
+	if len([]rune(s)) != 1 || s == " " || s == "\n" {
+		kind = "word" // a space, a return, a swiped or spoken word: its own step
+	}
+	n.mark(kind)
+	n.addRaw(s)
+}
+
+func (n *NoteView) addRaw(s string) {
 	if len(n.blocks) == 0 || n.blocks[len(n.blocks)-1].T != "text" {
 		n.blocks = append(n.blocks, NoteBlock{T: "text"})
 	}
 	n.blocks[len(n.blocks)-1].Text += s
-	n.back = 0
+	n.follow = true
 }
 
 // del takes back the last thing added: a character, or a pen stroke.
 func (n *NoteView) del(count int) {
+	n.mark("del")
+	n.delRaw(count)
+}
+
+func (n *NoteView) delRaw(count int) {
 	for ; count > 0 && len(n.blocks) > 0; count-- {
 		b := &n.blocks[len(n.blocks)-1]
 		if b.T == "ink" {
@@ -115,7 +163,7 @@ func (n *NoteView) del(count int) {
 			n.blocks = n.blocks[:len(n.blocks)-1]
 		}
 	}
-	n.back = 0
+	n.follow = true
 }
 
 // save writes the note back to the highlight if anything changed.
@@ -178,8 +226,9 @@ func (n *NoteView) showKeys(a *App, on bool) {
 		return n.drawBody(a)
 	}
 	k.OnSwap = func(cnt int, s string) image.Rectangle {
-		n.del(cnt)
-		n.add(s)
+		n.mark("word")
+		n.delRaw(cnt)
+		n.addRaw(s)
 		return n.drawBody(a)
 	}
 	k.OnKey = func(code string) image.Rectangle {
@@ -266,27 +315,29 @@ func (n *NoteView) Render(a *App) {
 		}
 	}
 	if n.keys == nil { // with the keyboard out these would only repeat its bottom row
-		left("return", 170, edit(func() { n.add("\n") }))
-		left("space", 170, edit(func() { n.add(" ") }))
-		left(".", 96, edit(func() {
+		left("return", 150, edit(func() { n.add("\n") }))
+		left("space", 150, edit(func() { n.add(" ") }))
+		left(".", 84, edit(func() {
 			if t := n.tail(); strings.HasSuffix(t, " ") { // "word ." -> "word."
 				n.del(1)
 			}
 			n.add(". ")
 		}))
-		left("del", 120, edit(func() { n.del(1) }))
+		left("del", 104, edit(func() { n.del(1) }))
 	}
 	rx := a.W - noteM
 	right := func(label string, w int, fill bool, tap func()) {
 		n.btns = append(n.btns, &Button{R: image.Rect(rx-w, bar.Min.Y+10, rx, bar.Max.Y-12), Label: label, Fill: fill, OnTap: tap})
 		rx -= w + 14
 	}
-	right("keys", 150, n.keys != nil, func() {
+	right("redo", 110, false, edit(func() { n.restore(&n.redo, &n.undo) }))
+	right("undo", 110, false, edit(func() { n.restore(&n.undo, &n.redo) }))
+	right("keys", 130, n.keys != nil, func() {
 		n.showKeys(a, n.keys == nil)
 		n.repaint(a)
 	})
 	if Mic != nil && Mic.Available() {
-		right("mic", 150, n.mic.phase == 2, func() {
+		right("mic", 130, n.mic.phase == 2, func() {
 			n.mic.tap(a, func() { n.repaint(a) }, func(words string) {
 				n.addWords(words)
 				n.save(a) // spoken words are not lost to a stray tap
@@ -380,12 +431,20 @@ func (n *NoteView) drawBody(a *App) image.Rectangle {
 	for _, l := range lines {
 		total += l.h
 	}
-	// leave a couple of lines free under the end so there is room to write
+	// The view stays where it is while the pen is writing — the page must not
+	// move under the nib. It moves when text is added out of sight (follow),
+	// and when a finger scrolls it. Scrolling can run on past the end by
+	// half a view, which is how to get clear space to write in.
 	room := min(f.Line*2, n.body.Dy()/3)
-	off := max(total+room-n.body.Dy(), 0)
-	n.back = clamp(n.back, 0, off)
-	off -= n.back
 	n.overflow = total+room > n.body.Dy()
+	if n.follow {
+		n.follow = false
+		if end := max(total+room-n.body.Dy(), 0); total-n.top > n.body.Dy()-room || n.top > end {
+			n.top = end
+		}
+	}
+	n.top = clamp(n.top, 0, max(total-n.body.Dy()/2, 0))
+	off := n.top
 	y := n.body.Min.Y - off
 	for _, l := range lines {
 		topY := y + l.h
@@ -402,7 +461,7 @@ func (n *NoteView) drawBody(a *App) image.Rectangle {
 	if off > 0 { // there is more above
 		FillRect(c, image.Rect(a.W-noteM+12, n.body.Min.Y, a.W-noteM+16, n.body.Min.Y+40), 0)
 	}
-	if n.back > 0 {
+	if total-off > n.body.Dy() { // and more below
 		FillRect(c, image.Rect(a.W-noteM+12, n.body.Max.Y-40, a.W-noteM+16, n.body.Max.Y), 0)
 	}
 	return image.Rect(n.body.Min.X-6, n.body.Min.Y, a.W, n.body.Max.Y)
@@ -422,16 +481,11 @@ func (n *NoteView) inkHeight(b *NoteBlock) int { return int(float64(b.H)*n.inkSc
 func (n *NoteView) drawInk(a *App, b *NoteBlock, top int) {
 	c := a.D.Canvas()
 	sc := n.inkScale(b)
-	at := func(p [2]int) image.Point {
-		return image.Pt(n.body.Min.X+int(float64(p[0])*sc), top+int(float64(p[1])*sc))
+	at := func(p [2]int) (float64, float64) {
+		return float64(n.body.Min.X) + float64(p[0])*sc, float64(top) + float64(p[1])*sc
 	}
 	for _, st := range b.Strokes {
-		for i := 1; i < len(st); i++ {
-			p, q := at(st[i-1]), at(st[i])
-			if p.In(n.body) && q.In(n.body) {
-				Line(c, p.X, p.Y, q.X, q.Y, 4, 0)
-			}
-		}
+		InkStroke(c, st, at, InkWidth, n.body)
 	}
 }
 
@@ -457,6 +511,7 @@ func (n *NoteView) penStroke(stroke [][2]int) {
 			rel = append(rel, [2]int{int(float64(p[0]-n.body.Min.X) / sc), int(float64(p[1]-top) / sc)})
 		}
 		*b = inkBlock(append(b.Strokes, rel), b.W)
+		n.top += n.inkTop[last] - top // the patch grew upward: keep the page still
 		return
 	}
 	top := n.endY + 8
@@ -552,7 +607,10 @@ func (n *NoteView) Touch(a *App, t Touch) {
 				return
 			}
 			last := n.stroke[len(n.stroke)-1]
-			Line(c, last[0], last[1], x, y, 4, 0)
+			if abs(x-last[0])+abs(y-last[1]) < 2 {
+				return
+			}
+			InkLine(c, float64(last[0]), float64(last[1]), float64(x), float64(y), InkWidth, n.body)
 			n.dirty = n.dirty.Union(image.Rect(min(last[0], x)-4, min(last[1], y)-4, max(last[0], x)+4, max(last[1], y)+4))
 			n.stroke = append(n.stroke, [2]int{x, y})
 			if time.Since(n.flush) >= 60*time.Millisecond {
@@ -563,15 +621,17 @@ func (n *NoteView) Touch(a *App, t Touch) {
 			stroke := n.stroke
 			n.stroke = nil
 			if len(stroke) > 2 {
+				n.mark("ink")
 				n.penStroke(stroke)
-				n.back = 0
 			}
 			a.D.Refresh(n.drawBody(a), RefreshAuto)
 		}
 		return
 	}
 	if t.Eraser && pt.In(n.body) {
+		before := n.encode()
 		if n.erase(pt) {
+			n.undo, n.redo, n.lastEdit = append(n.undo, before), nil, ""
 			a.D.Refresh(n.drawBody(a), RefreshAuto)
 		}
 		return
@@ -598,9 +658,9 @@ func (n *NoteView) Touch(a *App, t Touch) {
 	if pt.In(n.body) && n.overflow { // a finger: top half back, bottom half forward
 		step := max(n.body.Dy()-rdBody.Line*2, rdBody.Line)
 		if pt.Y < (n.body.Min.Y+n.body.Max.Y)/2 {
-			n.back += step
+			n.top -= step
 		} else {
-			n.back = max(n.back-step, 0)
+			n.top += step
 		}
 		a.D.Refresh(n.drawBody(a), RefreshAuto)
 	}

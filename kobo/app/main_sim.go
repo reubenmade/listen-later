@@ -181,6 +181,19 @@ func main() {
 		}
 		a.Render(RefreshAuto)
 		d.Snap("note-typing")
+		before := nv.encode()
+		topBefore := nv.top
+		scribble(nv.body.Min.X+800, nv.body.Min.Y+300, 200, 60) // more ink: the view must not move
+		if nv.top != topBefore {
+			log.Printf("sim: FAIL the note scrolled under the pen (%d -> %d)", topBefore, nv.top)
+		}
+		nv.restore(&nv.undo, &nv.redo)
+		if nv.encode() != before {
+			log.Printf("sim: FAIL undo did not restore the note")
+		}
+		nv.restore(&nv.redo, &nv.undo)
+		a.Render(RefreshAuto)
+		d.Snap("note-ink")
 		log.Printf("sim: note blocks now %s", nv.encode())
 		nv.close(a)
 	}

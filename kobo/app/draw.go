@@ -3,6 +3,7 @@ package main
 import (
 	"image"
 	"image/color"
+	"math"
 )
 
 // Drawing primitives on an RGBA canvas (the Libra Colour has a Kaleido 3
@@ -123,3 +124,77 @@ func clamp(v, lo, hi int) int {
 	}
 	return v
 }
+
+// ---- ink
+
+// InkLine draws a round-ended, anti-aliased pen segment of the given width
+// (in pixels, fractional), only darkening what is there and only inside
+// clip. Hard-edged square stamps look ragged at this panel's resolution;
+// this is what handwriting is drawn with.
+func InkLine(c *image.RGBA, x0, y0, x1, y1, width float64, clip image.Rectangle) {
+	r := width / 2
+	clip = clip.Intersect(c.Bounds())
+	minX, maxX := int(math.Floor(math.Min(x0, x1)-r-1)), int(math.Ceil(math.Max(x0, x1)+r+1))
+	minY, maxY := int(math.Floor(math.Min(y0, y1)-r-1)), int(math.Ceil(math.Max(y0, y1)+r+1))
+	minX, minY = max(minX, clip.Min.X), max(minY, clip.Min.Y)
+	maxX, maxY = min(maxX, clip.Max.X-1), min(maxY, clip.Max.Y-1)
+	dx, dy := x1-x0, y1-y0
+	l2 := dx*dx + dy*dy
+	for y := minY; y <= maxY; y++ {
+		for x := minX; x <= maxX; x++ {
+			px, py := float64(x)+0.5-x0, float64(y)+0.5-y0
+			t := 0.0
+			if l2 > 0 {
+				t = math.Max(0, math.Min(1, (px*dx+py*dy)/l2))
+			}
+			d := math.Hypot(px-t*dx, py-t*dy)
+			cov := r + 0.5 - d // 1 inside the stroke, falling to 0 across one pixel at its edge
+			if cov <= 0 {
+				continue
+			}
+			v := uint8(0)
+			if cov < 1 {
+				v = uint8(255 * (1 - cov))
+			}
+			i := c.PixOffset(x, y)
+			if c.Pix[i] > v { // ink only ever darkens
+				c.Pix[i], c.Pix[i+1], c.Pix[i+2], c.Pix[i+3] = v, v, v, 255
+			}
+		}
+	}
+}
+
+// InkStroke draws a whole pen stroke through pts, rounding the corners
+// between samples so that it reads as a curve and not a run of straight
+// pieces. at maps a stored point to the canvas.
+func InkStroke(c *image.RGBA, pts [][2]int, at func(p [2]int) (float64, float64), width float64, clip image.Rectangle) {
+	if len(pts) == 0 {
+		return
+	}
+	x0, y0 := at(pts[0])
+	if len(pts) == 1 {
+		InkLine(c, x0, y0, x0, y0, width, clip)
+		return
+	}
+	px, py := x0, y0 // where the pen is
+	for i := 1; i < len(pts); i++ {
+		cx, cy := at(pts[i])
+		if i == len(pts)-1 {
+			InkLine(c, px, py, cx, cy, width, clip)
+			break
+		}
+		nx, ny := at(pts[i+1])
+		ex, ey := (cx+nx)/2, (cy+ny)/2 // curve to the midpoint, bending toward the sample
+		const steps = 4
+		for s := 1; s <= steps; s++ {
+			t := float64(s) / steps
+			qx := (1-t)*(1-t)*px + 2*(1-t)*t*cx + t*t*ex
+			qy := (1-t)*(1-t)*py + 2*(1-t)*t*cy + t*t*ey
+			InkLine(c, px, py, qx, qy, width, clip)
+			px, py = qx, qy
+		}
+	}
+}
+
+// InkWidth is the pen's line width on this panel.
+const InkWidth = 3.4
