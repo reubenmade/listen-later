@@ -1,0 +1,272 @@
+//go:build linux && !sim
+
+package main
+
+import (
+	"errors"
+	"fmt"
+	"log"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/godbus/dbus/v5"
+)
+
+// The Bluetooth backend: Kobo's mtkbtd over the system bus. The daemon is
+// D-Bus activated (asking for it starts it) and exposes BlueZ's object model
+// under the name com.kobo.mtk.bluedroid — see FIELD-NOTES.md.
+const (
+	btDest    = "com.kobo.mtk.bluedroid"
+	btAdapter = dbus.ObjectPath("/org/bluez/hci0")
+	btAgent   = dbus.ObjectPath("/reubenos/btagent")
+)
+
+type mtkBT struct {
+	mu    sync.Mutex
+	conn  *dbus.Conn
+	agent bool
+}
+
+func init() { BT = &mtkBT{} }
+
+func (b *mtkBT) bus() (*dbus.Conn, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.conn != nil && b.conn.Connected() {
+		return b.conn, nil
+	}
+	c, err := dbus.ConnectSystemBus()
+	if err != nil {
+		return nil, err
+	}
+	b.conn, b.agent = c, false
+	return c, nil
+}
+
+// running: the daemon is up. Asking it anything else would start it, and
+// merely drawing a status must not do that.
+func (b *mtkBT) running(c *dbus.Conn) bool {
+	var has bool
+	err := c.BusObject().Call("org.freedesktop.DBus.NameHasOwner", 0, btDest).Store(&has)
+	return err == nil && has
+}
+
+func (b *mtkBT) call(c *dbus.Conn, path dbus.ObjectPath, method string, timeout time.Duration, args ...any) error {
+	done := make(chan *dbus.Call, 1)
+	c.Object(btDest, path).Go(method, 0, done, args...)
+	select {
+	case call := <-done:
+		return call.Err
+	case <-time.After(timeout):
+		return fmt.Errorf("%s timed out", method[strings.LastIndex(method, ".")+1:])
+	}
+}
+
+func (b *mtkBT) Powered() bool {
+	c, err := b.bus()
+	if err != nil || !b.running(c) {
+		return false
+	}
+	v, err := c.Object(btDest, btAdapter).GetProperty("org.bluez.Adapter1.Powered")
+	on, _ := v.Value().(bool)
+	return err == nil && on
+}
+
+func (b *mtkBT) SetPower(on bool) error {
+	c, err := b.bus()
+	if err != nil {
+		return err
+	}
+	if !on {
+		if !b.running(c) {
+			btOn.Store(false)
+			return nil
+		}
+		c.Object(btDest, btAdapter).SetProperty("org.bluez.Adapter1.Powered", dbus.MakeVariant(false))
+		err := b.call(c, "/", "com.kobo.bluetooth.BluedroidManager1.Off", 15*time.Second)
+		btOn.Store(false)
+		return err
+	}
+	// The first call starts the daemon; give it time to come up.
+	if err := b.call(c, "/", "com.kobo.bluetooth.BluedroidManager1.On", 25*time.Second); err != nil {
+		return err
+	}
+	var last error
+	for i := 0; i < 10; i++ { // the adapter object appears a moment after On
+		last = c.Object(btDest, btAdapter).SetProperty("org.bluez.Adapter1.Powered", dbus.MakeVariant(true))
+		if last == nil && b.Powered() {
+			btOn.Store(true)
+			b.registerAgent(c)
+			return nil
+		}
+		time.Sleep(time.Second)
+	}
+	if last == nil {
+		last = errors.New("the adapter did not power on")
+	}
+	return last
+}
+
+func (b *mtkBT) Devices() ([]BTDev, error) {
+	c, err := b.bus()
+	if err != nil {
+		return nil, err
+	}
+	var objs map[dbus.ObjectPath]map[string]map[string]dbus.Variant
+	if err := c.Object(btDest, "/").Call("org.freedesktop.DBus.ObjectManager.GetManagedObjects", 0).Store(&objs); err != nil {
+		return nil, err
+	}
+	var out []BTDev
+	for path, ifs := range objs {
+		if !strings.HasPrefix(string(path), string(btAdapter)+"/dev_") {
+			continue
+		}
+		props, ok := ifs["org.bluez.Device1"]
+		if !ok {
+			continue
+		}
+		d := BTDev{Path: string(path)}
+		str := func(k string) string { s, _ := props[k].Value().(string); return s }
+		flag := func(k string) bool { v, _ := props[k].Value().(bool); return v }
+		d.Name, d.Addr, d.Icon = str("Name"), str("Address"), str("Icon")
+		if d.Name == "" {
+			d.Name = str("Alias")
+		}
+		if d.Name == d.Addr || strings.ReplaceAll(d.Name, "-", ":") == d.Addr {
+			d.Name = "" // BlueZ's stand-in alias for a device with no name
+		}
+		if d.Icon == "" { // mtkbtd gives no icon; the class of device says what it is
+			class, _ := props["Class"].Value().(uint32)
+			switch (class >> 8) & 0x1f {
+			case 4:
+				d.Icon = "audio-card"
+			case 5:
+				d.Icon = "input-mouse"
+				if (class>>6)&1 == 1 {
+					d.Icon = "input-keyboard"
+				}
+			case 2:
+				d.Icon = "phone"
+			case 1:
+				d.Icon = "computer"
+			}
+		}
+		d.Paired, d.Connected = flag("Paired"), flag("Connected")
+		out = append(out, d)
+	}
+	return out, nil
+}
+
+func (b *mtkBT) Scan(on bool) error {
+	c, err := b.bus()
+	if err != nil {
+		return err
+	}
+	m := "org.bluez.Adapter1.StopDiscovery"
+	if on {
+		m = "org.bluez.Adapter1.StartDiscovery"
+	}
+	return b.call(c, btAdapter, m, 10*time.Second)
+}
+
+func (b *mtkBT) Pair(path string) error {
+	c, err := b.bus()
+	if err != nil {
+		return err
+	}
+	b.registerAgent(c)
+	p := dbus.ObjectPath(path)
+	b.call(c, btAdapter, "org.bluez.Adapter1.StopDiscovery", 5*time.Second) // pairing while scanning is flaky
+	if err := b.call(c, p, "org.bluez.Device1.Pair", 45*time.Second); err != nil &&
+		!strings.Contains(err.Error(), "AlreadyExists") {
+		return err
+	}
+	c.Object(btDest, p).SetProperty("org.bluez.Device1.Trusted", dbus.MakeVariant(true))
+	return b.call(c, p, "org.bluez.Device1.Connect", 30*time.Second)
+}
+
+func (b *mtkBT) Connect(path string) error {
+	c, err := b.bus()
+	if err != nil {
+		return err
+	}
+	return b.call(c, dbus.ObjectPath(path), "org.bluez.Device1.Connect", 30*time.Second)
+}
+
+func (b *mtkBT) Disconnect(path string) error {
+	c, err := b.bus()
+	if err != nil {
+		return err
+	}
+	return b.call(c, dbus.ObjectPath(path), "org.bluez.Device1.Disconnect", 15*time.Second)
+}
+
+func (b *mtkBT) Forget(path string) error {
+	c, err := b.bus()
+	if err != nil {
+		return err
+	}
+	return b.call(c, btAdapter, "org.bluez.Adapter1.RemoveDevice", 15*time.Second, dbus.ObjectPath(path))
+}
+
+// ---- pairing agent: the daemon asks us how to answer a pairing request.
+
+type btAgentObj struct{}
+
+func notice(format string, args ...any) {
+	msg := fmt.Sprintf(format, args...)
+	log.Printf("bt agent: %s", msg)
+	if f := btNotice; f != nil {
+		f(msg)
+	}
+}
+
+func (btAgentObj) Release() *dbus.Error { return nil }
+func (btAgentObj) Cancel() *dbus.Error  { return nil }
+func (btAgentObj) RequestPinCode(dev dbus.ObjectPath) (string, *dbus.Error) {
+	notice("If the device asks for a PIN, enter 0000.")
+	return "0000", nil
+}
+func (btAgentObj) DisplayPinCode(dev dbus.ObjectPath, pin string) *dbus.Error {
+	notice("Type %s on the keyboard, then press Enter.", pin)
+	return nil
+}
+func (btAgentObj) RequestPasskey(dev dbus.ObjectPath) (uint32, *dbus.Error) {
+	notice("If the device asks for a passkey, enter 000000.")
+	return 0, nil
+}
+func (btAgentObj) DisplayPasskey(dev dbus.ObjectPath, passkey uint32, entered uint16) *dbus.Error {
+	notice("Type %06d on the keyboard, then press Enter.", passkey)
+	return nil
+}
+func (btAgentObj) RequestConfirmation(dev dbus.ObjectPath, passkey uint32) *dbus.Error {
+	notice("Pairing code %06d — accepted here; confirm it on the other device if it asks.", passkey)
+	return nil
+}
+func (btAgentObj) RequestAuthorization(dev dbus.ObjectPath) *dbus.Error { return nil }
+func (btAgentObj) AuthorizeService(dev dbus.ObjectPath, uuid string) *dbus.Error {
+	return nil
+}
+
+func (b *mtkBT) registerAgent(c *dbus.Conn) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.agent {
+		return
+	}
+	if err := c.Export(btAgentObj{}, btAgent, "org.bluez.Agent1"); err != nil {
+		log.Printf("bt: export agent: %v", err)
+		return
+	}
+	mgr := c.Object(btDest, "/org/bluez")
+	if err := mgr.Call("org.bluez.AgentManager1.RegisterAgent", 0, btAgent, "KeyboardDisplay").Err; err != nil {
+		log.Printf("bt: register agent: %v", err)
+		return
+	}
+	if err := mgr.Call("org.bluez.AgentManager1.RequestDefaultAgent", 0, btAgent).Err; err != nil {
+		log.Printf("bt: default agent: %v", err)
+	}
+	b.agent = true
+	log.Printf("bt: pairing agent registered")
+}

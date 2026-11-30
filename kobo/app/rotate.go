@@ -5,6 +5,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 // Rotation. The canvas can be turned in quarter-turns from upright; the whole
@@ -106,3 +107,7 @@ func (a *App) rotateTick() {
 // upside down, or with that edge at the bottom, the button that was "back"
 // is now the lower / right-hand one, so the two swap.
 func buttonsFlipped(turn int) bool { return turn == 2 || turn == 3 }
+
+// wallNow is the time without its monotonic reading, so that differences
+// count time the device spent dozing or asleep (the monotonic clock stops).
+func wallNow() time.Time { return time.Now().Round(0) }

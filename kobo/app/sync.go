@@ -319,7 +319,7 @@ func (a *App) StartSync(announce bool) {
 		a.Async <- func() {
 			a.syncing = false
 			wifiTouch()
-			a.LastSync, a.LastSyncErr = time.Now(), err
+			a.LastSync, a.LastSyncErr = wallNow(), err
 			if err != nil {
 				log.Printf("sync: failed: %v", err)
 				if announce {

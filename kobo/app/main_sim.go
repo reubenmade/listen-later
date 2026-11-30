@@ -177,6 +177,9 @@ func main() {
 	d.Snap("control-confirm")
 	tap(632, 1400) // outside the panel closes it
 	d.Snap("control-closed")
+	a.ShowModal(NewBTPanel(a))
+	d.Snap("bluetooth")
+	a.CloseModal()
 
 	// ---- rotation: annotate in portrait, turn the device, the ink follows
 	press(nextBtn)

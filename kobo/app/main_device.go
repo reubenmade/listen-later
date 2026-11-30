@@ -3,6 +3,7 @@
 package main
 
 import (
+	"fmt"
 	"image"
 	"os"
 	"path/filepath"
@@ -40,7 +41,7 @@ type handler struct {
 }
 
 func (h *handler) Start() {
-	h.app.Push(NewPager()) // Push renders + refreshes
+	h.app.Push(NewPager())           // Push renders + refreshes
 	h.lastTick = time.Now().Round(0) // wall clock: counts time spent dozing
 	h.syncAt = time.Now().Add(4 * time.Second)
 }
@@ -51,7 +52,7 @@ func (h *handler) Start() {
 // status bar clock right.)
 func (h *handler) CanLightSleep() bool {
 	a := h.app
-	return a.modal == nil && !a.touching && pendingTurn < 0 && !a.syncing &&
+	return a.modal == nil && !a.touching && pendingTurn < 0 && !a.syncing && !btOn.Load() &&
 		!wifiBusy.Load() && h.syncAt.IsZero() && a.top() != nil
 }
 
@@ -82,7 +83,7 @@ func (h *handler) Step() {
 	// Sync on launch and after every wake. Suspend freezes this loop, so a
 	// wall-clock gap between two Steps means we just woke; give the radio a
 	// few seconds to come back first.
-	now := time.Now()
+	now := wallNow()
 	if !h.lastStep.IsZero() && now.Unix()-h.lastStep.Unix() > 20 {
 		wifiTouch() // just woke: give the radio its grace period again
 		// Raising the radio costs battery, so a quick look at the device
@@ -108,7 +109,7 @@ func (h *handler) Step() {
 	// Keep the status bar clock/battery fresh without disturbing whatever
 	// the user is doing.
 	if time.Since(h.lastTick) >= 30*time.Second {
-		h.lastTick = time.Now().Round(0) // wall clock: counts time spent dozing
+		h.lastTick = time.Now().Round(0)                        // wall clock: counts time spent dozing
 		if a.modal == nil && a.top() != nil && !a.immersive() { // nothing to update while it's hidden
 			a.top().Render(a)
 			a.D.Refresh(image.Rect(0, 0, a.W, StatusBarH), RefreshAuto)
@@ -140,6 +141,10 @@ func (h *handler) ExitScreen(c *image.RGBA) {
 
 func main() {
 	base := "/mnt/onboard/.adds/listenlater"
+	if len(os.Args) > 1 && os.Args[1] == "bttest" {
+		btSelfTest() // `listenlater bttest` over ssh: exercise the backend, no UI
+		return
+	}
 	if len(os.Args) > 1 {
 		base = os.Args[1]
 	}
@@ -174,4 +179,29 @@ func main() {
 		app.OnSleep = rt.RequestSleep
 		return &handler{rt: rt, app: app}
 	})
+}
+
+// btSelfTest powers the adapter on, scans briefly, prints what it sees by
+// kind (no names or addresses), and powers it off again.
+func btSelfTest() {
+	fmt.Println("powered at start:", BT.Powered())
+	t0 := time.Now()
+	fmt.Println("power on:", BT.SetPower(true), "in", time.Since(t0).Round(time.Millisecond), "-> powered:", BT.Powered())
+	fmt.Println("scan start:", BT.Scan(true))
+	time.Sleep(8 * time.Second)
+	devs, err := BT.Devices()
+	fmt.Println("scan stop:", BT.Scan(false))
+	named, paired := 0, 0
+	kinds := map[string]int{}
+	for _, d := range devs {
+		if d.Name != "" {
+			named++
+		}
+		if d.Paired {
+			paired++
+		}
+		kinds[d.Icon]++
+	}
+	fmt.Printf("devices: %d (err %v), named %d, paired %d, by icon %v\n", len(devs), err, named, paired, kinds)
+	fmt.Println("power off:", BT.SetPower(false), "-> powered:", BT.Powered())
 }

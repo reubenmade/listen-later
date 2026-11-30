@@ -75,13 +75,13 @@ const idleCap = 3 * time.Minute
 func (p *Pager) startSession(a *Article, pg int) {
 	lo, hi := a.wordSpan(pg)
 	b := a.blockAt(pg)
-	now := time.Now()
+	now := wallNow()
 	p.sess = &readSession{art: a, start: now, last: now, wordLo: lo, wordHi: hi, blockLo: b, blockHi: b}
 }
 
 // tick accounts for the time since the last page turn and extends the span.
 func (s *readSession) tick(pg int, turned bool) {
-	now := time.Now()
+	now := wallNow()
 	gap := now.Sub(s.last)
 	if gap > idleCap {
 		gap = idleCap
@@ -517,7 +517,7 @@ func (p *Pager) Key(a *App, e KeyEvent) {
 		return
 	}
 	if e.Press {
-		p.down[e.Code] = time.Now()
+		p.down[e.Code] = wallNow()
 		return
 	}
 	held := time.Duration(0)

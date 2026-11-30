@@ -106,6 +106,27 @@ device and agent tokens.
   dashboard <-> queue cover.
 - **Queue redesign**: four options mocked up for the user (state / source /
   time budget / topic); nothing built — waiting on a choice.
+- **Light sleep** (`cfg.LightSleepSec`, 4 s under reubenOS; `light_sleep_sec
+  = 0` in config.cfg turns it off): after 4 s without input on any screen
+  with nothing open, the kit suspends (`mem`, state-extended 0) and the
+  touchscreen, pen, page buttons, tilt sensor or power button wake it; the
+  screen keeps its image and the frontlight stays on. Verified on the device:
+  dozes of 59 s ending on the RTC, taps wake it and the waking tap is
+  delivered. It wakes at least once a minute (clock, housekeeping) and in
+  time for the sleep-screen auto-sleep. NOT done while charging, with Wi-Fi
+  up ("Wi-Fi kept on" disables it entirely) or with Bluetooth on. The kernel
+  refuses for a few seconds after a screen update ("xon off timer pending");
+  the loop retries every 2 s. Battery saving NOT measured yet. Everything
+  that measures elapsed time across a doze must use wall-clock time
+  (`wallNow()`): Go's monotonic clock stops in suspend. Anything else on the
+  device (ssh agent, shell `sleep`) is frozen too — a detached script's
+  `sleep 150` took ten minutes.
+- **Bluetooth panel** (control center → Bluetooth; `app/bt*.go`, godbus):
+  on/off, scan, paired/nearby lists, pair (+trust +connect), connect,
+  disconnect, forget, and a pairing agent that shows PIN prompts. Verified on
+  the device via `listenlater bttest` over ssh: power on (0.7 s), scan (40
+  devices), power off. Pairing, the agent, HID keyboards reaching the app and
+  audio are NOT tested. A paired keyboard is not read by the app yet.
 - **Page swipe**: a finger swipe sideways turns the page at every level of
   the pager (left = on, right = back). Fingers only.
 - **Highlights**: drawn as one band per line (no seams between words). A tap

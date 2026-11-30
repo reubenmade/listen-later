@@ -111,7 +111,10 @@ func (cc *ControlCenter) Render(a *App) {
 	case in.WifiOn:
 		wifiSub = "auto · on"
 	}
-	btSub := "Kobo only"
+	btSub := "off"
+	if btOn.Load() {
+		btSub = "on"
+	}
 	autoSub := "off"
 	if AutoRotate {
 		autoSub = "on"
@@ -133,9 +136,9 @@ func (cc *ControlCenter) Render(a *App) {
 		{label: "Wi-Fi", sub: wifiSub, active: WifiKept(),
 			icon:  func(c *image.RGBA, cx, cy int, g uint8) { drawWifiIcon(c, cx, cy+16, 34, g, true) },
 			onTap: func() { cc.toggleWifi(a) }},
-		{label: "Bluetooth", sub: btSub,
+		{label: "Bluetooth", sub: btSub, active: btOn.Load(),
 			icon:  func(c *image.RGBA, cx, cy int, g uint8) { drawBTIcon(c, cx, cy, 30, g, false) },
-			onTap: func() { Toast(a, "Bluetooth is only available in Kobo mode for now") }},
+			onTap: func() { a.ShowModal(NewBTPanel(a)) }},
 		{label: "Sleep", sub: "now",
 			icon:  func(c *image.RGBA, cx, cy int, g uint8) { drawMoonIcon(c, cx, cy, 26, g) },
 			onTap: func() { a.CloseModal(); a.RequestSleep() }},
