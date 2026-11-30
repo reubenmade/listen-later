@@ -1683,7 +1683,7 @@ func (s *Article) openNoteEditor(a *App, h Highlight) {
 		})
 		a.ShowModal(pen)
 	}
-	if h.Note != nil && h.Note.Type == "text" {
+	if (h.Note != nil && h.Note.Type == "text") || (h.Note == nil && keyboardConnected()) {
 		openKb()
 	} else {
 		openPen()

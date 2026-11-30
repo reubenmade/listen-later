@@ -25,3 +25,6 @@ func (b *simBT) Pair(string) error         { return nil }
 func (b *simBT) Connect(string) error      { return nil }
 func (b *simBT) Disconnect(string) error   { return nil }
 func (b *simBT) Forget(string) error       { return nil }
+func (b *simBT) PlayTest() error           { return nil }
+
+func keyboardConnected() bool { return false }

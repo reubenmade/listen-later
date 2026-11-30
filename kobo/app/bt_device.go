@@ -6,11 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
+	"os"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/godbus/dbus/v5"
+	"github.com/reubenmade/kobo-pkm/kit"
 )
 
 // The Bluetooth backend: Kobo's mtkbtd over the system bus. The daemon is
@@ -269,4 +272,93 @@ func (b *mtkBT) registerAgent(c *dbus.Conn) {
 	}
 	b.agent = true
 	log.Printf("bt: pairing agent registered")
+}
+
+// ---- audio: mtkbtd exposes BlueALSA's PCM interface for a connected A2DP
+// device. Opening a PCM gives a pipe to write raw samples into; the daemon
+// does the encoding.
+
+func (b *mtkBT) PlayTest() error {
+	c, err := b.bus()
+	if err != nil {
+		return err
+	}
+	var pcms map[dbus.ObjectPath]map[string]dbus.Variant
+	if err := c.Object(btDest, "/org/bluealsa").Call("org.bluealsa.Manager1.GetPCMs", 0).Store(&pcms); err != nil {
+		return err
+	}
+	if len(pcms) == 0 {
+		return errors.New("no audio stream: connect headphones or a speaker first")
+	}
+	var path dbus.ObjectPath
+	var props map[string]dbus.Variant
+	for p, pr := range pcms {
+		path, props = p, pr
+		break
+	}
+	rate, _ := props["Sampling"].Value().(uint32)
+	chans, _ := props["Channels"].Value().(byte)
+	format, _ := props["Format"].Value().(uint16)
+	if rate == 0 {
+		rate = 44100
+	}
+	if chans == 0 {
+		chans = 2
+	}
+	log.Printf("bt audio: pcm %s rate=%d channels=%d format=%#x codec=%v", path, rate, chans, format, props["Codec"].Value())
+	var pcmFD, ctlFD dbus.UnixFD
+	if err := c.Object(btDest, path).Call("org.bluealsa.PCM1.Open", 0).Store(&pcmFD, &ctlFD); err != nil {
+		return fmt.Errorf("open stream: %w", err)
+	}
+	pcm := os.NewFile(uintptr(pcmFD), "bt-pcm")
+	ctl := os.NewFile(uintptr(ctlFD), "bt-pcm-ctl")
+	defer pcm.Close()
+	defer ctl.Close()
+
+	// three rising notes, 16-bit little-endian, a short fade on each
+	notes := []float64{523.25, 659.25, 783.99}
+	per := int(rate) * 35 / 100
+	buf := make([]byte, 0, per*len(notes)*int(chans)*2)
+	for _, hz := range notes {
+		for i := 0; i < per; i++ {
+			env := 1.0
+			if fade := per / 8; i < fade {
+				env = float64(i) / float64(fade)
+			} else if i > per-fade {
+				env = float64(per-i) / float64(fade)
+			}
+			v := int16(9000 * env * math.Sin(2*math.Pi*hz*float64(i)/float64(rate)))
+			for ch := 0; ch < int(chans); ch++ {
+				buf = append(buf, byte(v), byte(v>>8))
+			}
+		}
+	}
+	buf = append(buf, make([]byte, int(rate)/4*int(chans)*2)...) // a tail of silence so the end is not clipped
+	for off := 0; off < len(buf); {
+		n, err := pcm.Write(buf[off:min(off+4096, len(buf))])
+		if err != nil {
+			return fmt.Errorf("write audio: %w", err)
+		}
+		off += n
+	}
+	ctl.Write([]byte("Drain")) // wait for what was written to be played
+	ctl.SetReadDeadline(time.Now().Add(5 * time.Second))
+	ctl.Read(make([]byte, 32))
+	return nil
+}
+
+// ---- keyboards
+
+func keyboardConnected() bool { return kit.Keyboards.Load() > 0 }
+
+// startKeyboards forwards key presses from external keyboards to the app.
+func startKeyboards(a *App) {
+	ch := make(chan kit.KeyStroke, 64)
+	go kit.WatchKeyboards(func() bool { return btOn.Load() }, ch)
+	go func() {
+		for ks := range ch {
+			ks := ks
+			a.Async <- func() { a.TypeKey(ks.Text, ks.Key) }
+		}
+	}()
 }

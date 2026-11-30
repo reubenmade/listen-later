@@ -131,6 +131,41 @@ func (k *Keyboard) Render(a *App) {
 	}
 }
 
+// Type takes a key press from an external keyboard: text goes in, Enter
+// saves, Esc cancels.
+func (k *Keyboard) Type(a *App, text, key string) {
+	switch key {
+	case "enter":
+		a.CloseModal()
+		k.OnDone(strings.TrimSpace(k.Text))
+		return
+	case "esc":
+		a.CloseModal()
+		k.OnDone("")
+		return
+	case "backspace", "delete":
+		if r := []rune(k.Text); len(r) > 0 {
+			k.Text = string(r[:len(r)-1])
+		}
+	case "tab":
+		k.Text += "    "
+	case "":
+		k.Text += text
+	default:
+		return
+	}
+	c := a.D.Canvas()
+	fr := k.fieldRect(a)
+	FillRect(c, fr, 255)
+	StrokeRect(c, fr, 2, 0)
+	txt := k.Text
+	for Measure(Body, txt+"_") > fr.Dx()-20 && len(txt) > 0 {
+		txt = txt[1:]
+	}
+	DrawString(c, Body, txt+"_", fr.Min.X+10, fr.Min.Y+(fr.Dy()+Body.Asc)/2-4, 0)
+	a.D.Refresh(fr, RefreshPen)
+}
+
 // Touch fires on touch-DOWN (like a real keyboard) and issues exactly one
 // e-ink refresh per keystroke so fast typing can't back up the queue.
 func (k *Keyboard) Touch(a *App, t Touch) {

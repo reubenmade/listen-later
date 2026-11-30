@@ -114,6 +114,35 @@ device and agent tokens.
   6642c8f); until a sync after that deploy, "by type" and "by topic" show one
   "not catalogued" group. Simulator only so far; design reference:
   https://claude.ai/artifact/SdP7UrdzUKor7WSBYpvu7P
+- **Server curator** (listen-later `curator.py`, live): one Claude call over
+  the whole library + reading signals -> threads (ordered, names kept stable),
+  up to 7 "next" with reasons (stored as agent suggestions), up to 8 prune
+  proposals, a note. Runs in the background after a device sync (min gap 3 h;
+  when something changed, or daily) or `POST /api/kobo/curator/run`; status
+  at `GET /api/kobo/curator`. Results ride in `/api/kobo/sync`
+  (`threads` per document, `curator`, `suggestions`). First real runs:
+  45 documents -> 8 threads, 7 next, 4 prune, ~9.5k tokens in / 1.7k out.
+  Nothing is archived by the server: the device's "Review to drop" screen
+  sends `archive` (Drop) or a `keep` event the curator honours.
+- **Device side of the curator**: "Threads" door (falls back to shared topic
+  tags before the first run), the note on the desk, "Review to drop"
+  (`LvlPrune`). Sync must not delete `suggestions.json` / `curator.json`.
+- **External keyboards** (`kit/keyboard_linux.go`): while Bluetooth is on,
+  new `/dev/input/event*` keyboards are grabbed and their keys delivered via
+  `App.TypeKey` — into the text note editor (Enter saves, Esc cancels), else
+  arrows / space / page keys turn pages. With a keyboard connected a new note
+  opens typed. US layout only. NOT tested with a real keyboard.
+- **Bluetooth audio**: mtkbtd is A2DP source + AVRCP + HID host only — **no
+  HFP/HSP, so no microphone over Bluetooth with this stack**. Playback goes
+  through its BlueALSA interface (`/org/bluealsa`, `Manager1.GetPCMs`,
+  `PCM1.Open` -> two fds); the panel's "Test sound" writes a three-note chime.
+  NOT tested with real headphones.
+- **No ambient light sensor found**: I2C holds only the EPD PMICs (jd9930,
+  sy7636), the frontlight driver (lm3630a), the PMIC (bd71828), the touch
+  controller and the accelerometer; nothing in sysfs, dmesg or the device
+  tree. Nickel's binary contains AmbientLightManager, but that code is shared
+  with models that have one. Not excluded: a photodiode on one of the SoC's
+  ADC channels (untested).
 - **Chapter list**: tap the reader's footer line. Read / reading / ahead per
   chapter, counts of highlights, notes and pen marks, tap to jump.
 - **Margin notes make room**: a note whose stroke reaches further out than

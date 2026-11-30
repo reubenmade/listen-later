@@ -275,6 +275,38 @@ func (a *App) Dispatch(t Touch) {
 	a.dispatch(t)
 }
 
+// typer is a modal that takes typed text from an external keyboard.
+type typer interface {
+	Type(a *App, text, key string)
+}
+
+// TypeKey delivers one key press from an external keyboard: into the open
+// text editor if there is one; otherwise the arrow and page keys (and space)
+// turn pages, and Esc closes whatever is open.
+func (a *App) TypeKey(text, key string) {
+	if t, ok := a.modal.(typer); ok {
+		t.Type(a, text, key)
+		return
+	}
+	if a.modal != nil {
+		if key == "esc" {
+			a.CloseModal()
+		}
+		return
+	}
+	code := 0
+	switch {
+	case key == "right" || key == "down" || key == "pagedown" || text == " " || key == "enter":
+		code = 194
+	case key == "left" || key == "up" || key == "pageup" || key == "backspace":
+		code = 193
+	}
+	if code != 0 {
+		a.DispatchKey(KeyEvent{Code: code, Press: true})
+		a.DispatchKey(KeyEvent{Code: code, Press: false})
+	}
+}
+
 // topTapper lets a screen claim taps along the top edge (the reader hides
 // the status bar and uses that tap to bring it back).
 type topTapper interface {

@@ -176,6 +176,8 @@ func main() {
 		LoadLibrary(filepath.Join(base, "data"), store)
 		rt.SetTurn(LoadRotation(filepath.Join(base, "data"))) // before the first paint
 		app := NewApp(kitDisplay{rt}, store)
+		startKeyboards(app)
+		btOn.Store(BT.Powered()) // Bluetooth may still be on from before a restart
 		app.OnSleep = rt.RequestSleep
 		return &handler{rt: rt, app: app}
 	})

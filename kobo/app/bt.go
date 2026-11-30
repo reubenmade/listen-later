@@ -32,6 +32,7 @@ type btBackend interface {
 	Connect(path string) error
 	Disconnect(path string) error
 	Forget(path string) error
+	PlayTest() error // a short chime through the connected headphones / speaker
 }
 
 var (
@@ -164,6 +165,16 @@ func (p *BTPanel) repaint(a *App) {
 	a.D.Refresh(p.rect, RefreshAuto)
 }
 
+// anyAudio: something that can play sound is connected.
+func (p *BTPanel) anyAudio() bool {
+	for _, d := range p.devs {
+		if d.Connected && (d.Icon == "audio-card" || d.Icon == "audio-headset" || d.Icon == "audio-headphones") {
+			return true
+		}
+	}
+	return false
+}
+
 func (p *BTPanel) scanning() bool { return time.Now().Before(p.scanEnd) }
 
 func (p *BTPanel) startScan(a *App) {
@@ -227,6 +238,11 @@ func (p *BTPanel) Render(a *App) {
 			label = "Scanning…"
 		}
 		p.btns = append(p.btns, &Button{R: image.Rect(m+324, 130, m+624, 220), Label: label, OnTap: func() { p.startScan(a) }})
+	}
+	if p.powered && p.anyAudio() {
+		p.btns = append(p.btns, &Button{R: image.Rect(m+648, 130, m+948, 220), Label: "Test sound", OnTap: func() {
+			p.run(a, "Playing a test sound…", func() error { return BT.PlayTest() }, "Test sound played.")
+		}})
 	}
 	for _, b := range p.btns {
 		b.Draw(c)
