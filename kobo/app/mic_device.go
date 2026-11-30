@@ -391,3 +391,59 @@ func (c *micCapture) abandon() {
 	close(c.stop)
 	<-c.done
 }
+
+// bluetoothSleep runs as the device goes fully to sleep (cover, power button,
+// the auto-sleep timer): the microphone helper is stopped and Bluetooth is
+// switched off with its daemons, so nothing is left drawing power. It stays
+// off on waking until something asks for it again. Bounded: sleep must not
+// wait on a radio that will not answer.
+func bluetoothSleep() {
+	if m, ok := Mic.(*devMic); ok {
+		m.mu.Lock()
+		if m.warm != nil {
+			m.warm.Stop()
+			m.warm = nil
+		}
+		c, cmd := m.cap, m.cmd
+		m.cap, m.want, m.onState = nil, false, nil
+		m.send("quit")
+		m.mu.Unlock()
+		if c != nil {
+			go c.abandon()
+		}
+		if cmd != nil {
+			for i := 0; i < 20; i++ { // up to 2 s to leave cleanly
+				m.mu.Lock()
+				gone := m.cmd != cmd
+				m.mu.Unlock()
+				if gone {
+					break
+				}
+				time.Sleep(100 * time.Millisecond)
+			}
+			m.mu.Lock()
+			if m.cmd == cmd {
+				syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+			}
+			m.mu.Unlock()
+		}
+	}
+	if BT == nil || !(btOn.Load() || BT.Powered()) {
+		return
+	}
+	log.Printf("sleep: switching Bluetooth off")
+	done := make(chan struct{})
+	go func() {
+		if err := BT.SetPower(false); err != nil {
+			log.Printf("sleep: bluetooth off: %v", err)
+		}
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(6 * time.Second):
+		log.Printf("sleep: bluetooth did not answer — stopping its daemons")
+		shOut("killall mtkbtd btservice")
+	}
+	btOn.Store(false)
+}
