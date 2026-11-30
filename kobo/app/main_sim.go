@@ -91,8 +91,9 @@ func main() {
 	d.Snap("index-p2")
 	press(nextBtn)
 	d.Snap("index-p3")
-	press(prevBtn)
-	press(prevBtn)
+	for pg.top().Idx > 0 { // back to the first page (one more "back" would leave the list)
+		press(prevBtn)
+	}
 
 	// ---- open the first article, read, annotate
 	tap(mid(pg.hits[0].R)) // first document in the list

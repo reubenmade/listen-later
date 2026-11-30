@@ -515,6 +515,10 @@ func (p *Pager) lateral(a *App, dir int) {
 		next = clamp(next, 0, n-1) // inner levels clamp at their edges
 	}
 	if next == t.Idx {
+		// "back" on the first page of a list leaves the list
+		if dir < 0 && (t.Kind == LvlGroups || t.Kind == LvlPrune || t.Kind == LvlIndex) {
+			p.ascend(a)
+		}
 		return
 	}
 	from, hadChrome := t.Idx, p.chrome
@@ -632,6 +636,12 @@ func (p *Pager) Touch(a *App, t Touch) {
 		p.swiping = false
 	}
 
+	// the back button in a list's header
+	if k := top.Kind; (k == LvlGroups || k == LvlPrune || k == LvlIndex) &&
+		t.Kind == TouchUp && image.Pt(t.X, t.Y).In(queueBack) {
+		p.ascend(a)
+		return
+	}
 	switch top.Kind {
 	case LvlCategories:
 		switch top.Idx {

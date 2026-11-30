@@ -270,9 +270,24 @@ func fmtDur(mins int) string {
 
 // ---- shared drawing
 
-func queueHeader(c *image.RGBA, r image.Rectangle, title, right string) int {
+// queueBack is where the header's back button was last drawn (empty when the
+// screen has none): the pager turns a tap on it into "go up one level".
+var queueBack image.Rectangle
+
+func queueHeader(c *image.RGBA, r image.Rectangle, title, right string, back bool) int {
 	y := r.Min.Y + 34
-	DrawStringTop(c, H1, fitText(H1, title, r.Dx()-2*qM-Measure(Small, right)-40), r.Min.X+qM, y, 0)
+	x := r.Min.X + qM
+	queueBack = image.Rectangle{}
+	if back { // a boxed chevron left of the title
+		box := image.Rect(x, y+6, x+68, y+6+68)
+		StrokeRect(c, box, 2, 0)
+		cx, cy := box.Min.X+30, box.Min.Y+34
+		Line(c, cx+10, cy-16, cx-6, cy, 4, 0)
+		Line(c, cx-6, cy, cx+10, cy+16, 4, 0)
+		queueBack = box.Inset(-18)
+		x = box.Max.X + 24
+	}
+	DrawStringTop(c, H1, fitText(H1, title, r.Max.X-qM-x-Measure(Small, right)-40), x, y, 0)
 	if right != "" {
 		DrawStringTop(c, Small, right, r.Max.X-qM-Measure(Small, right), y+H1.Line-Small.Line-6, 90)
 	}
@@ -359,7 +374,7 @@ func RenderQueueCover(a *App, p *Pager, r image.Rectangle) []coverHit {
 		return a.Store.Progress[reading[i].ID].TS > a.Store.Progress[reading[j].ID].TS
 	})
 
-	y := queueHeader(c, r, "Reading", fmt.Sprintf("%d to read  ·  %s", toRead, fmtDur(minsLeft)))
+	y := queueHeader(c, r, "Reading", fmt.Sprintf("%d to read  ·  %s", toRead, fmtDur(minsLeft)), false)
 
 	if curation.Note != "" { // the curator's read on how it is going
 		yn := WrapDrawMax(c, Small, curation.Note, x0, y, x1-x0, 0, 4)
@@ -474,7 +489,7 @@ func RenderGroups(a *App, p *Pager, mode string, page int, r image.Rectangle) []
 	c := a.D.Canvas()
 	x0, x1 := r.Min.X+qM, r.Max.X-qM
 	groups := buildGroups(a.Store, mode)
-	y := queueHeader(c, r, modeTitle(mode), plural(len(groups), "group"))
+	y := queueHeader(c, r, modeTitle(mode), plural(len(groups), "group"), true)
 	HLine(c, x0, x1, y, 2, 0)
 	y += 18
 	if len(groups) == 0 {
@@ -532,7 +547,7 @@ func RenderIndexPage(a *App, pi int, r image.Rectangle) []indexHit {
 			title = strings.ToUpper(title[:1]) + title[1:]
 		}
 	}
-	y := queueHeader(c, r, title, plural(shownCount(), "document"))
+	y := queueHeader(c, r, title, plural(shownCount(), "document"), true)
 
 	// one filter line: which reading state
 	indexChips = nil
@@ -600,7 +615,7 @@ func RenderPrune(a *App, p *Pager, page int, r image.Rectangle) []coverHit {
 	c := a.D.Canvas()
 	x0, x1 := r.Min.X+qM, r.Max.X-qM
 	list := pruneList(a.Store)
-	y := queueHeader(c, r, "Review to drop", plural(len(list), "suggestion"))
+	y := queueHeader(c, r, "Review to drop", plural(len(list), "suggestion"), true)
 	HLine(c, x0, x1, y, 2, 0)
 	y += 18
 	if len(list) == 0 {
