@@ -79,6 +79,13 @@ limiter = Limiter(
 # Initialize database
 db = Database()
 
+# Kobo (reubenOS) sync API: device-facing article queue + annotation sync.
+# Exempt from the general rate limit — a sync is a burst of small requests
+# from one authenticated device.
+import kobo_sync
+kobo_sync.init_app(app, db)
+limiter.exempt(kobo_sync.bp)
+
 # Initialize feed generator
 feed_gen = PodcastFeedGenerator(Config.BASE_URL)
 
