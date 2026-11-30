@@ -34,6 +34,11 @@ type Config struct {
 	// "1" is KOReader's deeper suspend — only cover/power wake. "skip" leaves it.
 	StateExtended string
 
+	// AutoSleepMin suspends after this many minutes without a touch or key
+	// (0 = never). Never while charging: the MTK kernel hangs on suspend then.
+	AutoSleepMin int
+	AutoSleepSet bool // auto_sleep_min was given explicitly
+
 	// Safety.
 	DeadmanMin int // auto-exit after N minutes; 0 disables
 	// CornerTaps consecutive taps in a top corner exit the app (default 3).
@@ -112,6 +117,10 @@ func (c *Config) Set(k, v string) {
 		c.WakeGPIO = truthy(v)
 	case "state_extended":
 		c.StateExtended = v
+	case "auto_sleep_min":
+		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
+			c.AutoSleepMin, c.AutoSleepSet = n, true
+		}
 	case "corner_taps":
 		if n, err := strconv.Atoi(v); err == nil && n >= 3 {
 			c.CornerTaps = n

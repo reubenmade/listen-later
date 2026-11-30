@@ -102,18 +102,18 @@ func (cc *ControlCenter) Render(a *App) {
 
 	// tiles
 	in := cc.info
-	wifiSub := "off"
+	wifiSub := "auto · off"
 	switch {
-	case in.WifiBusy:
+	case wifiBusy.Load():
 		wifiSub = "working…"
-	case in.WifiOn && in.SSID != "":
-		wifiSub = in.SSID
+	case WifiKept():
+		wifiSub = "kept on till " + wifiKeepUntil.Format("15:04")
 	case in.WifiOn:
-		wifiSub = "on"
+		wifiSub = "auto · on for sync"
 	}
 	btSub := "Kobo mode only"
 	cc.tiles = []tile{
-		{label: "Wi-Fi", sub: wifiSub, active: in.WifiOn && !in.WifiBusy,
+		{label: "Wi-Fi", sub: wifiSub, active: WifiKept(),
 			icon:  func(c *image.RGBA, cx, cy int, g uint8) { drawWifiIcon(c, cx, cy+16, 34, g, true) },
 			onTap: func() { cc.toggleWifi(a) }},
 		{label: "Bluetooth", sub: btSub,
@@ -206,8 +206,10 @@ func (cc *ControlCenter) Render(a *App) {
 	y = 790
 	HLine(c, ccM, a.W-ccM, y, 2, 140)
 	y += 20
-	net := "Wi-Fi off"
-	if in.WifiOn {
+	net := "Wi-Fi off (comes on by itself to sync)"
+	if WifiKept() {
+		net = "Wi-Fi KEPT ON until " + wifiKeepUntil.Format("15:04") + " — drains battery; tap Wi-Fi to stop"
+	} else if in.WifiOn {
 		net = "Wi-Fi  " + in.SSID
 		if in.IP != "" {
 			net += "  ·  " + in.IP
@@ -344,25 +346,27 @@ func (cc *ControlCenter) Touch(a *App, t Touch) {
 	}
 }
 
-// toggleWifi flips the radio off the UI thread (it takes seconds either way)
-// and repaints when it lands.
+// toggleWifi switches between the two Wi-Fi modes: automatic (up only for a
+// sync) and kept on for a few hours (development). The radio itself moves off
+// the UI thread; the panel repaints when it lands.
 func (cc *ControlCenter) toggleWifi(a *App) {
-	if cc.info.WifiBusy {
+	if wifiBusy.Load() {
 		return
 	}
-	want := !cc.info.WifiOn
-	cc.info.WifiBusy = true
-	a.Render(RefreshAuto)
-	go func() {
-		SetWifi(want)
-		info := ReadSysInfo()
-		a.Async <- func() {
-			cc.info = info
-			if a.modal == Modal(cc) {
-				a.Render(RefreshAuto)
-			}
+	keep := !WifiKept()
+	setWifiKeep(keep)
+	repaint := func() {
+		cc.info = ReadSysInfo()
+		if a.modal == Modal(cc) {
+			a.Render(RefreshAuto)
 		}
-	}()
+	}
+	if keep && !WifiUp() {
+		wifiSet(a, true, repaint)
+	} else if !keep && WifiUp() {
+		wifiSet(a, false, repaint)
+	}
+	a.Render(RefreshAuto)
 }
 
 // fitText truncates s with an ellipsis to fit maxW.

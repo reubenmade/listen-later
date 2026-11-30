@@ -29,11 +29,12 @@ func (d kitDisplay) Refresh(r image.Rectangle, m RefreshMode) {
 }
 
 type handler struct {
-	rt       *kit.Runtime
-	app      *App
-	lastTick time.Time
-	lastStep time.Time // wall clock of the previous Step: a jump = we slept
-	syncAt   time.Time // next automatic sync (zero = none scheduled)
+	rt         *kit.Runtime
+	app        *App
+	lastTick   time.Time
+	lastStep   time.Time // wall clock of the previous Step: a jump = we slept
+	syncAt     time.Time // next automatic sync (zero = none scheduled)
+	lastPolicy time.Time
 }
 
 func (h *handler) Start() {
@@ -67,14 +68,21 @@ func (h *handler) Step() {
 	// few seconds to come back first.
 	now := time.Now()
 	if !h.lastStep.IsZero() && now.Unix()-h.lastStep.Unix() > 20 {
-		h.syncAt = now.Add(12 * time.Second)
+		wifiTouch() // just woke: give the radio its grace period again
+		// Raising the radio costs battery, so a quick look at the device
+		// doesn't sync; a wake after a real gap does.
+		if a.LastSync.IsZero() || now.Sub(a.LastSync) >= autoSyncEvery || a.LastSyncErr != nil {
+			h.syncAt = now.Add(6 * time.Second)
+		}
 	}
 	h.lastStep = now
 	if !h.syncAt.IsZero() && now.After(h.syncAt) {
 		h.syncAt = time.Time{}
-		if WifiUp() {
-			a.StartSync(false)
-		}
+		a.StartSync(false)
+	}
+	if now.Sub(h.lastPolicy) >= 10*time.Second {
+		h.lastPolicy = now
+		wifiPolicyTick(a)
 	}
 	if a.Quit {
 		a.Quit = false
@@ -133,6 +141,10 @@ func main() {
 	loadPonderAssets()
 	Sync = SyncConfig{Server: cfg.Str("server", ""), Token: cfg.Str("token", ""), Device: cfg.Str("device", "kobo")}
 	LoadReaderSettings(filepath.Join(base, "data"))
+	LoadWifiPolicy(filepath.Join(base, "data"))
+	if os.Getenv("REUBENOS") != "" && !cfg.AutoSleepSet {
+		cfg.AutoSleepMin = 10 // a main OS that never sleeps is a flat battery
+	}
 
 	kit.Run(cfg, base, func(rt *kit.Runtime) kit.Handler {
 		store := OpenStore(filepath.Join(base, "data"))

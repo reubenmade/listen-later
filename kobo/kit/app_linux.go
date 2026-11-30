@@ -253,6 +253,7 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 	corner := 0
 	W := fb.Bounds().Dx()
 	powerGrace := time.Now()
+	lastInput := time.Now() // for auto-sleep; the monotonic clock pauses in suspend
 
 	for {
 		beat()
@@ -262,6 +263,16 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 		if rt.sleepReq.Swap(false) {
 			doSleep()
 			powerGrace = time.Now().Add(3 * time.Second)
+			lastInput = time.Now()
+		}
+		if cfg.AutoSleepMin > 0 && time.Since(lastInput) >= time.Duration(cfg.AutoSleepMin)*time.Minute {
+			lastInput = time.Now()
+			if !isCharging() { // suspend is refused while charging; don't flash a sleep screen for nothing
+				log.Printf("auto-sleep: %d min without input", cfg.AutoSleepMin)
+				doSleep()
+				powerGrace = time.Now().Add(3 * time.Second)
+				lastInput = time.Now()
+			}
 		}
 	drain:
 		for {
@@ -269,6 +280,9 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 			case t, ok := <-touches:
 				if !ok {
 					exitClean("touch device lost")
+				}
+				if t.Kind != TouchHover {
+					lastInput = time.Now()
 				}
 				if t.Kind == TouchDown {
 					// 3 taps in a top corner exit — the corner set is closed
@@ -285,9 +299,11 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 				h.Touch(t)
 			case code := <-keys:
 				log.Printf("key: %d", code)
+				lastInput = time.Now()
 				if (code == KeyPower || code == KeyCoverClosed) && time.Now().After(powerGrace) {
 					doSleep()
 					powerGrace = time.Now().Add(3 * time.Second)
+					lastInput = time.Now()
 				} else {
 					h.Key(code)
 				}

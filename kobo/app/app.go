@@ -72,6 +72,12 @@ type App struct {
 	// Async carries results of off-thread work (Wi-Fi toggles) back to the UI
 	// thread; the device loop and the sim drain it.
 	Async chan func()
+	// Left-edge brightness swipe in progress (see Dispatch).
+	edge struct {
+		armed, active bool
+		y0, level0    int
+		down          Touch
+	}
 	// Sync state (see sync.go).
 	syncing     bool
 	LastSync    time.Time
@@ -190,7 +196,65 @@ func (a *App) DispatchKey(e KeyEvent) {
 }
 
 // Dispatch routes one touch to the modal (if open) or the top screen.
+// edgeW is the strip along the left edge that belongs to the frontlight.
+const edgeW = 64
+
+// edgeSwipe: drag up or down along the left edge to raise or lower the
+// frontlight. There is no ambient light sensor, so the light has to be
+// reachable without being able to see the screen — walk into a dark room,
+// swipe up the left edge, and it comes on. 4px per percent, in steps of 5.
+// A touch that doesn't travel is handed back to the screen as a normal tap.
+// Returns true when it consumed the event.
+func (a *App) edgeSwipe(t Touch) bool {
+	e := &a.edge
+	switch t.Kind {
+	case TouchDown:
+		e.armed, e.active = false, false
+		if a.modal != nil || t.X >= edgeW || t.Y < StatusBarH+statusTapSlop {
+			return false
+		}
+		lvl, ok := FrontlightPercent()
+		if !ok {
+			return false
+		}
+		e.armed, e.y0, e.level0, e.down = true, t.Y, lvl, t
+		return true
+	case TouchMove:
+		if !e.armed {
+			return false
+		}
+		if !e.active && abs(t.Y-e.y0) < 36 {
+			return true
+		}
+		e.active = true
+		lvl := clamp((e.level0+(e.y0-t.Y)/4)/5*5, 0, 100)
+		if cur, _ := FrontlightPercent(); lvl != cur {
+			SetFrontlight(lvl)
+		}
+		return true
+	case TouchUp:
+		if !e.armed {
+			return false
+		}
+		was := e.active
+		e.armed, e.active = false, false
+		if !was { // it was a tap on something near the edge: replay it
+			a.dispatch(e.down)
+			a.dispatch(t)
+		}
+		return true
+	}
+	return false
+}
+
 func (a *App) Dispatch(t Touch) {
+	if a.edgeSwipe(t) {
+		return
+	}
+	a.dispatch(t)
+}
+
+func (a *App) dispatch(t Touch) {
 	if a.modal == nil && t.Kind == TouchUp && HandleStatusBarTap(a, t) {
 		return
 	}

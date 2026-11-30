@@ -39,11 +39,16 @@ func DrawStatusBar(a *App) image.Rectangle {
 		// Bluetooth (always struck for now — it only works in Kobo mode)
 		drawWifiIcon(c, lx-46, 40, 24, 0, WifiUp())
 		drawBTIcon(c, lx-106, 28, 15, 0, false)
+		if WifiKept() { // the dev setting that must not be forgotten
+			DrawStringTop(c, Small, "wifi kept on", lx-140-Measure(Small, "wifi kept on"), 14, 0)
+		}
 	}
 
 	HLine(c, 0, a.W, r.Max.Y-2, 2, 140)
 	return r
 }
+
+func statusBarRect(a *App) image.Rectangle { return image.Rect(0, 0, a.W, StatusBarH) }
 
 // HandleStatusBarTap: a tap anywhere on the bar opens the control center.
 // Returns true if the tap was consumed.

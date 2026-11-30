@@ -309,19 +309,16 @@ func (a *App) StartSync(announce bool) {
 	a.syncing = true
 	dir := a.Store.dir
 	go func() {
-		// A manual sync with the radio off: bring it up for the sync, then
-		// put it back the way the user had it.
-		raised := false
-		if announce && !WifiUp() {
+		// The radio is normally off (wifipolicy.go): bring it up for the sync.
+		// The policy drops it again a little after we finish.
+		if !WifiUp() && wifiBusy.CompareAndSwap(false, true) {
 			SetWifi(true)
-			raised = true
+			wifiBusy.Store(false)
 		}
 		res, err := SyncNow(dir)
-		if raised {
-			SetWifi(false)
-		}
 		a.Async <- func() {
 			a.syncing = false
+			wifiTouch()
 			a.LastSync, a.LastSyncErr = time.Now(), err
 			if err != nil {
 				log.Printf("sync: failed: %v", err)

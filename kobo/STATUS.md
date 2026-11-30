@@ -58,6 +58,17 @@ device and agent tokens.
   finishes are recorded and pushed.
 - Index filters (to read / reading / finished / all, kind, length); a
   designed queue cover on the home stack.
+- **Auto-sleep**: suspends after 10 idle minutes (`auto_sleep_min` in
+  `config.cfg`; kit default is off, the app turns it on under reubenOS).
+  Never while charging.
+- **Wi-Fi policy** (`app/wifipolicy.go`): the radio is off by default and
+  raised only for a sync (launch, a wake after 30+ minutes, "Sync now"), then
+  dropped 90s later. The control center's Wi-Fi tile toggles "kept on" for
+  4 hours (development: ssh needs it), with a warning in the panel and
+  "wifi kept on" in the status bar while it lasts. With the radio down, the
+  USB cable is the dev channel.
+- **Frontlight without looking**: swipe up or down along the left edge
+  (64px strip) to raise or lower the light. There is no ambient light sensor.
 
 ### Server (listen-later)
 - `kobo_sync.py`: the one API every client uses — queue, article blocks,
@@ -135,9 +146,12 @@ device and agent tokens.
 
 ### Server
 - **Every push to listen-later's `main` deploys to production**, and the
-  deploy lags the push by several minutes. Probing "is the new version live?"
+  deploy lags the push by several minutes. The "Deploy to Server" Actions
+  runs sit at "queued" forever even though production does update (something
+  else pulls the new image), so their status says nothing — don't wait on it. Probing "is the new version live?"
   with a request that has side effects on the *old* version creates mess (a
-  duplicate book, here). Wait on the GitHub Actions run instead.
+  duplicate book, here). Make the request self-cleaning instead (check the reply, undo if the
+  old version answered).
 - **SQLite is shared by two web workers, the download worker and background
   threads.** Opening a write transaction and then doing anything that writes
   on another connection (parsing a document writes the parse cache) is a
@@ -165,6 +179,9 @@ device and agent tokens.
 ## 3. Unfinished / untested
 
 ### Never exercised on the device
+- **Auto-sleep, the Wi-Fi policy dropping the radio, and the edge swipe**
+  were built last and pushed with Wi-Fi "kept on"; none has been watched
+  working. The first auto-sleep will also be the first suspend as the main OS.
 - **Sleep/wake as the main OS** (the device was on USB all session; the kit
   will not suspend while charging). This also gates all battery numbers — the
   ledger has no discharging data yet.
@@ -201,15 +218,6 @@ device and agent tokens.
   "voice keyboard" means the phone records and the server transcribes, with
   the note appearing on the Kobo at its next sync — or pen notes transcribed
   by Claude on the server (strokes are already captured and pushed).
-- **Auto-sleep and Wi-Fi policy** (asked for 2026-11-30, not built). Today
-  the device only sleeps on the power button or cover, and Wi-Fi stays up
-  permanently because the dev loop needs it. Intended shape: suspend after N
-  idle minutes (no touch, key or page turn; never while charging — the MTK
-  kernel hangs); Wi-Fi off by default, raised only for a sync (launch, wake,
-  "Sync now") and dropped again; a "Keep Wi-Fi on (dev)" toggle in the control
-  center with a visible battery warning while it is on, auto-expiring after a
-  few hours. With Wi-Fi off, the USB cable is the dev channel. Use the battery
-  ledger to measure before/after.
 - **Handwriting to text, pen-mark commands, glosses** (Claude, server side).
 - **Obsidian export** (one-way, from the server's database).
 - **Simple native todos**, and the real dashboard (Google Calendar).
