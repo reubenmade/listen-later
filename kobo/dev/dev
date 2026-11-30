@@ -1,0 +1,455 @@
+#!/bin/sh
+# dev — the fast loop for the Kobo, over ssh/Wi-Fi. No cable, no eject, no
+# NickelMenu tap. Run it from anywhere:  ./dev/dev <command>
+#
+#   setup            one-time, over USB: install kobod (ssh agent) + menu entry
+#   run APP [-f]     build, push, (re)launch on the device; -f follows the log
+#   push APP         build + push only (NickelMenu launches pick it up)
+#   stop             end the dev session; Nickel comes back
+#   log [APP]        tail -f the app log
+#   shot [FILE]      screenshot the e-ink framebuffer to a PNG
+#   config [KEY VALUE [APP]]   show / set a key in an app's config.cfg on the device
+#   battery [HOURS|raw]   drain awake vs asleep per app+build (kit battery ledger)
+#   ssh [CMD...]     shell / one-off command on the device
+#   status           what is running, Wi-Fi, battery
+#   host [NAME|IP]   show / pin the device address (default kobo.local)
+#   agent-update     push a rebuilt kobod over ssh and restart it
+#   install-boot     start kobod at every boot (writes to the rootfs)
+#   usb [CMD...]     shell / command over the USB cable (no Wi-Fi needed). Every
+#                    other command also falls back to USB when Wi-Fi is down.
+#   os install       install reubenOS (boot selector + rcS hook); see os/
+#   os default app|nickel   what the device boots into
+#   os trial         reboot into the app once, auto-reverting if it's unreachable
+#   os status | sync | uninstall
+#
+# APP is a directory under experiments/. The first `run` takes the device over
+# from Nickel (Wi-Fi blips ~10s while the chip power-cycles); every run after
+# that is build → push → relaunch with Nickel staying dead.
+set -eu
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$HERE/.." && pwd)"
+STATE="$HERE/.state"
+ADDS="${KOBO_ADDS:-/mnt/onboard/.adds}"
+mkdir -p "$STATE"
+# macOS: never write AppleDouble ._files (they shadow real files on the Kobo's
+# vfat driver — see experiments/odyssey/deploy.sh).
+export COPYFILE_DISABLE=1
+
+if [ -n "${KOBO_HOST:-}" ]; then HOST="$KOBO_HOST"
+elif [ -s "$STATE/host" ]; then HOST="$(cat "$STATE/host")"
+else HOST=kobo.local; fi
+
+# One multiplexed connection for everything: after the first command each ssh
+# costs ~20ms instead of a full handshake. Keepalives make a connection that
+# died with the Wi-Fi fail in seconds, not minutes.
+#
+# Transport: Wi-Fi by default; the USB cable (ssh over the gadget serial port,
+# see kobod/usb_linux.go) when KOBO_USB=1 or when Wi-Fi doesn't answer and the
+# port is there. Everything below is transport-agnostic.
+USB_GLOB='/dev/cu.usbmodemros*'
+USE_USB="${KOBO_USB:-}"
+usb_port() { ls $USB_GLOB 2>/dev/null | head -1 || true; }
+ssh_opts() {
+    if [ -n "$USE_USB" ]; then
+        printf '%s\n' -o "ProxyCommand=python3 $HERE/usbproxy.py '$USB_GLOB'" \
+            -o ControlMaster=auto -o "ControlPath=$HOME/.ssh/cm-kobo-usb-%C" \
+            -o ControlPersist=15m -o ServerAliveInterval=5 -o ServerAliveCountMax=2 \
+            -o "UserKnownHostsFile=$STATE/known_hosts" -o StrictHostKeyChecking=accept-new \
+            -o HostKeyAlias=kobo -o BatchMode=yes -o LogLevel=ERROR
+        return
+    fi
+    printf '%s\n' -o ControlMaster=auto -o "ControlPath=$HOME/.ssh/cm-kobo-%C" \
+        -o ControlPersist=15m -o ConnectTimeout=5 \
+        -o ServerAliveInterval=3 -o ServerAliveCountMax=2 \
+        -o "UserKnownHostsFile=$STATE/known_hosts" -o StrictHostKeyChecking=accept-new \
+        -o HostKeyAlias=kobo -o BatchMode=yes -o LogLevel=ERROR -p "${KOBO_PORT:-22}"
+}
+kssh() {
+    # shellcheck disable=SC2046
+    ( IFS='
+'; exec ssh $(ssh_opts) "root@$HOST" "$@" )
+}
+drop_master() {
+    ( IFS='
+'; ssh $(ssh_opts) -O exit "root@$HOST" 2>/dev/null ) || true
+}
+die() { echo "dev: $*" >&2; exit 1; }
+now_ms() { perl -MTime::HiRes=time -e 'printf "%d", time*1000'; }
+
+need_device() {
+    kssh true 2>/dev/null && return 0
+    drop_master
+    kssh true 2>/dev/null && return 0
+    if [ -z "$USE_USB" ] && [ -n "$(usb_port)" ]; then
+        USE_USB=1
+        if kssh true 2>/dev/null || { drop_master; kssh true 2>/dev/null; }; then
+            echo "(Wi-Fi unreachable — using the USB cable)" >&2
+            return 0
+        fi
+        USE_USB=""
+    fi
+    die "can't reach root@$HOST (Wi-Fi) and no USB console answered.
+  - plug the Kobo into this Mac: with Nickel not running, USB just works
+  - device awake, Wi-Fi connected, and 'Dev SSH' tapped in NickelMenu since boot?
+  - first time: plug in over USB and run:  ./dev/dev setup
+  - mDNS flaky? pin the address:           ./dev/dev host <ip>"
+}
+
+wait_device() { # $1 = seconds
+    i=0
+    while [ "$i" -lt "$1" ]; do
+        kssh true 2>/dev/null && return 0
+        drop_master
+        sleep 1
+        i=$((i + 1))
+    done
+    return 1
+}
+
+MAIN_APP=listenlater # the reubenOS default app lives in app/, not experiments/
+app_dir() {
+    [ -n "${1:-}" ] || die "which app? ($MAIN_APP $(cd "$ROOT/experiments" && ls -d */ | tr -d / | tr '\n' ' '))"
+    if [ "$1" = "$MAIN_APP" ]; then echo "$ROOT/app"; return; fi
+    [ -f "$ROOT/experiments/$1/go.mod" ] || die "no such app: $1"
+    echo "$ROOT/experiments/$1"
+}
+
+# The OS layer (boot selector, session supervisor, nickel/wifi helpers) lives
+# on the rootfs so it never pins /mnt/onboard.
+ROS=/usr/local/reubenos
+os_sync() {
+    kssh "mkdir -p $ROS"
+    tar -C "$ROOT/os" --uid 0 --gid 0 -cf - boot.sh session.sh nickel.sh wifi.sh patch-rcs.sh |
+        kssh "tar -C $ROS -xf - && chmod +x $ROS/*.sh"
+}
+
+build_kobod() {
+    ( cd "$HERE" && mkdir -p build &&
+        GOOS=linux GOARCH=arm GOARM=7 CGO_ENABLED=0 go build -ldflags="-s -w" -o build/kobod ./kobod )
+    sed "s/@APP@/kobodev/g" "$ROOT/kit/scripts/restart-nickel.sh.tmpl" > "$HERE/build/restart-nickel.sh"
+}
+
+# Build id for the battery ledger: commit, plus "+" when the tree is dirty.
+BUILD_ID="$(cd "$ROOT" && git rev-parse --short HEAD 2>/dev/null || echo dev)$(cd "$ROOT" && git diff --quiet 2>/dev/null || echo +)"
+build_app() { # $1 app
+    dir="$(app_dir "$1")"
+    ( cd "$dir" && mkdir -p build &&
+        GOOS=linux GOARCH=arm GOARM=7 CGO_ENABLED=0 go build \
+            -ldflags="-s -w -X github.com/reubenmade/kobo-pkm/kit.Build=$BUILD_ID" -o "build/$1" . )
+    for f in run.sh restart-nickel.sh; do
+        if [ -f "$dir/$f" ]; then cp "$dir/$f" "$dir/build/$f"
+        else sed "s/@APP@/$1/g" "$ROOT/kit/scripts/$f.tmpl" > "$dir/build/$f"; fi
+    done
+}
+
+# Push everything an app needs. The binary goes up gzipped as APP.new (the
+# supervisor swaps it in); assets listed in the app's `deploy.files`
+# ("<glob> <dest dir>" per line) go up only when their size/mtime changed since
+# the last push to this device.
+push_app() { # $1 app
+    app="$1"; dir="$(app_dir "$app")"; base="$ADDS/$app"
+    stage="$STATE/stage-$app"; sums="$STATE/pushed-$app"
+    rm -rf "$stage"; mkdir -p "$stage"
+    cp "$dir/build/run.sh" "$dir/build/restart-nickel.sh" "$stage/"
+    : > "$sums.new"
+    if [ -f "$dir/deploy.files" ]; then
+        while read -r glob dest; do
+            case "$glob" in ''|'#'*) continue ;; esac
+            for f in "$dir"/$glob; do
+                [ -f "$f" ] || continue
+                line="$(stat -f '%m %z' "$f") $dest/$(basename "$f")"
+                echo "$line" >> "$sums.new"
+                if ! grep -qxF "$line" "$sums" 2>/dev/null; then
+                    mkdir -p "$stage/$dest"
+                    ln "$f" "$stage/$dest/" 2>/dev/null || cp "$f" "$stage/$dest/"
+                fi
+            done
+        done < "$dir/deploy.files"
+    fi
+    n=$(find "$stage" -type f | wc -l | tr -d ' ')
+    kssh "mkdir -p $base $ADDS/nm"
+    tar -C "$stage" --uid 0 --gid 0 -cf - . | kssh "tar -C $base -xf - && chmod +x $base/run.sh $base/restart-nickel.sh"
+    # Verified, synced, atomic: the binary lands as .new.tmp, is flushed to the
+    # card, checksummed against the local build, and only then renamed to .new
+    # (which is what the supervisor swaps in). FAT loses unsynced writes on a
+    # hard power-off — an unverified push once left a half-written binary that
+    # segfaulted at boot and dropped the device into Nickel.
+    sum="$(md5 -q "$dir/build/$app")"
+    gzip -1 -c "$dir/build/$app" | kssh "
+        gunzip -c > $base/$app.new.tmp && sync &&
+        [ \"\$(md5sum < $base/$app.new.tmp | cut -d' ' -f1)\" = $sum ] &&
+        chmod +x $base/$app.new.tmp && mv -f $base/$app.new.tmp $base/$app.new && sync" ||
+        die "push of $app failed verification on the device (binary NOT swapped in)"
+    for c in config.txt.example config.txt; do
+        [ -f "$dir/$c" ] && { kssh "[ -f $base/config.cfg ] || cat > $base/config.cfg" < "$dir/$c"; break; }
+    done
+    [ -f "$dir/nm-$app" ] && kssh "cat > $ADDS/nm/$app" < "$dir/nm-$app"
+    mv "$sums.new" "$sums"
+    rm -rf "$stage"
+    echo "$app" > "$STATE/last-app"
+    echo "pushed $app ($(du -h "$dir/build/$app" | cut -f1 | tr -d ' ') binary, $((n - 2)) asset file(s))"
+}
+
+cmd="${1:-help}"
+[ $# -gt 0 ] && shift
+
+case "$cmd" in
+setup)
+    KOBO="${1:-/Volumes/KOBOeReader}"
+    [ -d "$KOBO/.kobo" ] || die "no Kobo mounted at $KOBO (plug in + tap Connect)"
+    PUB=""
+    for k in "$HOME/.ssh/id_ed25519.pub" "$HOME/.ssh/id_ecdsa.pub" "$HOME/.ssh/id_rsa.pub"; do
+        [ -f "$k" ] && PUB="$PUB $k"
+    done
+    [ -n "$PUB" ] || die "no ssh public key in ~/.ssh (run ssh-keygen -t ed25519)"
+    echo "building kobod (arm)…"
+    build_kobod
+    DEST="$KOBO/.adds/kobodev"
+    mkdir -p "$DEST" "$KOBO/.adds/nm"
+    cp -X "$HERE/build/kobod" "$HERE/device/start.sh" "$DEST/"
+    # shellcheck disable=SC2086
+    cat $PUB > "$DEST/authorized_keys"
+    cp -X "$HERE/device/nm-kobodev" "$KOBO/.adds/nm/kobodev"
+    # cp -X isn't enough on FAT; sweep the AppleDouble sidecars we just made.
+    rm -f "$DEST"/._* "$KOBO/.adds/nm/._kobodev"
+    echo "installed to $DEST (authorized:$PUB)"
+    echo
+    echo "next:  diskutil eject '$KOBO'   → wait ~30s → connect Wi-Fi → NickelMenu → 'Dev SSH'"
+    echo "then:  ./dev/dev status"
+    ;;
+
+run)
+    app="${1:-}"; follow="${2:-}"
+    [ "$app" = "-f" ] && { app="${2:-}"; follow=-f; }
+    [ -n "$app" ] || app="$(cat "$STATE/last-app" 2>/dev/null || true)"
+    app_dir "$app" >/dev/null
+    t0=$(now_ms)
+    build_app "$app"
+    t1=$(now_ms)
+    need_device
+    kssh "[ -f $ROS/session.sh ]" || { echo "installing OS scripts…"; os_sync; }
+    push_app "$app"
+    t2=$(now_ms)
+    how="$(kssh "
+        S=/tmp/reubenos; mkdir -p \$S
+        if [ -f \$S/session.pid ] && kill -0 \$(cat \$S/session.pid) 2>/dev/null; then
+            echo $app > \$S/next
+            if [ -f \$S/app.pid ]; then
+                p=\$(cat \$S/app.pid)
+                kill -HUP \$p 2>/dev/null
+                i=0; while kill -0 \$p 2>/dev/null && [ \$i -lt 20 ]; do usleep 50000; i=\$((i+1)); done
+                kill -KILL \$p 2>/dev/null
+            fi
+            echo relaunch
+        elif pidof nickel >/dev/null; then
+            kobod detach /bin/sh $ROS/session.sh $app >/dev/null && echo takeover
+        else
+            echo busy
+        fi")"
+    t3=$(now_ms)
+    case "$how" in
+    relaunch)
+        echo "relaunched $app — build $((t1 - t0))ms, push $((t2 - t1))ms, restart $((t3 - t2))ms" ;;
+    takeover)
+        echo "taking over from Nickel (Wi-Fi power-cycles; back in ~10-40s)…"
+        drop_master
+        sleep 6
+        wait_device 60 || die "device didn't come back on Wi-Fi — check the screen; ./dev/dev status when it's back"
+        echo "dev session up — $app running. Subsequent runs are instant." ;;
+    busy)
+        die "Nickel is down but no dev session owns the device (app launched from NickelMenu?). Exit it on the device, then retry." ;;
+    *) die "unexpected reply from device: $how" ;;
+    esac
+    [ "$follow" = "-f" ] && exec kssh "tail -n 20 -f $ADDS/$app/log.log"
+    ;;
+
+push)
+    app="${1:-}"; app_dir "$app" >/dev/null
+    build_app "$app"
+    need_device
+    push_app "$app"
+    # Not running? Swap now so a NickelMenu launch gets the new build.
+    kssh "[ \"\$(cat /tmp/reubenos/app 2>/dev/null)\" = $app ] || mv -f $ADDS/$app/$app.new $ADDS/$app/$app"
+    ;;
+
+stop)
+    need_device
+    kssh '
+        S=/tmp/reubenos
+        if [ -f $S/app.pid ]; then rm -f $S/next; kill -TERM $(cat $S/app.pid); echo "stopping — Nickel restarting (~15s)"
+        else echo "no dev session running"; fi'
+    ;;
+
+log)
+    app="${1:-}"
+    need_device
+    [ -n "$app" ] || app="$(kssh 'cat /tmp/reubenos/app 2>/dev/null' || true)"
+    [ -n "$app" ] || app="$(cat "$STATE/last-app" 2>/dev/null || true)"
+    [ -n "$app" ] || die "which app?"
+    exec kssh "tail -n 40 -f $ADDS/$app/log.log"
+    ;;
+
+shot)
+    out="${1:-$STATE/shot.png}"
+    need_device
+    kssh "kobod shot" > "$out"
+    echo "$out"
+    ;;
+
+ssh)
+    if [ $# -eq 0 ]; then
+        ( IFS='
+'; exec ssh $(ssh_opts) -o BatchMode=no -t "root@$HOST" )
+    fi
+    kssh "$@"
+    ;;
+
+status)
+    need_device
+    kssh '
+        S=/tmp/reubenos
+        echo "host:    $(hostname) @ $(ifconfig wlan0 2>/dev/null | awk "/inet addr/{print substr(\$2,6)}")"
+        echo "fw:      $(cut -d, -f3 /mnt/onboard/.kobo/version 2>/dev/null)"
+        if pidof nickel >/dev/null; then echo "nickel:  running"; else echo "nickel:  down"; fi
+        if [ -f $S/session.pid ] && kill -0 $(cat $S/session.pid) 2>/dev/null; then
+            echo "session: $(cat $S/app 2>/dev/null) (pid $(cat $S/app.pid 2>/dev/null))"
+        else echo "session: none"; fi
+        echo "kobod:   $(readlink /proc/$(pidof kobod | cut -d" " -f1)/exe)"
+        for b in /sys/class/power_supply/*; do
+            [ -f $b/capacity ] && echo "battery: $(cat $b/capacity)% $(cat $b/status 2>/dev/null)"
+        done
+        echo "uptime: $(uptime)"'
+    ;;
+
+config)
+    # dev config KEY VALUE [APP]  — set one key in an app's config.cfg on the
+    # device (default app: the reubenOS main app). `dev config` alone prints it.
+    app="${3:-$MAIN_APP}"
+    need_device
+    if [ $# -lt 2 ]; then kssh "cat $ADDS/$app/config.cfg"; exit 0; fi
+    kssh "cd $ADDS/$app && { grep -v '^$1[ =]' config.cfg; echo '$1 = $2'; } > config.cfg.new && mv config.cfg.new config.cfg && sync"
+    echo "$app: $1 set (takes effect on next launch: ./dev/dev run $app)"
+    ;;
+
+battery)
+    # Drain per app+build, awake vs asleep, from the kit's battery ledger.
+    # `dev battery 24` = last 24 hours; `dev battery raw` = the CSV itself.
+    need_device
+    if [ "${1:-}" = raw ]; then kssh "cat $ADDS/reubenos/battery.log"; exit 0; fi
+    kssh "cat $ADDS/reubenos/battery.1.log $ADDS/reubenos/battery.log 2>/dev/null" |
+        ( cd "$HERE" && go run ./batt ${1:+-hours "$1"} )
+    ;;
+
+host)
+    if [ $# -eq 0 ]; then echo "$HOST"
+    elif [ "$1" = "-" ]; then rm -f "$STATE/host"; echo "kobo.local"
+    else echo "$1" > "$STATE/host"; echo "$1"; fi
+    ;;
+
+agent-update)
+    build_kobod
+    need_device
+    gzip -1 -c "$HERE/build/kobod" | kssh "gunzip -c > /tmp/kobod.new && chmod +x /tmp/kobod.new"
+    kssh "mkdir -p $ADDS/kobodev && cat > $ADDS/kobodev/start.sh" < "$HERE/device/start.sh"
+    os_sync
+    # The restart outlives this connection: detach, then swap under the old pid.
+    kssh '
+        if [ -x /usr/local/kobodev/kobod ]; then EXE=/usr/local/kobodev/kobod; DIR=/usr/local/kobodev
+        else EXE=/tmp/kobod; DIR='"$ADDS"'/kobodev; cp /tmp/kobod.new $DIR/kobod; fi
+        /tmp/kobod.new detach /bin/sh -c "sleep 1; killall kobod; sleep 1; mv -f /tmp/kobod.new $EXE; $EXE serve -dir $DIR -usb -log $DIR/kobod.log -daemon" >/dev/null'
+    drop_master
+    sleep 3
+    wait_device 20 || die "agent didn't come back — tap 'Dev SSH' in NickelMenu"
+    echo "kobod updated"
+    ;;
+
+install-boot)
+    need_device
+    kssh '
+        set -e
+        K=/usr/local/kobodev
+        SRC=$(readlink /proc/$(pidof kobod | cut -d" " -f1)/exe)
+        mkdir -p $K
+        [ "$SRC" = $K/kobod ] || cp "$SRC" $K/kobod
+        chmod +x $K/kobod
+        cp '"$ADDS"'/kobodev/authorized_keys $K/authorized_keys
+        [ -f $K/hostkey ] || cp '"$ADDS"'/kobodev/hostkey $K/hostkey
+        # Same boot trigger as kfmon / nm-heal: the onboard loop device appearing.
+        echo "KERNEL==\"loop0\", ACTION==\"add\", RUN+=\"$K/kobod serve -dir $K -usb -log $K/kobod.log -daemon\"" > /etc/udev/rules.d/99-kobodev.rules
+        sync
+        echo "installed: $K + /etc/udev/rules.d/99-kobodev.rules (kobod now starts at boot)"
+        echo "remove with: rm -rf $K /etc/udev/rules.d/99-kobodev.rules"'
+    ;;
+
+os)
+    sub="${1:-status}"
+    need_device
+    case "$sub" in
+    install)
+        # Everything reubenOS needs on the rootfs + the rcS hook. Default app
+        # is $MAIN_APP; it must already be pushed (./dev/dev push $MAIN_APP).
+        kssh "[ -f $ADDS/$MAIN_APP/$MAIN_APP ]" || die "push the app first: ./dev/dev push $MAIN_APP"
+        os_sync
+        kssh "cat > $ADDS/nm/reubenos" < "$ROOT/os/nm-reubenos"
+        kssh "echo $MAIN_APP > $ROS/app; [ -f $ROS/default ] || echo nickel > $ROS/default; rm -f $ROS/boot-attempts; /bin/sh $ROS/patch-rcs.sh install"
+        echo "installed. boot default: $(kssh "cat $ROS/default")  —  ./dev/dev os trial   then   ./dev/dev os default app"
+        ;;
+    sync) os_sync; echo "os scripts synced" ;;
+    default)
+        case "${2:-}" in app|nickel) ;; *) die "usage: dev os default app|nickel" ;; esac
+        kssh "echo $2 > $ROS/default; rm -f $ROS/boot-attempts; sync"
+        echo "boot default: $2"
+        ;;
+    trial)
+        # Reboot into the app ONCE with a dead-man: unless we can reach the
+        # device over ssh and confirm within 150s, it flips the default back
+        # to Nickel and reboots itself.
+        kssh "echo app > $ROS/default; rm -f $ROS/boot-attempts; touch $ROS/trial; sync; kobod detach /bin/sh -c 'sleep 1; reboot' >/dev/null"
+        echo "rebooting into reubenOS (trial)…"
+        drop_master
+        sleep 20
+        if wait_device 110 && kssh "[ -f $ROS/default ] && ! pidof nickel >/dev/null && touch /tmp/reubenos/trial-ok"; then
+            echo "trial confirmed: booted straight into the app, Wi-Fi + ssh up. Default stays: app"
+        else
+            echo "trial NOT confirmed — the device will revert to Nickel by itself within ~3 min"
+            exit 1
+        fi
+        ;;
+    uninstall)
+        kssh "/bin/sh $ROS/patch-rcs.sh remove && rm -rf $ROS $ADDS/nm/reubenos"
+        echo "reubenOS boot hook removed (apps and kobod untouched)"
+        ;;
+    status)
+        kssh "
+            echo \"default:  \$(cat $ROS/default 2>/dev/null || echo '(not installed)')\"
+            echo \"app:      \$(cat $ROS/app 2>/dev/null)\"
+            echo \"attempts: \$(cat $ROS/boot-attempts 2>/dev/null || echo 0)\"
+            if grep -q reubenos /etc/init.d/rcS; then echo 'rcS:      patched'; else echo 'rcS:      stock'; fi
+            echo '--- boot.log'; tail -n 6 $ROS/boot.log 2>/dev/null
+            echo '--- session.log'; tail -n 8 $ADDS/reubenos/session.log 2>/dev/null"
+        ;;
+    *) die "usage: dev os install|sync|default app|nickel|trial|status|uninstall" ;;
+    esac
+    ;;
+
+usb)
+    # Force the cable: `dev usb` = shell, `dev usb CMD` = one-off command.
+    # Only available while Nickel is NOT running (kobod removes its USB
+    # gadget so Nickel's own "Connect" keeps working).
+    [ -n "$(usb_port)" ] || die "no USB console port ($USB_GLOB). Kobo plugged into this Mac? Nickel running (then USB belongs to Nickel)?"
+    USE_USB=1
+    if [ $# -eq 0 ]; then
+        ( IFS='
+'; exec ssh $(ssh_opts) -o BatchMode=no -t "root@$HOST" )
+    fi
+    kssh "$@"
+    ;;
+
+help|-h|--help)
+    sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'
+    ;;
+*)
+    die "unknown command: $cmd (try: ./dev/dev help)"
+    ;;
+esac

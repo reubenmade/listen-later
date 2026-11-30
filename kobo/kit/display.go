@@ -21,6 +21,12 @@ import "image"
 //   - DUFull   = DU,   full    — binary but flashed full.
 //   - GC16Part = GC16, partial — 16-grey, no flash (clean but leaves faint edges).
 //   - AutoFull = AUTO, full.
+//   - Color     = GCC16, partial — the colour (Kaleido) waveform without a
+//     flash; ghosts (unverified how badly), but doesn't blank-flicker every
+//     update. The only way to get saturated colour on this panel.
+//   - ColorFull = GCC16, full    — same waveform, forced full — flashes and
+//     clears ghosting, but blanks to black/white first. Use sparingly (e.g.
+//     once at startup), not per-frame.
 //
 // The one rule that matters: never issue a Refresh per input event. Draw into
 // the canvas freely, Refresh a bounded rect at most ~16 Hz, and do one settling
@@ -36,6 +42,8 @@ const (
 	RefreshDUFull
 	RefreshGC16Part
 	RefreshAutoFull
+	RefreshColor
+	RefreshColorFull
 )
 
 // Display is the render target — a framebuffer on device, PNG files in the sim.

@@ -1,3 +1,7 @@
 app/build/
 simout/
 *.log
+*.mp4
+.DS_Store
+build/
+dev/.state/

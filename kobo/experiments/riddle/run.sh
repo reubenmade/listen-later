@@ -9,7 +9,7 @@
 # NOTE: sickel is Kobo's watchdog daemon — killing nickel WITHOUT sickel
 # gets the device rebooted. List of victims comes from KOReader.
 BASE=/mnt/onboard/.adds/riddle
-LOG="$BASE/log.txt"
+LOG="$BASE/log.log"
 echo "$(date): opening the diary (nickel takeover)" >> "$LOG"
 sync
 

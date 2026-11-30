@@ -31,11 +31,22 @@ const (
 	TouchDown TouchKind = iota
 	TouchMove
 	TouchUp
+	TouchHover // pen in range but not touching (position only)
 )
 
 type Touch struct {
-	Kind TouchKind
-	X, Y int
+	Kind     TouchKind
+	X, Y     int
+	Pressure int  // 0..4096 normalized (0 when the device has no pressure axis)
+	Eraser   bool // pen tail eraser held
+	Button   bool // pen side button held
+}
+
+// KeyEvent is a physical-button press or release. Both edges are delivered
+// so screens can distinguish a short press from a long-press (ascend).
+type KeyEvent struct {
+	Code  int
+	Press bool
 }
 
 type Screen interface {
@@ -53,16 +64,44 @@ type App struct {
 	D       Display
 	W, H    int
 	Touches chan Touch
-	Keys    chan int // physical button key codes
+	Keys    chan KeyEvent // physical button press/release events
 	Store   *Store
 	stack   []Screen
 	modal   Modal
 	Quit    bool
+	// Async carries results of off-thread work (Wi-Fi toggles) back to the UI
+	// thread; the device loop and the sim drain it.
+	Async chan func()
+	// Sync state (see sync.go).
+	syncing     bool
+	LastSync    time.Time
+	LastSyncErr error
+	// OnSleep suspends the device (set by the device backend; nil in the sim).
+	OnSleep func()
+}
+
+// RequestSleep asks the backend to suspend, if it can.
+func (a *App) RequestSleep() {
+	if a.OnSleep != nil {
+		a.OnSleep()
+	}
+}
+
+// DrainAsync runs any posted UI-thread callbacks.
+func (a *App) DrainAsync() {
+	for {
+		select {
+		case f := <-a.Async:
+			f()
+		default:
+			return
+		}
+	}
 }
 
 // KeyScreen is implemented by screens that react to physical buttons.
 type KeyScreen interface {
-	Key(a *App, code int)
+	Key(a *App, e KeyEvent)
 }
 
 func NewApp(d Display, store *Store) *App {
@@ -72,7 +111,8 @@ func NewApp(d Display, store *Store) *App {
 		W:       b.Dx(),
 		H:       b.Dy(),
 		Touches: make(chan Touch, 64),
-		Keys:    make(chan int, 8),
+		Keys:    make(chan KeyEvent, 16),
+		Async:   make(chan func(), 8),
 		Store:   store,
 	}
 }
@@ -127,6 +167,21 @@ func (a *App) CloseModal() {
 	a.Render(RefreshAuto)
 }
 
+// DispatchKey routes one physical-button event. Shared by the device event
+// loop and the simulator (which injects events directly).
+func (a *App) DispatchKey(e KeyEvent) {
+	// Power button and sleep cover never get here on device: the kit runtime
+	// owns them (they suspend). Ignore the cover's other edge too.
+	if e.Code == 116 || e.Code == 35 || e.Code == 59 {
+		return
+	}
+	if a.modal == nil {
+		if h, ok := a.top().(KeyScreen); ok {
+			h.Key(a, e)
+		}
+	}
+}
+
 // Dispatch routes one touch to the modal (if open) or the top screen.
 func (a *App) Dispatch(t Touch) {
 	if a.modal == nil && t.Kind == TouchUp && HandleStatusBarTap(a, t) {
@@ -155,19 +210,8 @@ func (a *App) RunNoInitialRender() {
 				return
 			}
 			a.Dispatch(t)
-		case code := <-a.Keys:
-			// Nickel is dead while we run: the power button and sleep-cover
-			// sensor are ours to honour. Both exit -> run.sh revives Nickel.
-			if code == 116 || code == 35 || code == 59 {
-				log.Printf("app: power/cover key %d -> quit", code)
-				a.Quit = true
-				continue
-			}
-			if a.modal == nil {
-				if h, ok := a.top().(KeyScreen); ok {
-					h.Key(a, code)
-				}
-			}
+		case e := <-a.Keys:
+			a.DispatchKey(e)
 		case <-tick.C:
 			// Keep the status bar clock/battery fresh without disturbing
 			// whatever the user is doing.

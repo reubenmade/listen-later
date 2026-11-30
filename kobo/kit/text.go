@@ -8,6 +8,7 @@ import (
 
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/gofont/gobold"
+	"golang.org/x/image/font/gofont/gobolditalic"
 	"golang.org/x/image/font/gofont/goitalic"
 	"golang.org/x/image/font/gofont/gomono"
 	"golang.org/x/image/font/gofont/goregular"
@@ -34,6 +35,7 @@ var (
 	Body   Face
 	BodyIt Face
 	Bold   Face
+	BoldIt Face
 	Small  Face
 	Mono   Face // fixed-width, for values/code
 	Big    Face // oversized, for a headline number
@@ -66,6 +68,7 @@ func InitFonts() {
 	Body = mustFace(goregular.TTF, 38)
 	BodyIt = mustFace(goitalic.TTF, 38)
 	Bold = mustFace(gobold.TTF, 38)
+	BoldIt = mustFace(gobolditalic.TTF, 38)
 	Small = mustFace(goregular.TTF, 28)
 	Mono = mustFace(gomono.TTF, 34)
 	Big = mustFace(gobold.TTF, 84)
@@ -78,6 +81,42 @@ func NewFace(sizePx float64, bold bool) Face {
 		return mustFace(gobold.TTF, sizePx)
 	}
 	return mustFace(goregular.TTF, sizePx)
+}
+
+// NewStyledFace is NewFace with the italic axis too.
+func NewStyledFace(sizePx float64, bold, italic bool) Face {
+	switch {
+	case bold && italic:
+		return mustFace(gobolditalic.TTF, sizePx)
+	case bold:
+		return mustFace(gobold.TTF, sizePx)
+	case italic:
+		return mustFace(goitalic.TTF, sizePx)
+	}
+	return mustFace(goregular.TTF, sizePx)
+}
+
+// DrawTracked draws letterspaced uppercase-style text with the TOP at y
+// (track = extra px between glyphs) — the running-head idiom.
+func DrawTracked(c *image.RGBA, f Face, s string, x, y int, g uint8, track int) int {
+	cx := x
+	for _, ch := range s {
+		cx += DrawString(c, f, string(ch), cx, y+f.Asc, g) + track
+	}
+	return cx - x
+}
+
+// MeasureTracked is the width DrawTracked will use.
+func MeasureTracked(f Face, s string, track int) int {
+	w, n := 0, 0
+	for _, ch := range s {
+		w += Measure(f, string(ch)) + track
+		n++
+	}
+	if n > 0 {
+		w -= track
+	}
+	return w
 }
 
 // DrawString draws s with its baseline at y, returns the advance in pixels.

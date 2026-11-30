@@ -1,0 +1,24 @@
+# How to Unclench on Kobo — config. Copy to config.cfg next to the binary.
+# Everything is local: no network needed.
+
+# ---- device safety ----
+deadman_min = 0            # auto-exit after N minutes; 0 disables (it's a reader)
+
+# ---- touch calibration (see kobo-pkm FIELD-NOTES.md) ----
+# Libra Colour: digitizer axes transposed + Y mirrored.
+#swap = auto
+miry = 1
+#mirx = 0
+#rot = -1
+#touchdev = /dev/input/event1
+
+# ---- buttons ----
+# Flip if "next page" feels backwards in the hand you hold it with.
+swapbtn = 0
+
+# ---- pen ----
+pen_touch_min = 30
+input_debug = 0
+
+# ---- sleep ----
+state_extended = 0

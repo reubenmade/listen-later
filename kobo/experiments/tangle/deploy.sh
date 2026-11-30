@@ -30,7 +30,7 @@ cp build/run.sh "$DEST/run.sh"
 cp build/restart-nickel.sh "$DEST/restart-nickel.sh"
 chmod +x "$DEST/$APP" "$DEST/run.sh" "$DEST/restart-nickel.sh"
 # Don't clobber an existing (possibly calibrated) config.
-[ -f "$DEST/config.txt" ] || cp config.txt.example "$DEST/config.txt"
+[ -f "$DEST/config.cfg" ] || cp config.txt.example "$DEST/config.cfg"
 
 # NickelMenu entry alongside any existing ones.
 mkdir -p "$KOBO/.adds/nm"

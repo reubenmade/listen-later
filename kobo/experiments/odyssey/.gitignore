@@ -1,0 +1,5 @@
+/build/
+/simout/
+config.txt
+/assets/*.rgb
+/assets/preview.png

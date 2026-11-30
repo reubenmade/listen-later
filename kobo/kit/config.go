@@ -8,7 +8,7 @@ import (
 )
 
 // Config is the device/calibration/sleep configuration shared by every
-// experiment, parsed from a `key = value` config.txt next to the binary.
+// experiment, parsed from a `key = value` config.cfg next to the binary.
 // Experiment-specific keys land in Extra (accessed via Str/Int/Bool/Float),
 // so one parser serves the whole repo.
 type Config struct {
@@ -41,7 +41,7 @@ type Config struct {
 	Extra map[string]string
 }
 
-// DefaultConfig returns the baseline before config.txt is applied.
+// DefaultConfig returns the baseline before config.cfg is applied.
 func DefaultConfig() Config {
 	return Config{
 		Rot:           -1,
@@ -52,7 +52,7 @@ func DefaultConfig() Config {
 	}
 }
 
-// LoadConfig reads config.txt (missing file is fine — defaults stand).
+// LoadConfig reads config.cfg (missing file is fine — defaults stand).
 func LoadConfig(path string) Config {
 	cfg := DefaultConfig()
 	if f, err := os.Open(path); err == nil {

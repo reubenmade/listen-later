@@ -9,7 +9,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -55,6 +57,34 @@ func eviocgabs(code uint16) uintptr {
 
 func eviocgname(l int) uintptr {
 	return uintptr(2<<30 | uint32(l)<<16 | 0x45<<8 | 0x06)
+}
+
+// Pen telemetry, updated by the input loop (see PenStatus).
+var (
+	penSeen     atomic.Int64 // unix time of the last pen-in-range pulse
+	penBattCode atomic.Int64 // last battery key (41/42), 0 = none ever
+	penBattAt   atomic.Int64
+)
+
+// PenState is what the digitizer has told us about the stylus. The Kobo
+// Stylus 2 reports no charge level — only a low/ok signal — so "no warning"
+// is the best a healthy pen can show.
+type PenState struct {
+	LastSeen time.Time // zero = not seen since launch
+	BattKey  int       // 41 or 42 once the pen has sent a battery signal; 0 = never
+	BattAt   time.Time
+}
+
+func PenStatus() PenState {
+	var st PenState
+	if v := penSeen.Load(); v > 0 {
+		st.LastSeen = time.Unix(v, 0)
+	}
+	st.BattKey = int(penBattCode.Load())
+	if v := penBattAt.Load(); v > 0 {
+		st.BattAt = time.Unix(v, 0)
+	}
+	return st
 }
 
 type TouchReader struct {
@@ -278,7 +308,19 @@ func (t *TouchReader) Run(out chan<- Touch) {
 					keyLog.note("BTN_TOOL_PEN", code, val)
 				case 236: // pen-detect pulse on the Libra Colour elan
 					penDetect = val == 1
+					penSeen.Store(time.Now().Unix())
 					keyLog.note("pen-detect", code, val)
+				case 41, 42:
+					// Nickel's StylusManager learns "stylus battery low/ok"
+					// from key events on this device, and 41/42 are the only
+					// unexplained keys the elan advertises. Which is which is
+					// NOT yet observed (a healthy pen has never sent either) —
+					// record and log loudly so the first one decodes it.
+					if val == 1 {
+						penBattCode.Store(int64(code))
+						penBattAt.Store(time.Now().Unix())
+						log.Printf("input: PEN BATTERY KEY code=%d — note the pen's state to decode low vs ok", code)
+					}
 				default:
 					keyLog.note("key", code, val)
 				}
@@ -407,7 +449,12 @@ func (k *KeyReader) Close() {
 	k.f.Close()
 }
 
-// Run emits the evdev key code of each physical button press.
+// Run emits the evdev key code of each physical button press, and the
+// NEGATED code on release — so a handler can time a long-press (the page
+// buttons are the only physical input besides power, and "hold = go up a
+// level" is how the pager model gets a back gesture without a back key).
+// Autorepeats are dropped. Handlers that only care about presses can ignore
+// codes < 0.
 func (k *KeyReader) Run(out chan<- int) {
 	buf := make([]byte, 16*16)
 	logged := 0
@@ -425,8 +472,10 @@ func (k *KeyReader) Run(out chan<- int) {
 				logged++
 				log.Printf("keys[%s]: ev type=%d code=%d val=%d", k.name, typ, code, val)
 			}
-			if typ == evKey && val == 1 { // key press (not release/repeat)
+			if typ == evKey && val == 1 { // key press
 				out <- int(code)
+			} else if typ == evKey && val == 0 { // release
+				out <- -int(code)
 			}
 		}
 	}

@@ -1,4 +1,4 @@
-# Tangle on Kobo — config. Copy to config.txt next to the binary.
+# Tangle on Kobo — config. Copy to config.cfg next to the binary.
 # Only device/calibration/sleep keys matter here; Tangle needs no network.
 
 # ---- device safety ----

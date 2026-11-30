@@ -1,18 +1,20 @@
 package main
 
 import (
-	"fmt"
 	"image"
 	"image/color"
 	"log"
 	"strings"
+	"time"
 )
 
-// pageWord is a laid-out word carrying its global index in the article,
-// so highlight ranges survive re-pagination on other screen sizes.
+// pageWord is a laid-out word carrying its global index in the article
+// (so highlight ranges survive re-pagination) and its paragraph index
+// (so margin ink can anchor to the paragraph beside it).
 type pageWord struct {
 	Word
-	Idx int
+	Idx  int
+	Para int
 }
 
 type figPlace struct {
@@ -25,29 +27,42 @@ type page struct {
 	figs  []figPlace
 }
 
+// Article is a leaf level in the pager: the physical buttons page it,
+// dragging on text selects for highlighting, and pen strokes in the right
+// gutter become margin ink anchored to the nearest paragraph. There is no
+// tap-to-page and no on-screen nav — tap is reserved for the pager's
+// descend gesture, which a leaf ignores.
 type Article struct {
-	def    ArticleDef
-	pages  []page
-	cur    int
-	btns   []*Button
-	m      int // margin
-	textW  int
-	top    int // content area top
-	bottom int // content area bottom
+	def     ArticleDef
+	pages   []page
+	cur     int
+	m       int // left margin
+	gutterX int // left edge of the margin-ink gutter
+	textW   int
+	top     int // content area top
+	bottom  int // content area bottom
 
 	// active selection (word index range, -1 = none)
 	selAnchor int
 	selCur    int
 	dragging  bool
 	downAt    image.Point
+
+	// in-flight margin ink stroke (screen coords)
+	inkCur   [][2]int
+	inkLast  [2]int
+	inkDirty image.Rectangle
+	inkFlush time.Time
 }
 
 const figHeight = 420
+const gutterW = 210 // margin-ink gutter width
 
 func NewArticle(a *App, def ArticleDef) *Article {
 	s := &Article{def: def, m: 70, top: 150, selAnchor: -1, selCur: -1}
-	s.bottom = a.H - 130
-	s.textW = a.W - 2*s.m
+	s.bottom = a.H - ChromeH - 20
+	s.gutterX = a.W - gutterW - 20
+	s.textW = s.gutterX - s.m - 28
 	s.paginate(a)
 	return s
 }
@@ -88,7 +103,7 @@ func (s *Article) paginate(a *App) {
 					continue
 				}
 				for i := 0; i < n; i++ {
-					cur.words = append(cur.words, pageWord{words[i], gw})
+					cur.words = append(cur.words, pageWord{words[i], gw, pi})
 					gw++
 				}
 				taken += n
@@ -100,7 +115,7 @@ func (s *Article) paginate(a *App) {
 			}
 		} else {
 			for _, w := range words {
-				cur.words = append(cur.words, pageWord{w, gw})
+				cur.words = append(cur.words, pageWord{w, gw, pi})
 				gw++
 			}
 			y = endY + Body.Line/2
@@ -120,11 +135,19 @@ func (s *Article) paginate(a *App) {
 
 func (s *Article) Render(a *App) {
 	c := a.D.Canvas()
-	// header
+	// header: running head, newspaper style
 	DrawStatusBar(a)
-	DrawStringTop(c, H2, s.def.Title, s.m, StatusBarH+14, 0)
-	DrawStringTop(c, Small, fmt.Sprintf("page %d / %d", s.cur+1, len(s.pages)), a.W-s.m-200, StatusBarH+20, 60)
+	head := strings.ToUpper(s.def.Title)
+	DrawTracked(c, Small, head, s.m, StatusBarH+22, 70, 2)
+	by := strings.ToUpper(s.def.Byline)
+	DrawTracked(c, Small, by, a.W-s.m-MeasureTracked(Small, by, 2), StatusBarH+22, 110, 2)
 	HLine(c, s.m, a.W-s.m, StatusBarH+H2.Line+28, 3, 0)
+
+	// margin-ink gutter: a faint dotted rule marks where text ends and
+	// the writable margin begins
+	for y := s.top; y < s.bottom; y += 14 {
+		FillRect(c, image.Rect(s.gutterX-14, y, s.gutterX-13, y+6), 190)
+	}
 
 	p := s.pages[s.cur]
 	// figures first (words never overlap them)
@@ -168,48 +191,11 @@ func (s *Article) Render(a *App) {
 		}
 	}
 
-	// footer
-	HLine(c, s.m, a.W-s.m, s.bottom+20, 3, 0)
-	s.btns = []*Button{{
-		R: image.Rect(s.m, a.H-100, s.m+280, a.H-25), Label: "back",
-		OnTap: func() { a.Pop() },
-	}}
-	if s.cur > 0 {
-		s.btns = append(s.btns, &Button{
-			R: image.Rect(a.W-s.m-330, a.H-100, a.W-s.m-180, a.H-25), Label: "<",
-			OnTap: func() { s.cur--; a.Render(RefreshFull) },
-		})
-	}
-	if s.cur < len(s.pages)-1 {
-		s.btns = append(s.btns, &Button{
-			R: image.Rect(a.W-s.m-150, a.H-100, a.W-s.m, a.H-25), Label: ">", Bold: true,
-			OnTap: func() { s.cur++; a.Render(RefreshFull) },
-		})
-	}
-	DrawStringTop(c, Small, "drag words to highlight", s.m+310, a.H-80, 100)
-	for _, b := range s.btns {
-		b.Draw(c)
-	}
-}
-
-// BtnSwap flips the physical page-button direction (config: swapbtn).
-var BtnSwap bool
-
-// Key handles the physical page-turn buttons: F23=193 back, F24=194 forward
-// on the Libra family (KEY_PAGEUP/PAGEDOWN kept for other models).
-func (s *Article) Key(a *App, code int) {
-	prev := code == 193 || code == 104
-	next := code == 194 || code == 109
-	if BtnSwap {
-		prev, next = next, prev
-	}
-	switch {
-	case prev && s.cur > 0:
-		s.cur--
-		a.Render(RefreshFull)
-	case next && s.cur < len(s.pages)-1:
-		s.cur++
-		a.Render(RefreshFull)
+	// saved margin ink for this page
+	for _, mi := range a.Store.MarginForPage(s.def.ID, s.cur) {
+		for i := 1; i < len(mi.Stroke); i++ {
+			Line(c, mi.Stroke[i-1][0], mi.Stroke[i-1][1], mi.Stroke[i][0], mi.Stroke[i][1], 4, 0)
+		}
 	}
 }
 
@@ -231,12 +217,37 @@ func (s *Article) wordAt(pt image.Point) *pageWord {
 	return nil
 }
 
+// inGutter reports whether a point falls in the margin-ink gutter.
+func (s *Article) inGutter(pt image.Point) bool {
+	return pt.X >= s.gutterX-10 && pt.Y >= s.top-20 && pt.Y <= s.bottom+20
+}
+
+// nearestPara finds the paragraph whose laid-out words sit closest to y on
+// the current page — the anchor for margin ink written beside it.
+func (s *Article) nearestPara(y int) int {
+	best, bestD := 0, 1<<30
+	for _, w := range s.pages[s.cur].words {
+		d := abs((w.R.Min.Y+w.R.Max.Y)/2 - y)
+		if d < bestD {
+			best, bestD = w.Para, d
+		}
+	}
+	return best
+}
+
 func (s *Article) Touch(a *App, t Touch) {
 	pt := image.Pt(t.X, t.Y)
 	switch t.Kind {
 	case TouchDown:
 		s.downAt = pt
 		s.dragging = false
+		// strokes starting in the gutter are margin ink, not selection
+		if s.inGutter(pt) {
+			s.inkCur = [][2]int{{t.X, t.Y}}
+			s.inkLast = [2]int{t.X, t.Y}
+			s.selAnchor = -1
+			return
+		}
 		if w := s.wordAt(pt); w != nil {
 			s.selAnchor = w.Idx
 			s.selCur = w.Idx
@@ -245,6 +256,24 @@ func (s *Article) Touch(a *App, t Touch) {
 		}
 
 	case TouchMove:
+		if s.inkCur != nil {
+			x := clamp(t.X, s.gutterX-10, a.W-8)
+			y := clamp(t.Y, s.top, s.bottom)
+			if abs(x-s.inkLast[0])+abs(y-s.inkLast[1]) < 3 {
+				return // jitter filter
+			}
+			Line(a.D.Canvas(), s.inkLast[0], s.inkLast[1], x, y, 4, 0)
+			seg := image.Rect(s.inkLast[0], s.inkLast[1], x, y).Canon().Inset(-8)
+			s.inkDirty = s.inkDirty.Union(seg)
+			if time.Since(s.inkFlush) >= 60*time.Millisecond {
+				a.D.Refresh(s.inkDirty, RefreshPen)
+				s.inkDirty = image.Rectangle{}
+				s.inkFlush = time.Now()
+			}
+			s.inkCur = append(s.inkCur, [2]int{x, y})
+			s.inkLast = [2]int{x, y}
+			return
+		}
 		if s.selAnchor < 0 {
 			return
 		}
@@ -269,6 +298,23 @@ func (s *Article) Touch(a *App, t Touch) {
 		}
 
 	case TouchUp:
+		if s.inkCur != nil {
+			if len(s.inkCur) > 1 {
+				a.Store.AddMargin(MarginInk{
+					Article: s.def.ID, Page: s.cur,
+					Para:   s.nearestPara(s.inkCur[0][1]),
+					Stroke: s.inkCur,
+				})
+			}
+			s.inkCur = nil
+			if !s.inkDirty.Empty() {
+				a.D.Refresh(s.inkDirty, RefreshPen)
+				s.inkDirty = image.Rectangle{}
+			}
+			// settle pass so A2-rendered ink gets a clean grayscale redraw
+			a.D.Refresh(image.Rect(s.gutterX-16, s.top, a.W, s.bottom), RefreshAuto)
+			return
+		}
 		if s.dragging && s.selAnchor >= 0 {
 			s.dragging = false
 			lo, hi := s.selRange()
@@ -276,9 +322,6 @@ func (s *Article) Touch(a *App, t Touch) {
 			return
 		}
 		s.selAnchor = -1
-		if hitButtons(a, t, s.btns) {
-			return
-		}
 		// tap on an existing highlight -> view note
 		if w := s.wordAt(pt); w != nil {
 			for _, h := range a.Store.ForArticle(s.def.ID) {
@@ -288,14 +331,7 @@ func (s *Article) Touch(a *App, t Touch) {
 				}
 			}
 		}
-		// edge taps: page turn
-		if t.X > a.W*3/4 && s.cur < len(s.pages)-1 {
-			s.cur++
-			a.Render(RefreshFull)
-		} else if t.X < a.W/4 && s.cur > 0 {
-			s.cur--
-			a.Render(RefreshFull)
-		}
+		// no edge-tap page turns: paging belongs to the physical buttons
 	}
 }
 

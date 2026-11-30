@@ -1,0 +1,34 @@
+# Odyssey on Kobo — config. Copy to config.cfg next to the binary.
+
+# ---- device safety ----
+deadman_min = 60           # auto-exit after N idle minutes; 0 disables
+
+# ---- touch calibration (see kobo-pkm FIELD-NOTES.md) ----
+# rot=1 turns the logical canvas 90 degrees landscape (untested which physical
+# direction — if the picture comes up upside-down, try rot=3 instead). Swap
+# auto-detects against whatever `rot` makes logical; mirx/miry below were only
+# tuned for portrait and may need flipping too — corner-exit is the only thing
+# that depends on them here (tap-to-pause works anywhere; USB-connect always
+# exits regardless).
+rot = 3
+#swap = auto
+miry = 1
+#mirx = 0
+#touchdev = /dev/input/event1
+
+# ---- sleep ----
+state_extended = 0
+
+# ---- playback (must match what prep.sh actually wrote — it prints these) ----
+frame_w = 1680
+frame_h = 840
+frame_count = 30
+fps = 2                    # stored frame rate; used only for the ~1s key-jump
+# GCC16 (colour) partial paint time is unverified on this panel — start
+# conservative, then tighten once you've watched log.log timestamps between
+# "update sent" lines on-device.
+color_paint_ms = 900
+# The Kaleido colour panel is dim on its own — cranked to max by default while
+# playing, restored to whatever it was before on exit. Lower it if 100 is
+# uncomfortably bright in a dark room.
+frontlight_pct = 100

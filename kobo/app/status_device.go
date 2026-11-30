@@ -5,9 +5,13 @@ package main
 import (
 	"log"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
+
+	"github.com/reubenmade/kobo-pkm/kit"
 )
 
 func readSysfsInt(path string) (int, bool) {
@@ -73,4 +77,120 @@ func FrontlightPercent() (int, bool) {
 		}
 	}
 	return 0, false
+}
+
+// ---------------------------------------------------------- control center
+
+const (
+	wlan       = "wlan0"
+	warmthNode = "/sys/class/backlight/lm3630a_led/color"
+	wifiScript = "/usr/local/reubenos/wifi.sh"
+)
+
+// WifiUp is the cheap check the status bar uses every repaint.
+func WifiUp() bool {
+	b, err := os.ReadFile("/sys/class/net/" + wlan + "/operstate")
+	return err == nil && strings.TrimSpace(string(b)) == "up"
+}
+
+// WarmthPercent: the Libra Colour's ComfortLight is the `color` node, 0..10,
+// INVERTED — 0 is warmest, 10 is coolest (KOReader: nl_inverted).
+func WarmthPercent() (int, bool) {
+	v, ok := readSysfsInt(warmthNode)
+	if !ok {
+		return 0, false
+	}
+	mx, ok := readSysfsInt(filepath.Join(filepath.Dir(warmthNode), "max_color"))
+	if !ok || mx <= 0 {
+		mx = 10
+	}
+	return (mx - v) * 100 / mx, true
+}
+
+func SetWarmth(pct int) {
+	mx, ok := readSysfsInt(filepath.Join(filepath.Dir(warmthNode), "max_color"))
+	if !ok || mx <= 0 {
+		mx = 10
+	}
+	v := mx - (pct*mx+50)/100
+	if err := os.WriteFile(warmthNode, []byte(strconv.Itoa(v)), 0644); err != nil {
+		log.Printf("warmth: %v", err)
+	}
+}
+
+func shOut(cmd string) string {
+	out, _ := exec.Command("/bin/sh", "-c", cmd).CombinedOutput()
+	return string(out)
+}
+
+// SetWifi blocks for seconds; call it off the UI thread. Up goes through the
+// OS script (handles cold / powered-down / already-up); down mirrors what the
+// kit does before suspend.
+func SetWifi(on bool) {
+	if on {
+		log.Printf("wifi: up (control center): %s", strings.TrimSpace(shOut("/bin/sh "+wifiScript+" 2>&1 | tail -n 2")))
+		return
+	}
+	log.Printf("wifi: down (control center)")
+	shOut("ifconfig " + wlan + " down; [ -e /dev/wmtWifi ] && echo 0 > /dev/wmtWifi")
+}
+
+func SystemReboot() {
+	log.Printf("control: reboot")
+	shOut("sync; reboot")
+}
+
+func SystemPowerOff() {
+	log.Printf("control: power off")
+	shOut("sync; poweroff")
+}
+
+// ReadSysInfo gathers the control center's detail. ~50ms (one wpa_cli exec).
+func ReadSysInfo() SysInfo {
+	in := SysInfo{WifiOn: WifiUp(), Build: kit.Build}
+	in.BattPct, in.Charging = BatteryStatus()
+	if m, _ := filepath.Glob("/sys/class/power_supply/*/charge_now"); len(m) > 0 {
+		d := filepath.Dir(m[0])
+		if v, ok := readSysfsInt(m[0]); ok {
+			in.ChargeMAh = v / 1000
+		}
+		if v, ok := readSysfsInt(filepath.Join(d, "current_now")); ok {
+			in.CurrentMA = v / 1000
+			// this gauge reports magnitude-ish values; make the sign mean
+			// "into the battery" so the UI can say +/-.
+			if in.Charging && in.CurrentMA < 0 {
+				in.CurrentMA = -in.CurrentMA
+			}
+			if !in.Charging && in.CurrentMA > 0 {
+				in.CurrentMA = -in.CurrentMA
+			}
+		}
+		if v, ok := readSysfsInt(filepath.Join(d, "temp")); ok {
+			in.TempC = float64(v) / 10
+		}
+	}
+	if in.WifiOn {
+		for _, line := range strings.Split(shOut("wpa_cli -p /var/run/wpa_supplicant -i "+wlan+" status; wpa_cli -p /var/run/wpa_supplicant -i "+wlan+" signal_poll"), "\n") {
+			k, v, ok := strings.Cut(strings.TrimSpace(line), "=")
+			if !ok {
+				continue
+			}
+			switch k {
+			case "ssid":
+				in.SSID = v
+			case "ip_address":
+				in.IP = v
+			case "RSSI":
+				in.RSSI, _ = strconv.Atoi(v)
+			}
+		}
+	}
+	var st syscall.Statfs_t
+	if syscall.Statfs("/mnt/onboard", &st) == nil {
+		in.FreeGB = float64(st.Bavail) * float64(st.Bsize) / 1e9
+	}
+	pen := kit.PenStatus()
+	in.PenSeen, in.PenBattKey, in.PenBattAt = pen.LastSeen, pen.BattKey, pen.BattAt
+	in.BTRunning = strings.TrimSpace(shOut("pidof btservice")) != ""
+	return in
 }

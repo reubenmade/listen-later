@@ -8,7 +8,7 @@ import (
 )
 
 // Config tunes the device backend without recompiling. Loaded from
-// config.txt next to the binary. Touch axis flags exist because Kobo
+// config.cfg next to the binary. Touch axis flags exist because Kobo
 // panels differ in how the digitizer is mounted relative to the display —
 // if taps land in the wrong place, flip these.
 type Config struct {
@@ -19,10 +19,14 @@ type Config struct {
 	MirY     bool
 	SwapBtn  bool // flip physical page-button direction
 	TouchDev string
+	// PenTouchMin is the raw pressure threshold that separates contact
+	// from hover (the elan streams the pen while it hovers with p=0 —
+	// see FIELD-NOTES.md "Stylus, decoded"). ~30 of 4095 works.
+	PenTouchMin int
 }
 
 func LoadConfig(path string) Config {
-	cfg := Config{Rot: -1}
+	cfg := Config{Rot: -1, PenTouchMin: 30}
 	f, err := os.Open(path)
 	if err != nil {
 		return cfg
@@ -58,6 +62,10 @@ func LoadConfig(path string) Config {
 			cfg.SwapBtn = v == "1" || v == "true"
 		case "touchdev":
 			cfg.TouchDev = v
+		case "pen_touch_min":
+			if n, err := strconv.Atoi(v); err == nil && n > 0 {
+				cfg.PenTouchMin = n
+			}
 		}
 	}
 	return cfg

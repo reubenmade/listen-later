@@ -1,0 +1,3 @@
+# <glob relative to this dir>  <dest dir under .adds/unclench>
+assets/doc.json   assets
+assets/img/*.dat  assets/img

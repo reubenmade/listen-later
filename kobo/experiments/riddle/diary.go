@@ -735,15 +735,15 @@ func (d *Diary) regionAllWhite(region BBox) bool {
 func oracleExcuse(e string) string {
 	switch {
 	case strings.Contains(e, "no oracle"):
-		return "The diary lies dormant: it found no oracle. Put an oracle_key in config.txt, then open me again."
+		return "The diary lies dormant: it found no oracle. Put an oracle_key in config.cfg, then open me again."
 	case strings.HasPrefix(e, "http 401"), strings.HasPrefix(e, "http 403"):
-		return "The oracle refused the diary's key. Check oracle_key in config.txt."
+		return "The oracle refused the diary's key. Check oracle_key in config.cfg."
 	case strings.HasPrefix(e, "http "):
 		code := e
 		if i := strings.IndexByte(e, ':'); i > 0 {
 			code = e[:i]
 		}
-		return fmt.Sprintf("The oracle rejected the diary's plea (%s). Check the model and endpoint in config.txt.", code)
+		return fmt.Sprintf("The oracle rejected the diary's plea (%s). Check the model and endpoint in config.cfg.", code)
 	case strings.Contains(e, "request failed"), strings.Contains(e, "timed out"):
 		return "The diary cannot reach its oracle. Is the Kobo connected to Wi-Fi?"
 	case strings.Contains(e, "empty reply"):

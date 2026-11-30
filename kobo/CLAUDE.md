@@ -25,8 +25,11 @@ kit/                     shared infra — the layer new experiments build on
   scripts/  run.sh.tmpl  restart-nickel.sh.tmpl                     (takeover)
 experiments/
   tangle/   Bret Victor Tangle-style reactive docs (pen-scrub) — uses kit
+  unclench/ howtounclench.com as a native reader: block-document (proto-DSL),
+            highlights/notes/ink, native interactive figures — uses kit
   riddle/   Tom Riddle diary port (own module, predates kit)
 app/         reading/annotation POC (own module, predates kit)
+dev/         the ssh dev loop: `dev` CLI (Mac) + kobod agent (device) — own module
 vendor/      fbink/fbdepth binaries + NickelMenu installers (incl. boot-heal)
 ```
 
@@ -74,7 +77,7 @@ What lives in the kit:
   reactive prose. (riddle's Dancing-Script handwriting rendering stayed in
   riddle; it's reply-animation, not a general primitive.)
 - **Config** — device/calibration/sleep keys, plus a `cfg.Extra` map for
-  experiment-specific keys parsed from the same `config.txt`.
+  experiment-specific keys parsed from the same `config.cfg`.
 - **Sim** — `-tags sim` renders to PNGs. **Build every state in the sim before
   touching hardware** — it caught nearly every bug; on-device debugging is a
   slow plug/eject/launch cycle.
@@ -94,7 +97,86 @@ What lives in the kit:
 - **FAT loses unsynced writes on a hard restart** — the log is fsync'd every 2s
   and is the only debugger. A wedge with input grabbed looks like a kernel hang.
 
-## Deploy loop (device)
+## Deploy loop (device) — ssh over Wi-Fi, the default
+
+`dev/kobod` is a pure-Go ssh server (shell/exec/sftp, key auth, answers to
+`kobo.local`) started on the device from NickelMenu → **Dev SSH**. `dev/dev`
+drives it:
+
+```
+./dev/dev run tangle        # build → push → (re)launch. -f follows the log
+./dev/dev shot              # framebuffer → dev/.state/shot.png (look at the screen remotely)
+./dev/dev log | status | stop | ssh [cmd]
+```
+
+The first `run` takes over from Nickel (Wi-Fi blips while the chip
+power-cycles); after that Nickel stays dead and each `run` is swap-binary +
+relaunch (`dev/device/devrun.sh` supervises; SIGHUP = kit's no-splash quick
+exit). The session ends — Nickel restarts — when the app exits on its own or on
+`./dev/dev stop`. Assets ship via an optional per-app `deploy.files` manifest,
+only when changed. One-time install over USB: `./dev/dev setup`, eject, tap
+**Dev SSH**. Wi-Fi drops when Nickel idles: toggle **Dev Wi-Fi stay-on** in
+NickelMenu. The takeover block in `devrun.sh` mirrors `kit/scripts/run.sh.tmpl`
+— change them together.
+
+## reubenOS — our app as the device's main UI (`os/`)
+
+The tail of `/etc/init.d/rcS` (the two lines that start Nickel) is wrapped by
+`os/patch-rcs.sh` to call `/usr/local/reubenos/boot.sh` first. Nickel is never
+modified and stays one tap away.
+
+- `boot.sh` — selector. Starts the app unless: default is `nickel`, the binary
+  is missing, **a page button is held at boot**, or the app failed to survive
+  60s on **2 boots running** (sticky until a healthy session). Anything but a
+  clean "started" falls through to the stock Nickel lines.
+- `session.sh` — the one supervisor for boot / NickelMenu "reubenOS" /
+  `dev run`. App exits 0 → Nickel starts ("switch to Kobo"); crash after a
+  healthy run → relaunch; early/repeated crash → Nickel.
+- `nickel.sh` — starts Nickel with the environment rcS would have given it
+  (saved to `/tmp/reubenos/nickel.env`; without it a Nickel started from ssh
+  has no dbus address / NICKEL_HOME).
+- `wifi.sh` — brings Wi-Fi up with Nickel dead, including the cold-boot case
+  where the MediaTek modules were never loaded.
+- The default app is `app/` (deployed as `listenlater`), which now runs on
+  `kit.Run` like the experiments — sleep/wake, watchdog, corner-exit for free.
+  `REUBENOS=1` in its env disables the dead-man timer.
+
+```
+./dev/dev os install            # scripts + rcS hook (default stays nickel)
+./dev/dev os trial              # reboot into the app; auto-reverts if unreachable
+./dev/dev os default app|nickel
+./dev/dev os status | uninstall
+```
+
+Ways back to stock, mildest first: exit in the app → Nickel; hold a page
+button during boot; `dev os default nickel`; two failed boots; a firmware
+update (rewrites rcS); factory reset (recovery partition, untouched).
+
+## Sync with listen-later (the backend)
+
+The server is the sibling repo `~/DEV/listen-later` (Flask + SQLite, deployed by
+pushing to its `main`). Its `kobo_sync.py` is the only thing the device talks
+to; the device side is `app/sync.go` + `app/library.go`.
+
+- **Pull**: `GET /api/kobo/sync` lists the queue with content hashes; changed
+  articles are fetched as paragraph **blocks** (`/api/kobo/articles/<id>`), never
+  HTML. Device paragraph N == server block N — annotations address paragraphs
+  by index, so `blockPara` must never drop or merge a block.
+- **Push**: every file in `data/queue/` (written by `Store`) is one op; the
+  server replies with the ids it stored and only those files are deleted.
+  Rejected ops are parked in `data/queue-failed/`. The server de-duplicates by
+  op id, so a retry after a power cut is safe.
+- **When**: 4s after launch, ~12s after a wake, and on **Sync now** in the
+  control center (which raises Wi-Fi for the sync if it was off). Never live.
+- **Config** (`config.cfg`): `server`, `token`, `device`. The token is shown on
+  the server's `/kobo` admin page. Set with `./dev/dev config token <value>`.
+- Nothing expires on the server; opens/finishes are pushed as events so pruning
+  can be a deliberate act later.
+- Test end to end without hardware: run the server locally, then
+  `KOBO_TEST_SERVER=... KOBO_TEST_TOKEN=... go test -tags sim -run Sync ./app`;
+  `KOBO_LIBRARY=<data dir> ./build/ll-sim simout` renders a synced library.
+
+## Deploy loop (USB fallback)
 
 Plug in the Kobo, tap Connect, then from an experiment dir:
 

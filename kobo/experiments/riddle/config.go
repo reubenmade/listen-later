@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// Config comes from config.txt next to the binary (see config.txt.example).
+// Config comes from config.cfg next to the binary (see config.txt.example).
 // Touch axis flags exist because Kobo panels differ in how the digitizer is
 // mounted relative to the display; the oracle settings mirror riddle's
 // RIDDLE_OPENAI_* variables, which also work as environment overrides.

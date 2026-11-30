@@ -106,7 +106,7 @@ directly; listen-later proxies every model call.
 
 - **Key custody**: a device that gets left on a shelf or lost is a worse
   place to keep a live API key than a single server-held key. The riddle
-  experiment's `config.txt oracle_key` is a fine shortcut for a
+  experiment's `config.cfg oracle_key` is a fine shortcut for a
   throwaway pen-interaction testbed; it's not a pattern to carry into the
   real architecture.
 - **Offline-first stays true**: a direct device→OpenAI call mid-session

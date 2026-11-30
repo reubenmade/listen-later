@@ -181,6 +181,28 @@ func pmProbe() {
 	}
 }
 
+// computerAttached: charging AND the PMIC classified the port as a data host
+// (SDP = standard downstream port, CDP = charging downstream port; a wall
+// charger reads DCP). On the Libra Colour this is bd71827_bat/charger_type —
+// "SDP" when plugged into a Mac. Devices without the node keep the old
+// behaviour: any charger counts.
+func computerAttached() bool {
+	if !isCharging() {
+		return false
+	}
+	types, _ := filepath.Glob("/sys/class/power_supply/*/charger_type")
+	if len(types) == 0 {
+		return true
+	}
+	for _, p := range types {
+		switch readTrim(p) {
+		case "SDP", "CDP":
+			return true
+		}
+	}
+	return false
+}
+
 // isCharging reads the battery's charging status — the reliable "plugged in"
 // signal (KOReader guards MTK suspend on exactly this). Exact match:
 // "Discharging" CONTAINS "Charging", and "Full" only happens on power.

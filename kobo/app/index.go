@@ -3,64 +3,121 @@ package main
 import (
 	"fmt"
 	"image"
+	"strings"
+	"time"
 )
 
-type Index struct {
-	btns []*Button
+// The reading-queue index, typeset as a newspaper contents page. Three
+// pages, one category each; the physical buttons move between them once
+// the level is entered, and tapping an entry descends into the article.
+
+var indexNumerals = []string{"ONE", "TWO", "THREE", "FOUR", "FIVE"}
+
+// indexHit records a tappable article entry laid out on the current page.
+type indexHit struct {
+	R   image.Rectangle
+	Art int
 }
 
-func NewIndex() *Index { return &Index{} }
-
-func (s *Index) Render(a *App) {
+// RenderIndexPage draws index page pi into r and returns entry hit boxes.
+func RenderIndexPage(a *App, pi int, r image.Rectangle) []indexHit {
 	c := a.D.Canvas()
-	m := 60
-	DrawStatusBar(a)
-	y := StatusBarH + 24
-	DrawStringTop(c, H1, "Reading queue", m, y, 0)
-	y += H1.Line + 10
-	HLine(c, m, a.W-m, y, 5, 0)
-	y += 40
+	pi = clamp(pi, 0, len(indexPages)-1) // the library can shrink under us after a sync
+	cat := indexPages[pi]
+	m := r.Min.X + 66
+	rm := r.Max.X - 66
+	cx := r.Min.X + r.Dx()/2
+	y := r.Min.Y + 40
 
-	s.btns = []*Button{{
-		R: image.Rect(m, a.H-160, m+360, a.H-60), Label: "←  dashboard",
-		OnTap: func() { a.Pop() },
-	}}
+	// masthead
+	title := "THE READING QUEUE"
+	DrawTracked(c, H1, title, cx-MeasureTracked(H1, title, 8)/2, y, 0, 8)
+	y += H1.Line + 6
+	sub := strings.ToUpper(time.Now().Format("Monday 2 January 2006")) + fmt.Sprintf("  ·  %d ARTICLES HELD", len(articles))
+	DrawTracked(c, Small, sub, cx-MeasureTracked(Small, sub, 3)/2, y, 60, 3)
+	y += Small.Line + 18
 
-	for i := range articles {
-		art := articles[i]
-		card := image.Rect(m, y, a.W-m, y+190)
-		StrokeRect(c, card, 3, 0)
-		DrawStringTop(c, Bold, art.Title, m+24, y+24, 0)
-		DrawStringTop(c, Small, art.Byline, m+24, y+24+Bold.Line, 0)
+	// double rule
+	HLine(c, m, rm, y, 4, 0)
+	HLine(c, m, rm, y+8, 1, 0)
+	y += 34
+
+	// category head
+	no := fmt.Sprintf("№ %d", pi+1)
+	label := strings.ToUpper(cat.Label)
+	DrawStringTop(c, H2, no, m, y, 0)
+	DrawTracked(c, H2, label, m+Measure(H2, no)+28, y, 0, 4)
+	numeral := func(i int) string {
+		if i < len(indexNumerals) {
+			return indexNumerals[i]
+		}
+		return fmt.Sprint(i + 1)
+	}
+	pageWord := "PAGE " + numeral(pi) + " OF " + numeral(len(indexPages)-1)
+	DrawTracked(c, Small, pageWord, rm-MeasureTracked(Small, pageWord, 3), y+8, 110, 3)
+	y += H2.Line + 8
+	HLine(c, m, rm, y, 1, 0)
+	y += 26
+
+	var hits []indexHit
+	for slot, ai := range cat.Articles {
+		art := articles[ai]
+		top := y
+
+		// entry number, hanging in the left
+		num := fmt.Sprintf("%02d", ai+1)
+		DrawStringTop(c, H2, num, m, y+6, 150)
+
+		tx := m + 76
+		mins := fmt.Sprintf("%d MIN", art.Mins)
+		// real titles run long (PDF conversions especially): one line, elided
+		DrawStringTop(c, Bold, fitText(Bold, art.Title, rm-tx-MeasureTracked(Small, mins, 2)-36), tx, y, 0)
+		DrawTracked(c, Small, mins, rm-MeasureTracked(Small, mins, 2), y+10, 110, 2)
+		y += Bold.Line + 2
+		y = WrapDraw(c, BodyIt, art.Dek, tx, y, rm-tx-140, 60)
+		y += 6
+
+		// byline + status line
 		nHl := len(a.Store.ForArticle(art.ID))
-		meta := "unread"
-		if nHl > 0 {
-			meta = fmt.Sprintf("%d highlight(s)", nHl)
+		nInk := len(a.Store.MarginForArticle(art.ID))
+		status := "unread"
+		switch {
+		case nHl > 0 && nInk > 0:
+			status = fmt.Sprintf("%d highlights · %d margin notes", nHl, nInk)
+		case nHl > 0:
+			status = fmt.Sprintf("%d highlights", nHl)
+		case nInk > 0:
+			status = fmt.Sprintf("%d margin notes", nInk)
 		}
-		DrawStringTop(c, Small, meta, m+24, y+24+Bold.Line+Small.Line+6, 60)
-		s.btns = append(s.btns, &Button{
-			R: card, Label: "", OnTap: func() { a.Push(NewArticle(a, art)) },
-		})
-		y += 220
+		meta := strings.ToUpper(art.Byline) + "   —   " + strings.ToUpper(status)
+		DrawTracked(c, Small, meta, tx, y, 100, 2)
+		y += Small.Line + 20
+
+		if slot < len(cat.Articles)-1 {
+			HLine(c, tx, rm, y, 1, 190)
+			y += 24
+		}
+		hits = append(hits, indexHit{image.Rect(m, top-10, rm, y), ai})
 	}
 
-	DrawStringTop(c, Small, "articles arrive here from the listen-later server", m, y+20, 100)
-
-	for _, b := range s.btns {
-		if b.Label != "" {
-			b.Draw(c)
+	// footer: the other categories, as a "continued" line
+	y = r.Max.Y - 76
+	HLine(c, m, rm, y-16, 1, 0)
+	// footer: the other categories as a "continued" line — or, when the
+	// pages are just one long list, where we are in it
+	cont := fmt.Sprintf("PAGE %d OF %d  ·  NEWEST FIRST", pi+1, len(indexPages))
+	var others []string
+	seen := map[string]bool{cat.Label: true}
+	for _, p := range indexPages {
+		if !seen[p.Label] && !strings.HasSuffix(p.Label, "continued") {
+			seen[p.Label] = true
+			others = append(others, strings.ToUpper(p.Label))
 		}
 	}
-}
+	if len(others) > 0 {
+		cont = "ALSO IN THE QUEUE:  " + strings.Join(others, "  ·  ")
+	}
+	DrawTracked(c, Small, cont, cx-MeasureTracked(Small, cont, 2)/2, y, 110, 2)
 
-func (s *Index) Touch(a *App, t Touch) {
-	if t.Kind != TouchUp {
-		return
-	}
-	for _, b := range s.btns {
-		if image.Pt(t.X, t.Y).In(b.R) {
-			b.OnTap()
-			return
-		}
-	}
+	return hits
 }

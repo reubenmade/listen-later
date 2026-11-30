@@ -1,4 +1,4 @@
-# riddle on Kobo — config. Copy to config.txt next to the binary.
+# riddle on Kobo — config. Copy to config.cfg next to the binary.
 
 # ---- the oracle (any OpenAI-compatible /chat/completions endpoint) ----
 # "fake" streams a canned reply with no network — good for a first launch.

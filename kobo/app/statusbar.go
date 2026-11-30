@@ -18,11 +18,6 @@ func DrawStatusBar(a *App) image.Rectangle {
 
 	DrawStringTop(c, Body, time.Now().Format("Mon 2 Jan  15:04"), 24, 8, 0)
 
-	if fl, ok := FrontlightPercent(); ok {
-		s := fmt.Sprintf("light %d%%  [tap]", fl)
-		DrawStringTop(c, Small, s, a.W/2-Measure(Small, s)/2, 14, 0)
-	}
-
 	if pct, charging := BatteryStatus(); pct >= 0 {
 		// battery icon: outline + nub + fill level
 		bx := a.W - 24 - 54
@@ -35,37 +30,24 @@ func DrawStatusBar(a *App) image.Rectangle {
 		if charging {
 			label = "+" + label
 		}
-		DrawStringTop(c, Small, label, bx-Measure(Small, label)-10, 14, 0)
+		lx := bx - Measure(Small, label) - 10
+		DrawStringTop(c, Small, label, lx, 14, 0)
+		// radios, left of the battery: Wi-Fi (struck through when down) and
+		// Bluetooth (always struck for now — it only works in Kobo mode)
+		drawWifiIcon(c, lx-46, 40, 24, 0, WifiUp())
+		drawBTIcon(c, lx-106, 28, 15, 0, false)
 	}
 
 	HLine(c, 0, a.W, r.Max.Y-2, 2, 140)
 	return r
 }
 
-// HandleStatusBarTap processes taps on the bar. Tapping the light indicator
-// cycles frontlight brightness. Returns true if the tap was consumed.
+// HandleStatusBarTap: a tap anywhere on the bar opens the control center.
+// Returns true if the tap was consumed.
 func HandleStatusBarTap(a *App, t Touch) bool {
 	if t.Y >= StatusBarH {
 		return false
 	}
-	if t.X > a.W/2-180 && t.X < a.W/2+180 {
-		cur, ok := FrontlightPercent()
-		if !ok {
-			return false
-		}
-		next := 0
-		for _, lv := range []int{25, 50, 75, 100} {
-			if cur < lv-5 {
-				next = lv
-				break
-			}
-		}
-		SetFrontlight(next)
-		if s := a.top(); s != nil {
-			s.Render(a)
-		}
-		a.D.Refresh(image.Rect(0, 0, a.W, StatusBarH), RefreshFast)
-		return true
-	}
-	return false
+	a.ShowModal(NewControlCenter(a))
+	return true
 }

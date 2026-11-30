@@ -108,7 +108,7 @@ func main() {
 	if len(os.Args) > 1 {
 		base = os.Args[1]
 	}
-	cfg := kit.LoadConfig(filepath.Join(base, "config.txt"))
+	cfg := kit.LoadConfig(filepath.Join(base, "config.cfg"))
 	kit.Run(cfg, base, func(rt *kit.Runtime) kit.Handler {
 		return &handler{rt: rt, d: NewDoc(rt.Canvas(), rt.Bounds())}
 	})

@@ -21,7 +21,7 @@ the big-"?" guide, and power-button sleep.
 | flip-the-marker eraser                  | BTN_TOOL_RUBBER honored if ever seen (logged) |
 | 5-finger-tap quit                       | 3 taps in a top corner                   |
 | xochitl stopped by AppLoad script       | Nickel killed by run.sh, revived on exit |
-| oracle.env                              | config.txt (env vars still override)     |
+| oracle.env                              | config.cfg (env vars still override)     |
 | pi RPC backend                          | not ported (HTTP + fake backends only)   |
 
 ## Running it
@@ -30,7 +30,7 @@ the big-"?" guide, and power-button sleep.
 ./deploy.sh            # Kobo USB-mounted; installs to .adds/riddle + NickelMenu entry
 ```
 
-1. Put an `oracle_key` in `.adds/riddle/config.txt` (ships with `fake`,
+1. Put an `oracle_key` in `.adds/riddle/config.cfg` (ships with `fake`,
    which streams a canned reply — the whole interaction loop works offline).
 2. **Connect Wi-Fi before launching** — run.sh spares dhcpcd, but nothing
    can bring Wi-Fi up once Nickel is dead.

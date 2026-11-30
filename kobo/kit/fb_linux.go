@@ -28,6 +28,7 @@ const (
 	updateModeFull    = 0x1
 	wfModeDU          = 1
 	wfModeGC16        = 2
+	wfModeGCC16       = 10 // colour waveform (Kaleido panel) — always FULL, see FIELD-NOTES.md
 	wfModeAuto        = 257
 	tempUseAmbient    = 0x1000
 
@@ -181,6 +182,7 @@ func (f *FB) Refresh(r image.Rectangle, mode RefreshMode) {
 	if nr.Empty() {
 		return
 	}
+	countRefresh(nr.Dx()*nr.Dy(), mode == RefreshFull || mode == RefreshColorFull || mode == RefreshAutoFull || mode == RefreshDUFull)
 	wf, um, flags := uint32(wfModeAuto), uint32(updateModePartial), uint32(0)
 	a2 := uint32(wfModeDU) // A2 waveform code; on non-hwtcon fall back to DU
 	if f.isHwtcon {
@@ -204,6 +206,10 @@ func (f *FB) Refresh(r image.Rectangle, mode RefreshMode) {
 		wf = wfModeGC16
 	case RefreshAutoFull:
 		wf, um = wfModeAuto, updateModeFull
+	case RefreshColor:
+		wf = wfModeGCC16
+	case RefreshColorFull:
+		wf, um = wfModeGCC16, updateModeFull
 	}
 	f.marker++
 	f.sendUpdate(nr, wf, um, flags)

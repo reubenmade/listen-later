@@ -3,6 +3,7 @@
 package kit
 
 import (
+	"fmt"
 	"image"
 	"log"
 	"os"
@@ -28,7 +29,7 @@ const (
 type Handler interface {
 	Start()                    // first paint (before input is grabbed)
 	Touch(t Touch)             // pen/finger; t.Button = pen side button held
-	Key(code int)              // physical buttons (KeyPageBack/Forward, …)
+	Key(code int)              // physical buttons: +code on press, -code on release
 	Step()                     // per-tick, for animation; keep it cheap
 	SleepScreen(c *image.RGBA) // draw the screen shown while suspended
 	ExitScreen(c *image.RGBA)  // draw the "app closed" splash
@@ -42,16 +43,22 @@ type Runtime struct {
 	Base string
 
 	sleepReq atomic.Bool
+	exitReq  atomic.Pointer[string]
 }
 
-func (rt *Runtime) Canvas() *image.RGBA               { return rt.FB.Canvas() }
-func (rt *Runtime) Bounds() image.Rectangle           { return rt.FB.Bounds() }
+func (rt *Runtime) Canvas() *image.RGBA                      { return rt.FB.Canvas() }
+func (rt *Runtime) Bounds() image.Rectangle                  { return rt.FB.Bounds() }
 func (rt *Runtime) Refresh(r image.Rectangle, m RefreshMode) { rt.FB.Refresh(r, m) }
-func (rt *Runtime) RefreshAll(m RefreshMode)          { rt.FB.Refresh(rt.FB.Bounds(), m) }
+func (rt *Runtime) RefreshAll(m RefreshMode)                 { rt.FB.Refresh(rt.FB.Bounds(), m) }
 
 // RequestSleep asks the runtime to suspend at the next loop turn (same path as
 // the power button).
 func (rt *Runtime) RequestSleep() { rt.sleepReq.Store(true) }
+
+// RequestExit asks the runtime to leave cleanly at the next loop turn: exit
+// splash, input released, status 0. Under reubenOS a clean exit means "switch
+// to Kobo" — the session supervisor starts Nickel.
+func (rt *Runtime) RequestExit(why string) { rt.exitReq.Store(&why) }
 
 // Run is the whole Nickel-takeover lifecycle: logging, framebuffer, grabbed
 // input, watchdog, corner-exit, USB-exit, power-button suspend, and a clean
@@ -60,7 +67,7 @@ func (rt *Runtime) RequestSleep() { rt.sleepReq.Store(true) }
 func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 	os.MkdirAll(base, 0o755)
 	var logFile *os.File
-	if lf, err := os.OpenFile(filepath.Join(base, "log.txt"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
+	if lf, err := os.OpenFile(filepath.Join(base, "log.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
 		log.SetOutput(lf)
 		logFile = lf
 		// FAT loses unsynced writes on a hard restart. Sync the file AND its
@@ -103,6 +110,8 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 	}
 	defer fb.Close()
 
+	startBatteryLog(filepath.Base(base))
+
 	rt := &Runtime{FB: fb, Cfg: cfg, Base: base}
 	h := mk(rt)
 
@@ -135,6 +144,7 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 
 	exitClean := func(why string) {
 		log.Printf("exit: %s", why)
+		battery.Event("exit", why)
 		h.ExitScreen(fb.Canvas())
 		fb.Refresh(fb.Bounds(), RefreshFull)
 		time.Sleep(400 * time.Millisecond)
@@ -144,9 +154,20 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 	}
 
 	sig := make(chan os.Signal, 1)
-	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
+	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
 	go func() {
-		<-sig
+		// SIGHUP is the dev loop's "get out of the way NOW" (./dev/dev run is
+		// about to relaunch a new build): skip the splash and its full-screen
+		// flash, which would cost ~1.5s per iteration.
+		if s := <-sig; s == syscall.SIGHUP {
+			log.Printf("exit: SIGHUP (dev relaunch)")
+			battery.Event("exit", "dev relaunch")
+			if logFile != nil {
+				logFile.Sync()
+			}
+			touch.Ungrab()
+			os.Exit(0)
+		}
 		exitClean("signal")
 	}()
 
@@ -157,15 +178,14 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 		}()
 	}
 
-	// Exit when USB connects: Nickel must own the Connect dialog. Watch the
-	// battery's charging STATUS, not the supply "online" bit (which reads 1
-	// permanently on this PMIC).
+	// Exit when a COMPUTER connects: Nickel must own the Connect dialog. A
+	// wall charger is not a reason to leave (see computerAttached).
 	go func() {
-		prev := isCharging()
+		prev := computerAttached()
 		for range time.Tick(3 * time.Second) {
-			cur := isCharging()
+			cur := computerAttached()
 			if cur && !prev {
-				exitClean("usb connected")
+				exitClean("usb connected to a computer")
 			}
 			prev = cur
 		}
@@ -219,7 +239,10 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 		h.SleepScreen(fb.Canvas())
 		fb.Refresh(b, RefreshFull)
 		time.Sleep(800 * time.Millisecond) // let the flash finish before power loss
+		battery.Event("suspend", "")
+		t0 := time.Now().Unix() // wall clock: the monotonic one pauses in suspend
 		suspendRitual(cfg, beat, drainInput)
+		battery.Event("wake", fmt.Sprintf("slept=%d", time.Now().Unix()-t0))
 		// Screen FIRST on wake: the wifi revival costs ~5s and doing it before
 		// the repaint makes every wake look dead.
 		PasteRect(fb.Canvas(), b, saved)
@@ -233,6 +256,9 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 
 	for {
 		beat()
+		if why := rt.exitReq.Swap(nil); why != nil {
+			exitClean(*why)
+		}
 		if rt.sleepReq.Swap(false) {
 			doSleep()
 			powerGrace = time.Now().Add(3 * time.Second)

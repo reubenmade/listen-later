@@ -39,7 +39,7 @@ diskutil eject /Volumes/KOBOeReader
 ```
 
 Files land in `.adds/listenlater/` on the device: `listenlater` (binary),
-`run.sh` (NickelMenu launches this; logs to `log.txt`), `config.txt`.
+`run.sh` (NickelMenu launches this; logs to `log.log`), `config.cfg`.
 
 ### Simulator
 
@@ -53,8 +53,8 @@ cd app && go build -tags sim -o /tmp/llsim . && /tmp/llsim /tmp/simout
 ### Device calibration
 
 Panel rotation and touch axes vary between Kobo models. If the screen renders
-rotated or taps land in the wrong place, edit `.adds/listenlater/config.txt`
-(`rot`, `swap`, `mirx`, `miry`) and relaunch. `log.txt` logs the fb geometry
+rotated or taps land in the wrong place, edit `.adds/listenlater/config.cfg`
+(`rot`, `swap`, `mirx`, `miry`) and relaunch. `log.log` logs the fb geometry
 and every input device found. Escape hatch if touch is unusable: hold power
 ~15 s to reboot — Nickel comes back clean.
 
@@ -65,7 +65,7 @@ and every input device found. Escape hatch if touch is unusable: hold power
 - Kobo's idle-sleep timer keeps running while the app has input grabbed — set
   a long sleep timeout while testing.
 - e-ink refresh ioctl struct is probed v2→v1 at runtime; Libra 2 should take
-  the v2 path (check `log.txt` if the screen never updates).
+  the v2 path (check `log.log` if the screen never updates).
 
 ## Browser POC (`dashboard/`) — superseded
 

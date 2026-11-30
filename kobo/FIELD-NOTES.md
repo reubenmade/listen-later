@@ -103,7 +103,7 @@ that nearly all Kobo documentation/code assumes.
 
 Everything below is empirical, from frame-level evdev logging of the elan
 touchscreen with the Kobo Stylus 2 (`experiments/riddle/`, logs archived on
-device as `log-session*.txt`).
+device as `log-session*.log`).
 
 - **The digitizer streams the pen while it HOVERS.** The MT tracking ID stays
   alive the whole time the pen is in range — treating "tracked" as "touching"
@@ -204,6 +204,42 @@ device as `log-session*.txt`).
   fires on loop0 like kfmon, before Nickel), so ANY power cut self-repairs
   on the next boot. Installer with NM + heal bundled:
   `vendor/KoboRoot-nickelmenu-v0.6.0+heal.tgz` → `.kobo/KoboRoot.tgz`, eject.
+- **Nickel imports every file it recognises — INCLUDING inside `.adds/`** (FW
+  4.45). Hidden directories are NOT skipped. It took two rounds to learn the
+  general form: first each app's `log.txt`/`config.txt` showed up in the
+  library as a book, then (after a full rescan) unclench's 42 `assets/img/*.jpg`
+  did the same. Hence on device: `log.log` (kit `run.sh` + `app_linux.go`),
+  `config.cfg` (every `deploy.sh`), and image assets written as `.dat`
+  (unclench `prep`) — JPEG bytes, decoded by content, never by extension.
+  `.json`, `.sh`, `.rgb` and extensionless binaries have all proven safe.
+  **Rule: anything an app leaves on the card needs an extension Nickel does
+  not recognise**, and `deploy.sh` should clear its asset dir before copying,
+  or a stale file under the old extension keeps being imported.
+- **A full rescan re-imports what you deleted from the DB.** Removing library
+  rows does NOT stop re-import — the file on disk is the source of truth.
+  Rename/remove the file first, then clean the rows.
+- **NEVER edit `.kobo/KoboReader.sqlite` in place on the mounted device.**
+  It is a **WAL-mode** database on FAT over USB; writing to it from macOS
+  `sqlite3` corrupted the `content` B-tree (`2nd reference to page 753`),
+  which made the ENTIRE library vanish from the home screen and broke Google
+  Drive sync — while every row was still physically present. Nickel's queries
+  hit the bad page and return nothing. The safe loop is copy-off → edit the
+  copy → copy the whole file back → eject:
+
+  ```sh
+  cp /Volumes/KOBOeReader/.kobo/KoboReader.sqlite /tmp/k.sqlite
+  sqlite3 /tmp/k.sqlite "delete from content where ContentID like 'file:///mnt/onboard/.adds/%';"
+  sqlite3 /tmp/k.sqlite "pragma integrity_check;"   # must say ok
+  cp /tmp/k.sqlite /Volumes/KOBOeReader/.kobo/KoboReader.sqlite
+  ```
+
+  Recovery if it is already corrupt (worked, lost nothing):
+  `sqlite3 bad.sqlite ".recover" | sqlite3 fixed.sqlite`, then drop the
+  `lost_and_found` table, `vacuum`, `pragma journal_mode=wal` (match the
+  original), and diff row counts per table against the damaged file before
+  trusting it. Beware: the damaged file's own `count(*)`/`distinct` lie —
+  a doubly-referenced page inflates them, so compare `sort -u` of the IDs.
+  Keep the pre-edit copy somewhere durable, not a temp dir.
 - **Don't take over right after a USB eject** — Nickel is mid content-import
   and killing it there (suspected) hard-wedged the device once. Wait ~30s.
 - **Assume the log dies with the device**: FAT loses unsynced writes on hard
@@ -213,6 +249,34 @@ device as `log-session*.txt`).
   grabbed is indistinguishable from a kernel hang otherwise).
 - A takeover app that needs network must **spare dhcpcd** in the kill list
   and have Wi-Fi up before launch — with Nickel dead nothing can raise it.
+
+### Boot, partitions & USB (probed over ssh, 2026-11-30, FW 4.46.23852)
+
+- **Boot chain**: busybox init → `/etc/init.d/rcS` (one script does everything)
+  → its LAST lines start `hindenburg` and `nickel`. That is the single place a
+  different "main OS" would hook in. Firmware updates rewrite rcS, so any patch
+  there silently reverts to stock on update.
+- **Partitions (mmcblk0)**: p10 = rootfs (ext4, 1GB, ~670MB free, mounted rw),
+  **p11 = recovery rootfs** (factory reset boots it and re-images p10), p12 =
+  onboard FAT, p4 = boot.img, p2 = u-boot, p6 = ntx hwconfig (holds
+  `BootPartNo`: 10 normal / 11 recovery — rcS flips it around KoboRoot.tgz
+  installs). Never write p1–p9.
+- **The udev `loop0` boot hook works on this device** and runs before Wi-Fi:
+  kobod started from `/etc/udev/rules.d/99-kobodev.rules` was reachable ~45s
+  after `reboot` with zero taps (Nickel auto-joins Wi-Fi at boot).
+- **Stock firmware ships OpenSSH**: `/etc/init.d/ssh` starts `/usr/sbin/sshd`
+  if `.kobo/ssh-disabled` is renamed to `ssh-enabled` — but it *deletes the
+  root password* (passwordless root on the LAN). kobod (key-only) is used
+  instead; the stock one is a fallback if kobod is ever lost.
+- **USB gadget**: configfs, `/sys/kernel/config/usb_gadget/g1`, UDC
+  `11211000.usb`, only `mass_storage.0` linked; Nickel binds the UDC on
+  "Connect". Kernel has ACM serial + RNDIS built in (no ECM/NCM). `acm.GS0`
+  and `rndis.usb0` both create and bind fine (`/dev/ttyGS0`, `rndis0`), but
+  **macOS has no RNDIS driver**, and in a first try the Mac enumerated the
+  ACM-only gadget without attaching a serial driver (stuck "addressed" — maybe
+  the macOS "allow accessory" gate, unresolved). So: no USB networking to a
+  Mac; USB serial is plausible as a rescue console but unproven.
+- Wi-Fi survived the dev-session Nickel kill (no revival needed that time).
 
 ### Toolchain & iteration
 - Pure-Go, CGO-free, `GOOS=linux GOARCH=arm GOARM=7`: single ~3MB static binary,

@@ -21,7 +21,7 @@ cp run.sh "$DEST/run.sh"
 cp restart-nickel.sh "$DEST/restart-nickel.sh"
 chmod +x "$DEST/riddle" "$DEST/run.sh" "$DEST/restart-nickel.sh"
 # don't clobber an existing (possibly calibrated / keyed) config
-[ -f "$DEST/config.txt" ] || cp config.txt.example "$DEST/config.txt"
+[ -f "$DEST/config.cfg" ] || cp config.txt.example "$DEST/config.cfg"
 
 # NickelMenu entry alongside any existing ones
 mkdir -p "$KOBO/.adds/nm"
@@ -29,4 +29,4 @@ cp "$HERE/nm-riddle" "$KOBO/.adds/nm/riddle"
 
 echo "deployed. eject with: diskutil eject '$KOBO'"
 echo "then: main menu (NickelMenu) -> 'The Diary'"
-echo "remember: connect Wi-Fi BEFORE launching, and put your oracle_key in $DEST/config.txt"
+echo "remember: connect Wi-Fi BEFORE launching, and put your oracle_key in $DEST/config.cfg"

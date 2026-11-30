@@ -26,7 +26,7 @@ func main() {
 	}
 	os.MkdirAll(base, 0o755)
 	var logFile *os.File
-	if lf, err := os.OpenFile(filepath.Join(base, "log.txt"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
+	if lf, err := os.OpenFile(filepath.Join(base, "log.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
 		log.SetOutput(lf)
 		logFile = lf
 		// FAT loses unsynced writes on a hard restart — fsync every 2s so
@@ -60,7 +60,7 @@ func main() {
 		}
 	}()
 
-	cfg := LoadConfig(filepath.Join(base, "config.txt"))
+	cfg := LoadConfig(filepath.Join(base, "config.cfg"))
 	InitFonts()
 	pmProbe()
 	logNet()
@@ -84,7 +84,7 @@ func main() {
 	}
 	oracle := SpawnOracle(cfg, store != nil)
 	if oracle == nil {
-		log.Printf("no oracle configured (set oracle_key in config.txt)")
+		log.Printf("no oracle configured (set oracle_key in config.cfg)")
 	}
 
 	diary := NewDiary(fb, cfg, oracle, store, "/tmp/riddle-page.png")

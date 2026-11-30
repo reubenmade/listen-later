@@ -90,11 +90,8 @@ func (d *Dashboard) Render(a *App) {
 	y += Small.Line + 20
 	d.hlRect = image.Rect(m, top-10, a.W-m, y)
 
-	// next -> index
-	d.btns = append(d.btns, &Button{
-		R: image.Rect(a.W-m-360, a.H-160, a.W-m, a.H-60), Label: "reading queue  →", Bold: true, Fill: true,
-		OnTap: func() { a.Push(NewIndex()) },
-	})
+	// navigation is physical-button-only under the pager model: no
+	// on-screen "next" — the dot ladder at the bottom is the wayfinding.
 	for _, b := range d.btns {
 		b.Draw(c)
 	}

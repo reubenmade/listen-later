@@ -5,10 +5,14 @@ package main
 import (
 	"log"
 	"os"
+	"time"
 )
 
 // Simulator: runs the real app logic against a PNG display and a scripted
-// touch scenario, so screens and interactions can be verified off-device.
+// scenario, so screens and interactions can be verified off-device. This
+// scenario walks the full recursive-pager model: surface loop, descend into
+// the index, read + annotate an article, surface again, then the pondering
+// deck and a notebook.
 
 func main() {
 	out := "simout"
@@ -16,70 +20,142 @@ func main() {
 		out = os.Args[1]
 	}
 	InitFonts()
-	d := NewSimDisplay(out, 1264, 1680) // Libra 2 panel
+	loadPonderAssets()
+	d := NewSimDisplay(out, 1264, 1680) // Libra panel
 	os.RemoveAll(out + "/data")
 	store := OpenStore(out + "/data")
+	// KOBO_LIBRARY=<data dir> renders a real synced library (a copy of the
+	// device's data/ dir, or one filled by the sync test) instead of the mocks.
+	if lib := os.Getenv("KOBO_LIBRARY"); lib != "" {
+		LoadLibrary(lib)
+	}
 	a := NewApp(d, store)
-	a.stack = append(a.stack, NewDashboard())
+	a.stack = append(a.stack, NewPager())
 	a.Render(RefreshFull)
 
 	tap := func(x, y int) {
-		a.Dispatch(Touch{TouchDown, x, y})
-		a.Dispatch(Touch{TouchUp, x, y})
+		a.Dispatch(Touch{Kind: TouchDown, X: x, Y: y})
+		a.Dispatch(Touch{Kind: TouchUp, X: x, Y: y})
 	}
 	drag := func(x0, y0, x1, y1, steps int) {
-		a.Dispatch(Touch{TouchDown, x0, y0})
+		a.Dispatch(Touch{Kind: TouchDown, X: x0, Y: y0})
 		for i := 1; i <= steps; i++ {
-			a.Dispatch(Touch{TouchMove, x0 + (x1-x0)*i/steps, y0 + (y1-y0)*i/steps})
+			a.Dispatch(Touch{Kind: TouchMove, X: x0 + (x1-x0)*i/steps, Y: y0 + (y1-y0)*i/steps})
 		}
-		a.Dispatch(Touch{TouchUp, x1, y1})
+		a.Dispatch(Touch{Kind: TouchUp, X: x1, Y: y1})
 	}
+	// scribble: a small zigzag "handwriting" gesture around (x, y)
+	scribble := func(x, y, w, h int) {
+		pts := [][2]int{{0, h}, {w / 4, 0}, {w / 2, h}, {3 * w / 4, 0}, {w, h}}
+		a.Dispatch(Touch{Kind: TouchDown, X: x, Y: y + h})
+		for _, p := range pts {
+			a.Dispatch(Touch{Kind: TouchMove, X: x + p[0], Y: y + p[1]})
+		}
+		a.Dispatch(Touch{Kind: TouchUp, X: x + w, Y: y + h})
+	}
+	press := func(code int) { // short press
+		a.DispatchKey(KeyEvent{Code: code, Press: true})
+		a.DispatchKey(KeyEvent{Code: code, Press: false})
+	}
+	hold := func(code int) { // long press = ascend
+		a.DispatchKey(KeyEvent{Code: code, Press: true})
+		time.Sleep(longPress + 80*time.Millisecond)
+		a.DispatchKey(KeyEvent{Code: code, Press: false})
+	}
+	const prevBtn, nextBtn = 193, 194
 
-	d.Snap("dashboard")
+	// ---- the surface loop: three categories, buttons cycle, wrap at ends
+	d.Snap("summary")
+	press(nextBtn)
+	d.Snap("index-cover")
+	press(nextBtn)
+	d.Snap("deck-cover")
+	press(nextBtn) // wraps back to the summary
+	d.Snap("summary-wrapped")
 
-	// toggle a todo
-	tap(300, 660)
-	d.Snap("dashboard-todo")
+	// ---- descend into the index, page through the three categories
+	press(nextBtn)
+	tap(632, 800)
+	d.Snap("index-p1")
+	press(nextBtn)
+	d.Snap("index-p2")
+	press(nextBtn)
+	d.Snap("index-p3")
+	press(prevBtn)
+	press(prevBtn)
 
-	// dashboard -> index
-	tap(1024, 1570)
-	d.Snap("index")
-
-	// open first article
-	tap(632, 250)
+	// ---- open the first article, read, annotate
+	tap(632, 560)
 	d.Snap("article-p1")
-
-	// page forward and back
-	tap(1100, 800)
+	press(nextBtn)
 	d.Snap("article-p2")
-	tap(150, 800)
+	press(prevBtn)
 
-	// drag-select some words -> colour popover
-	drag(200, 420, 950, 470, 8)
-	d.Snap("popover")
-	tap(466, 703) // "+ note" -> pen pad
-	d.Snap("penpad")
-	drag(120, 950, 500, 1100, 12)
-	drag(500, 950, 150, 1100, 12)
-	d.Snap("penpad-drawn")
-	tap(527, 1605) // "dn" scroll
-	drag(200, 900, 700, 1000, 10)
-	d.Snap("penpad-scrolled")
-	tap(320, 1605)  // "up"
-	tap(1148, 1605) // Save
-	d.Snap("article-note-underline")
+	// drag-select words -> colour popover -> highlight
+	drag(100, 520, 800, 530, 8)
+	d.Snap("article-popover")
+	tap(307, 635) // green swatch (position verified against the popover log)
+	d.Snap("article-highlight")
 
-	// second selection: tap a swatch -> instant colour highlight
-	drag(200, 560, 800, 610, 8)
-	d.Snap("popover-2")
-	tap(429, 729) // green swatch (instant save)
-	d.Snap("article-colour")
+	// margin ink: two strokes in the right gutter
+	scribble(1075, 500, 150, 60)
+	scribble(1075, 600, 150, 50)
+	d.Snap("article-margin-ink")
 
-	// tap the noted words -> pen editor opens with existing strokes
-	tap(400, 440)
-	d.Snap("note-editor")
-	tap(941, 1605) // Cancel
-	d.Snap("final")
+	// ---- surface: long-press twice (article -> index -> cover)
+	hold(prevBtn)
+	d.Snap("back-to-index")
+	hold(prevBtn)
+	d.Snap("back-to-cover")
 
-	log.Printf("sim: done, %d highlights stored", len(store.Highlights))
+	// ---- the pondering deck
+	press(nextBtn) // cover: index -> ponderings
+	tap(632, 800)
+	d.Snap("deck-card1")
+	press(nextBtn)
+	d.Snap("deck-card2")
+	press(nextBtn)
+	d.Snap("deck-card3")
+	press(nextBtn)
+	d.Snap("deck-card4")
+	press(nextBtn)
+	d.Snap("deck-card5")
+
+	// ---- into a notebook: card 2's summary face, then its note pages
+	press(prevBtn)
+	press(prevBtn)
+	press(prevBtn) // back to card 2
+	tap(632, 800)
+	d.Snap("notebook-p0-card")
+	scribble(400, 900, 300, 70) // annotate the card face a wee bit
+	d.Snap("notebook-p0-inked")
+	press(nextBtn)
+	d.Snap("notebook-p1")
+	scribble(200, 500, 500, 90)
+	scribble(250, 660, 420, 80)
+	d.Snap("notebook-p1-inked")
+	press(nextBtn)
+	d.Snap("notebook-p2")
+
+	// ---- all the way home
+	hold(prevBtn)
+	d.Snap("back-to-deck")
+	hold(prevBtn)
+	press(prevBtn)
+	press(prevBtn) // cover: ponderings -> index -> summary
+	d.Snap("home")
+
+	// ---- control center: open from the status bar, drag brightness, arm
+	// restart, close by tapping below the panel
+	tap(600, 20)
+	d.Snap("control-center")
+	drag(200, 440, 1000, 440, 6)
+	d.Snap("control-brightness")
+	tap(632, 1008) // Restart -> "tap again to confirm"
+	d.Snap("control-confirm")
+	tap(632, 1400) // outside the panel closes it
+	d.Snap("control-closed")
+
+	log.Printf("sim: done — %d highlights, %d margin strokes, %d ponder strokes",
+		len(store.Highlights), len(store.Margins), len(store.Ponders))
 }
