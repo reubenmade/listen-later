@@ -28,6 +28,24 @@ Example: `curl https://listen.iamareuben.xyz/logs/e62f9c10-c8a7-4809-9b60-b951ef
 - `models.py` - SQLite database layer
 - `config.py` - Configuration management
 
+## Reading system: the agent-native layer
+
+- `pkm/` is the service layer for the reading system: documents (agent-sent,
+  with expiry), annotations (author/parent, quote anchoring), collections,
+  suggestions, archive proposals, home-screen cards + feed ranking, the event
+  log, agents/scopes, audit + undo. **New reading-system logic goes here**;
+  `kobo_sync.py`, `agent_api.py`, `curator.py`, `pkm/rest.py`, `pkm/mcp.py`
+  call it. Model, rules, REST/MCP reference, OAuth and the device contract:
+  `docs/AGENT-NATIVE.md`.
+- Schema changes are additive only (`pkm/schema.py`, run at every start by
+  every worker): `CREATE TABLE IF NOT EXISTS`, guarded `ADD COLUMN`. Never
+  rename or drop; the device must keep working on old fields.
+- Agents never hard-delete, never archive (except their own expiring
+  documents), never touch the owner's annotations or auth — enforced in `pkm/`.
+- Tests: `pytest tests` (dev deps in `requirements-dev.txt`).
+  `tests/test_contract.py` replays `tests/fixture_data.py` against main's
+  populated database snapshot: every recorded device/agent field must survive.
+
 ## Common Issues
 
 ### "Invalid duration format" in RSS feed
