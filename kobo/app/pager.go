@@ -559,6 +559,9 @@ func (p *Pager) turnRefresh(a *App, art *Article, from, to int, hadChrome bool) 
 	if why != "" {
 		log.Printf("turn: flash (%s), ghost was %d", why, p.ghost)
 		p.ghost = 0
+		if w == 2 && art.pageWeight(a, to) == 2 {
+			return RefreshColorFull // a picture is arriving: the colour waveform
+		}
 		return RefreshFull
 	}
 	if w == 1 {

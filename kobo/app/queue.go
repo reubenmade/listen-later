@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"image"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -281,44 +282,48 @@ func queueHeader(c *image.RGBA, r image.Rectangle, title, right string) int {
 // docRow draws one document: title, one figure, a quiet second line. Unread
 // is bold, in progress carries its percentage, finished is grey; a book has a
 // spine down its left edge.
+// cleanByline tidies bylines that arrive with the date run into the name
+// ("Samuel HughesFeb 04, 2026").
+var bylineDate = regexp.MustCompile(`([a-z.])((?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* \d)`)
+
+func cleanByline(s string) string { return bylineDate.ReplaceAllString(s, "$1  ·  $2") }
+
+// docRow draws one document: title, one quiet line under it, and at the
+// right how long it takes — with a small bar when it is part-read.
 func docRow(a *App, c *image.RGBA, row image.Rectangle, d *ArticleDef, note string) {
 	st, pct := statusOf(a.Store, d.ID)
 	face, g := Bold, uint8(0)
 	fig := fmtDur(d.Mins)
 	switch st {
 	case "reading":
-		fig = fmt.Sprintf("%d%% · %s left", int(pct*100+0.5), fmtDur(int(float64(d.Mins)*(1-pct)+0.5)))
+		fig = fmtDur(int(float64(d.Mins)*(1-pct)+0.5)) + " left"
 	case "done":
-		face, g, fig = Body, 110, "finished"
+		face, g, fig = Body, 80, "finished"
 	}
 	x := row.Min.X
 	if d.Kind == "book" {
-		FillRect(c, image.Rect(x, row.Min.Y+14, x+6, row.Max.Y-18), 0)
-		x += 22
+		FillRect(c, image.Rect(x, row.Min.Y+16, x+5, row.Max.Y-22), 0)
+		x += 20
 	}
 	fw := Measure(Small, fig)
-	DrawStringTop(c, face, fitText(face, d.Title, row.Max.X-x-fw-36), x, row.Min.Y+14, g)
-	DrawStringTop(c, Small, fig, row.Max.X-fw, row.Min.Y+22, 90)
+	DrawStringTop(c, face, fitText(face, d.Title, row.Max.X-x-fw-40), x, row.Min.Y+14, g)
+	DrawStringTop(c, Small, fig, row.Max.X-fw, row.Min.Y+22, 0)
 	sub := note
 	if sub == "" {
-		sub = d.Byline
-		if nHl, nInk := len(a.Store.ForArticle(d.ID)), len(a.Store.MarginForArticle(d.ID)); nHl+nInk > 0 {
-			sub += fmt.Sprintf("  ·  %d marks", nHl+nInk)
-		}
+		sub = cleanByline(d.Byline)
 	}
-	DrawStringTop(c, Small, fitText(Small, sub, row.Max.X-x), x, row.Min.Y+14+face.Line+2, 110)
+	subY, subW := row.Min.Y+14+face.Line+2, row.Max.X-x
 	if st == "reading" {
-		bar := image.Rect(x, row.Max.Y-12, row.Max.X, row.Max.Y-8)
-		FillRect(c, bar, 200)
-		FillRect(c, image.Rect(bar.Min.X, bar.Min.Y, bar.Min.X+int(float64(bar.Dx())*pct), bar.Max.Y), 0)
-	} else {
-		HLine(c, x, row.Max.X, row.Max.Y-10, 1, 200)
+		const bw = 132
+		bar := image.Rect(row.Max.X-bw, subY+16, row.Max.X, subY+24)
+		StrokeRect(c, bar, 1, 0)
+		FillRect(c, image.Rect(bar.Min.X, bar.Min.Y, bar.Min.X+max(int(float64(bw)*pct), 3), bar.Max.Y), 0)
+		subW -= bw + 36
 	}
+	DrawStringTop(c, Small, fitText(Small, sub, subW), x, subY, 60)
+	HLine(c, row.Min.X, row.Max.X, row.Max.Y-10, 1, 190)
 }
 
-// ---- the desk
-
-// RenderQueueCover draws the desk into r and returns its tap targets.
 func RenderQueueCover(a *App, p *Pager, r image.Rectangle) []coverHit {
 	c := a.D.Canvas()
 	x0, x1 := r.Min.X+qM, r.Max.X-qM
@@ -357,27 +362,18 @@ func RenderQueueCover(a *App, p *Pager, r image.Rectangle) []coverHit {
 	y := queueHeader(c, r, "Reading", fmt.Sprintf("%d to read  ·  %s", toRead, fmtDur(minsLeft)))
 
 	if curation.Note != "" { // the curator's read on how it is going
-		yn := WrapDrawMax(c, Small, curation.Note, x0, y, x1-x0, 110, 3)
-		y = yn + 14
+		yn := WrapDrawMax(c, Small, curation.Note, x0, y, x1-x0, 0, 4)
+		y = yn + 18
 	}
 
 	// the doors sit at the bottom; everything above shares what is left
-	const doorH, doorGap = 104, 14
-	cols := 2
-	if a.W > a.H {
-		cols = 5
-	}
+	const doorH = 70
 	prune := pruneList(a.Store)
-	nDoors := len(groupModes) + 1
-	if len(prune) > 0 {
-		nDoors++
-	}
-	doorRows := (nDoors + cols - 1) / cols
-	doorsTop := r.Max.Y - doorRows*(doorH+doorGap) - 6
+	doorsTop := r.Max.Y - doorH - 16
 	room := (doorsTop - 40 - y - 2*(Small.Line+22)) / qRowH
 
 	section := func(label string) {
-		DrawTracked(c, Small, label, x0, y+6, 90, 3)
+		DrawTracked(c, Small, label, x0, y+6, 0, 3)
 		y += Small.Line + 22
 	}
 	section("OPEN")
@@ -435,37 +431,38 @@ func RenderQueueCover(a *App, p *Pager, r image.Rectangle) []coverHit {
 		DrawStringTop(c, Body, "Nothing unread.", x0, y+10, 90)
 	}
 
-	// doors: the same library, four ways, and all of it
+	// doors: the same library, four ways, and all of it — one quiet strip
 	type door struct {
-		label, sub string
-		act        func()
+		label string
+		act   func()
 	}
+	short := map[string]string{"length": "Length", "type": "Type", "topic": "Threads", "source": "Source"}
 	var doors []door
 	for _, m := range groupModes {
 		m := m
-		doors = append(doors, door{m.Label, plural(len(buildGroups(a.Store, m.ID)), "group"),
-			func() { p.push(a, Level{Kind: LvlGroups, Mode: m.ID}) }})
+		label := short[m.ID]
+		if label == "" {
+			label = m.Label
+		}
+		doors = append(doors, door{label, func() { p.push(a, Level{Kind: LvlGroups, Mode: m.ID}) }})
 	}
-	doors = append(doors, door{"Everything", plural(len(articles), "document"), func() {
+	doors = append(doors, door{"Everything", func() {
 		libFilter.Group, libFilter.Key = "", ""
 		rebuildIndex(a.Store)
 		p.last["index"] = 0
 		p.push(a, Level{Kind: LvlIndex})
 	}})
 	if len(prune) > 0 {
-		doors = append(doors, door{"Review to drop", plural(len(prune), "suggestion"),
-			func() { p.push(a, Level{Kind: LvlPrune}) }})
+		doors = append(doors, door{fmt.Sprintf("Drop? %d", len(prune)), func() { p.push(a, Level{Kind: LvlPrune}) }})
 	}
-	dw := (x1 - x0 - (cols-1)*doorGap) / cols
+	strip := image.Rect(x0, doorsTop, x1, doorsTop+doorH)
+	StrokeRect(c, strip, 2, 0)
 	for i, d := range doors {
-		col, rw := i%cols, i/cols
-		box := image.Rect(x0+col*(dw+doorGap), doorsTop+rw*(doorH+doorGap), x0+col*(dw+doorGap)+dw, doorsTop+rw*(doorH+doorGap)+doorH)
-		if i == len(doors)-1 && cols == 2 && len(doors)%2 == 1 { // the odd one out spans the row
-			box.Max.X = x1
+		box := image.Rect(x0+(x1-x0)*i/len(doors), strip.Min.Y, x0+(x1-x0)*(i+1)/len(doors), strip.Max.Y)
+		if i > 0 {
+			FillRect(c, image.Rect(box.Min.X, box.Min.Y+14, box.Min.X+1, box.Max.Y-14), 0)
 		}
-		StrokeRect(c, box, 3, 0)
-		DrawStringTop(c, Bold, d.label, box.Min.X+24, box.Min.Y+14, 0)
-		DrawStringTop(c, Small, d.sub, box.Min.X+24, box.Min.Y+14+Bold.Line+2, 100)
+		DrawStringTop(c, Small, d.label, box.Min.X+(box.Dx()-Measure(Small, d.label))/2, box.Min.Y+(doorH-Small.Line)/2, 0)
 		hits = append(hits, coverHit{box, d.act})
 	}
 	return hits
@@ -543,18 +540,17 @@ func RenderIndexPage(a *App, pi int, r image.Rectangle) []indexHit {
 	for _, o := range []struct{ id, label string }{{"open", "To read"}, {"reading", "Reading"}, {"done", "Finished"}, {"all", "All"}} {
 		o := o
 		w := Measure(Small, o.label)
-		box := image.Rect(fx, y, fx+w+36, y+Small.Line+22)
+		box := image.Rect(fx, y, fx+w, y+Small.Line+16)
 		if libFilter.Status == o.id {
-			FillRect(c, box, 0)
-			DrawStringTop(c, Small, o.label, fx+18, y+11, 255)
+			DrawStringTop(c, Small, o.label, fx, y+4, 0)
+			FillRect(c, image.Rect(fx, box.Max.Y-4, fx+w, box.Max.Y), 0)
 		} else {
-			StrokeRect(c, box, 2, 0)
-			DrawStringTop(c, Small, o.label, fx+18, y+11, 0)
+			DrawStringTop(c, Small, o.label, fx, y+4, 80)
 		}
-		indexChips = append(indexChips, indexChip{box.Inset(-8), func() { libFilter.Status = o.id }})
-		fx = box.Max.X + 14
+		indexChips = append(indexChips, indexChip{box.Inset(-14), func() { libFilter.Status = o.id }})
+		fx = box.Max.X + 40
 	}
-	y += Small.Line + 22 + 18
+	y += Small.Line + 16 + 14
 
 	if len(cat.Articles) == 0 {
 		DrawStringTop(c, Body, "Nothing here in this state.", x0, y+30, 90)

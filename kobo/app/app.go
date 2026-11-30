@@ -20,6 +20,9 @@ const (
 	// RefreshGC16Part drives changed pixels through the full grey waveform
 	// without flashing the whole screen (kit.RefreshGC16Part, same value).
 	RefreshGC16Part RefreshMode = 6
+	// RefreshColorFull is the colour waveform with a flash, with the driver's
+	// colour enhancement on: for pictures (kit.RefreshColorFull, same value).
+	RefreshColorFull RefreshMode = 9
 )
 
 type Display interface {

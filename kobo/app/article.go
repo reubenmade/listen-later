@@ -13,8 +13,6 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
-
-	xdraw "golang.org/x/image/draw"
 )
 
 // pageWord is a laid-out word carrying its global index in the article
@@ -1368,6 +1366,13 @@ func (s *Article) Touch(a *App, t Touch) {
 			s.footTap(a, pt)
 			return
 		}
+		// a tap on a picture opens it as large as the screen allows
+		for _, f := range s.pages[s.cur].figs {
+			if f.Path != "" && pt.In(f.R) {
+				showFigure(a, f.Path)
+				return
+			}
+		}
 		// a tap (finger or pen) anywhere on a highlight opens the note for
 		// that whole highlight — new or existing. Its colour menu is a tap
 		// with the side button held.
@@ -1401,18 +1406,11 @@ func (s *Article) figure(f figPlace) *image.RGBA {
 	if img, ok := s.imgCache[f.Path]; ok {
 		return img
 	}
-	file, err := os.Open(f.Path)
-	if err != nil {
+	src := loadFigure(f.Path)
+	if src == nil {
 		return nil
 	}
-	defer file.Close()
-	src, _, err := image.Decode(file)
-	if err != nil {
-		log.Printf("article: figure %s: %v", f.Path, err)
-		return nil
-	}
-	dst := image.NewRGBA(image.Rect(0, 0, f.R.Dx(), f.R.Dy()))
-	xdraw.ApproxBiLinear.Scale(dst, dst.Bounds(), src, src.Bounds(), xdraw.Src, nil)
+	dst := scaleFigure(src, f.R.Dx(), f.R.Dy())
 	if len(s.imgCache) >= 6 {
 		s.imgCache = map[string]*image.RGBA{}
 	}

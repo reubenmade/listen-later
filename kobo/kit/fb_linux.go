@@ -28,9 +28,13 @@ const (
 	updateModeFull    = 0x1
 	wfModeDU          = 1
 	wfModeGC16        = 2
-	wfModeGCC16       = 10 // colour waveform (Kaleido panel) — always FULL, see FIELD-NOTES.md
-	wfModeAuto        = 257
-	tempUseAmbient    = 0x1000
+	// The update flags carry a colour-rendering mode in bits 8-14 (Kobo's
+	// kernel, hwtcon_fb.h): 6 = "eink color enhance gain=2", stronger than the
+	// panel default (1). Used with the colour waveform for pictures.
+	hwtconFlagCFAG2 = 6 << 8
+	wfModeGCC16     = 10 // colour waveform (Kaleido panel) — always FULL, see FIELD-NOTES.md
+	wfModeAuto      = 257
+	tempUseAmbient  = 0x1000
 
 	// _IOW('F', 0x2E, struct) — struct size is encoded in the request number.
 	mxcfbSendUpdateV1 = 0x4044462E // 68-byte v1_ntx (older NXP)
@@ -259,8 +263,14 @@ func (f *FB) Refresh(r image.Rectangle, mode RefreshMode) {
 		wf, um = wfModeAuto, updateModeFull
 	case RefreshColor:
 		wf = wfModeGCC16
+		if f.isHwtcon {
+			flags = hwtconFlagCFAG2
+		}
 	case RefreshColorFull:
 		wf, um = wfModeGCC16, updateModeFull
+		if f.isHwtcon {
+			flags = hwtconFlagCFAG2
+		}
 	}
 	f.marker++
 	f.sendUpdate(nr, wf, um, flags)
