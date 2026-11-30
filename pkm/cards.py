@@ -43,7 +43,7 @@ MAX_ACTIVE_PER_AGENT = 20
 MAX_PINNED_PER_AGENT = 2
 
 FEED_TOTAL = 8          # cards on the home screen at most
-FEED_PER_AGENT = 3      # from any one agent at most
+FEED_PER_AGENT = 4      # from any one agent at most (a brief, a day, a list and the weather)
 
 DEFAULT_ACTIONS = {
     'brief': ['dismiss'],

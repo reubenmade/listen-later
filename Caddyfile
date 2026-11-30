@@ -6,6 +6,11 @@
 :80 {
     reverse_proxy web:5000 {
         header_up X-Forwarded-Proto http
+        # While the app container is being replaced nothing listens for a few
+        # seconds. Keep trying instead of answering 502, so an update looks
+        # like one slow request.
+        lb_try_duration 30s
+        lb_try_interval 500ms
     }
 
     log {

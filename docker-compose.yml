@@ -20,8 +20,9 @@ services:
       - caddy_data:/data
       - caddy_config:/config
     restart: unless-stopped
-    depends_on:
-      - web
+    # No depends_on: web. With it, every app update also restarted this
+    # container (and a tunnel takes a minute or two to come back). It copes
+    # with the app being away for a few seconds by itself.
 
   web:
     image: ghcr.io/reubenmade/listen-later:latest
@@ -94,8 +95,9 @@ services:
     environment:
       - TUNNEL_TOKEN=${CLOUDFLARE_TUNNEL_TOKEN}
     restart: unless-stopped
-    depends_on:
-      - web
+    # No depends_on: web. With it, every app update also restarted this
+    # container (and a tunnel takes a minute or two to come back). It copes
+    # with the app being away for a few seconds by itself.
 
   # IPv6 Dynamic DNS updater (optional)
   # Keeps your IPv6 address updated with a DNS provider

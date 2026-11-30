@@ -53,7 +53,7 @@ Knowing this will stop you from designing for a phone.
   are cut off. Write like a note on a desk, not a dashboard.
 - **The home screen is your feed.** It shows the cards agents have written,
   in the order the server decides: pinned first, then priority, then newest;
-  at most three per agent and about eight in total. He can dismiss a card,
+  at most four per agent and about eight in total. He can dismiss a card,
   tick items, tap an answer, or open the document a card points at.
 - **The reading desk** shows what he has open, what to read next (agent
   suggestions first, each with its reason), and ways into the library: by
@@ -91,7 +91,7 @@ tap, or a written answer).
 
 - **Update, don't add.** A card has a `key` you choose. Writing the same key
   replaces the card. A morning brief is one card with key `brief`, rewritten
-  each morning. If your cards pile up, the server hides all but three.
+  each morning. If your cards pile up, the server hides all but four.
 - **Short.** A title of a few words and a body he can read in ten seconds.
 - **Give cards an end.** Set an expiry on anything tied to a day.
 - **Earn the space.** If you have nothing useful to say, remove your card.

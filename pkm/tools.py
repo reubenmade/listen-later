@@ -37,7 +37,7 @@ or delete theirs.
 - Home-screen cards: prefer updating a card (same key) over adding a new one. Keep them \
 short and plain text -- the screen is small and slow to refresh. A morning brief is one \
 card with key "brief" rewritten each morning, not a new card each day. The server decides \
-what fits on the screen; at most 3 of your cards show at once.
+what fits on the screen; at most 4 of your cards show at once.
 - Poll events_since with the cursor it returns to hear back: list items ticked, \
 questions answered, notes the owner wrote to you (kind "ask": a note starting with "?" or \
 "@your-name"), documents opened, finished, kept or expired.
@@ -220,7 +220,7 @@ TOOLS = [
          _obj({'article_id': DOC_ID, 'reason': {'type': 'string', 'maxLength': 200}}, ['article_id', 'reason']),
          lambda p, a: organise.propose_archive(p, a['article_id'], a['reason']), title='Propose archiving'),
     Tool('feed_get', 'read', 'The e-reader home screen as the owner sees it now: the composed, ordered cards from '
-         'every agent (pinned first, then priority, then recency; at most 8, at most 3 per agent). Also returns '
+         'every agent (pinned first, then priority, then recency; at most 8, at most 4 per agent). Also returns '
          'your own cards including ones not shown, done or dismissed, with the owner\'s responses.',
          _obj({}), lambda p, a: {'feed': cards.feed(p), 'mine': cards.mine(p)['cards']}, read_only=True,
          title='Get the home-screen feed'),

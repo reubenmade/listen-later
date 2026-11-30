@@ -21,31 +21,53 @@ jobs:
         run: |
           cd ~/listen-later
 
-          # Backup current config (just in case)
-          cp docker-compose.yml docker-compose.yml.bak 2>/dev/null || true
-          cp Caddyfile Caddyfile.bak 2>/dev/null || true
-
-          # Copy config files from repo to deployment directory
-          cp ${{ github.workspace }}/docker-compose.yml ./docker-compose.yml
-          cp ${{ github.workspace }}/Caddyfile ./Caddyfile
-          cp ${{ github.workspace }}/Dockerfile.caddy ./Dockerfile.caddy
-
+          # Keep the previous config: it is the rollback, and it tells the
+          # restart step below whether the proxy's config changed.
+          for f in docker-compose.yml Caddyfile Dockerfile.caddy; do
+            cp "$f" "$f.bak" 2>/dev/null || true
+            cp "${{ github.workspace }}/$f" "./$f"
+          done
           echo "Configuration files synced"
 
-      - name: Pull latest images
+      # Everything that can be done while the old version is still serving is
+      # done first: fetch the image, then start it once on the side to run the
+      # database migrations and prove it boots. Only then is the old container
+      # replaced, so the gap is one container start, and a build that cannot
+      # start never takes the site down.
+      - name: Pull the new app image
         run: |
           cd ~/listen-later
-          docker compose pull
+          docker compose pull web worker cleanup
 
-      - name: Restart services
+      - name: Pre-flight (migrate and boot the new version on the side)
         run: |
           cd ~/listen-later
-          docker compose up -d --remove-orphans
+          timeout 180 docker compose run --rm --no-deps -T web python -c "import app; print('pre-flight ok')"
 
-          # Wait for services to start
-          sleep 10
+      - name: Replace the app
+        run: |
+          cd ~/listen-later
+          docker compose up -d --no-deps web
+          timeout 90 bash -c 'until wget -qO- http://localhost:5000/health >/dev/null 2>&1; do sleep 1; done' || {
+            echo "The new app did not answer; its log:"
+            docker compose logs --tail=80 web
+            exit 1
+          }
+          docker compose up -d --no-deps worker cleanup
 
-          # Check service health
+      # The proxy and the tunnel are not part of an app update. They are
+      # started if missing and recreated only when their own config changed:
+      # restarting the tunnel takes the site off the internet for a minute or two.
+      - name: Proxy and tunnel
+        run: |
+          cd ~/listen-later
+          if cmp -s Caddyfile Caddyfile.bak && cmp -s Dockerfile.caddy Dockerfile.caddy.bak; then
+            docker compose up -d --no-deps --no-recreate caddy
+          else
+            echo "Proxy config changed: rebuilding and restarting it"
+            docker compose up -d --no-deps --build --force-recreate caddy
+          fi
+          docker compose up -d --no-deps --no-recreate cloudflared
           docker compose ps
 
       - name: Cleanup old images
