@@ -87,9 +87,10 @@ SCHEMA = {
         },
         'note': {'type': 'string', 'description': 'Two or three plain sentences to the reader about their reading.'},
     },
-    'required': ['threads', 'next', 'prune', 'note'],
+    'required': ['note', 'next', 'prune', 'threads'],
     'additionalProperties': False,
 }
+SCHEMA['properties'] = {k: SCHEMA['properties'][k] for k in ('note', 'next', 'prune', 'threads')}
 
 PROMPT = """You are the curator of one person's private reading library. They read on an \
 e-ink device and a phone. They save far more than they read, like most people, and they \
@@ -135,7 +136,10 @@ news that has gone stale. Never propose a document they are partway through, one
 highlighted, or one on the keep list.
 
 note: Two or three plain sentences to the reader, second person. What their recent \
-reading has been about, one thing worth noticing in the numbers, nothing motivational."""
+reading has been about, one thing worth noticing in the numbers, nothing motivational.
+
+Fill in all four. "next" must name at least three documents unless fewer than three are \
+unfinished, and "note" must not be empty. Only "prune" may be an empty list."""
 
 
 def init_app(app, db):
@@ -320,6 +324,9 @@ def _store(docs, out, model, usage, fp):
     conn.close()
     _set('prune', prune)
     _set('note', note)
+    # what the model actually returned, by size: tells "it said nothing" from "we filtered it"
+    _set('raw', {'threads': len(out.get('threads') or []), 'next': len(out.get('next') or []),
+                 'prune': len(out.get('prune') or []), 'note_chars': len(str(out.get('note') or ''))})
     _set('last', {'at': now, 'model': model, 'usage': usage, 'documents': len(docs), 'threads': len(threads),
                   'next': len(nxt), 'prune': len(prune), 'fingerprint': fp, 'error': None})
     logger.info(f'curator: {len(docs)} documents -> {len(threads)} threads, {len(nxt)} next, {len(prune)} to prune ({usage})')
@@ -413,7 +420,7 @@ def status():
         t['titles'] = [titles.get(i, i) for i in t['ids']]
     for p in data['prune']:
         p['title'] = titles.get(p['id'], p['id'])
-    return jsonify({'configured': enrich.configured(), 'last': _get('last'), 'next': sugg, **data})
+    return jsonify({'configured': enrich.configured(), 'last': _get('last'), 'raw': _get('raw'), 'next': sugg, **data})
 
 
 @bp.route('/api/kobo/curator/run', methods=['POST'])
