@@ -1,30 +1,31 @@
-"""Instapaper -> reading queue, by logging in to instapaper.com.
+"""Instapaper <-> reading queue, through Instapaper's official API (v2).
 
 Instapaper is the clipper (share sheet, browser button); this server owns the
-copy from then on. There is no API key involved: we sign in to the website
-with INSTAPAPER_USERNAME / INSTAPAPER_PASSWORD (the same credentials the
-"send to Instapaper" feature already uses) and read the list pages.
+copy from then on, and the two archive states are kept the same.
 
-    unread list    -> each bookmark becomes an article here
+    unread list    -> each bookmark becomes an article here (Instapaper's
+                      parsed text), or is linked to the document it points at
+                      when that document is hosted here (PDF conversions)
     archive list   -> a bookmark seen there is archived here
-    archived here  -> archived there (so the two queues stay the same)
+    archived here  -> archived there
 
-THIS IS AN UNOFFICIAL INTERFACE: the JSON endpoints instapaper.com's own web
-app calls, with a login session. It can change without notice, so every step
-degrades to "found nothing, changed nothing" and the dry run reports the
-response structure it saw (keys only) instead of guessing. Never raises into
-the caller. Instapaper also has an official developer API (v2, self-serve
-applications at instapaper.com/developers) — the right long-term home.
+Auth is a personal access token from the user's own Instapaper application
+(instapaper.com/developers), stored with POST /api/kobo/instapaper/token or
+INSTAPAPER_TOKEN. Never raises into the caller; every step degrades to
+"changed nothing".
 
+    POST /api/kobo/instapaper/token         store the access token
     POST /api/kobo/instapaper/sync?dry=1    what would happen (no writes)
     POST /api/kobo/instapaper/sync          do it now
+    POST /api/kobo/instapaper/auto?on=1     run by itself on client syncs
     GET  /api/kobo/instapaper/status        last run
 
-Runs by itself at most every INTERVAL when a client syncs.
+Automatic runs happen at most every INTERVAL when a client syncs.
 """
 
 import json
 import logging
+import os
 import re
 import threading
 import time
@@ -44,10 +45,8 @@ _db = None
 _lock = threading.Lock()
 
 BASE = 'https://www.instapaper.com'
-UA = ('Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 '
-      '(KHTML, like Gecko) Version/17.0 Safari/605.1.15')
 INTERVAL = 20 * 60      # seconds between automatic runs
-MAX_PAGES = 8           # list pages to walk per folder
+MAX_PAGES = 10          # pages of 200 to walk per section
 MAX_IMPORT = 20         # new articles fetched per run (the rest next time)
 PAUSE = 1.0             # seconds between requests: be a polite guest
 
@@ -101,6 +100,21 @@ def init_app(app, db, require_device):
         return jsonify({'configured': configured(), 'auto': auto_enabled(), 'items': counts,
                         'last_run': json.loads(r['report']) if r else None})
 
+    @bp.route('/api/kobo/instapaper/token', methods=['POST'])
+    @require_device
+    def set_token():
+        """Store the Instapaper access token (body: {"token": "..."}). It is
+        kept in this server's database and never returned by any endpoint."""
+        token = str((request.get_json(silent=True) or {}).get('token') or '').strip()
+        if not token:
+            return jsonify({'error': 'token required'}), 400
+        conn = _db.get_connection()
+        conn.execute("INSERT OR REPLACE INTO kobo_settings (key, value, ts) VALUES ('instapaper_token', ?, ?)",
+                     (token, datetime.utcnow().isoformat() + 'Z'))
+        conn.commit()
+        conn.close()
+        return jsonify({'configured': True})
+
     @bp.route('/api/kobo/instapaper/auto', methods=['POST'])
     @require_device
     def auto():
@@ -130,170 +144,92 @@ def auto_enabled():
 
 
 def configured():
-    return bool(Config.INSTAPAPER_USERNAME and Config.INSTAPAPER_PASSWORD)
+    return bool(_token())
 
 
-# ------------------------------------------------------- instapaper's site
+# ------------------------------------------------- instapaper's API (v2)
 
-# instapaper.com is a JavaScript app; these are the JSON endpoints that app
-# itself calls (found in its bundle, 2026-11). They take the login session
-# cookie plus X-Requested-With, and writes also need X-Form-Key.
-#
-#   GET  /data/user_session                         who am I (401 = signed out)
-#   GET  /data/bookmarks?section_type=unread|archive&page=N
-#   GET  /data/bookmarks/<id>/content               extracted article text
-#   POST /data/bookmarks/actions  {"actions":[{"bookmark_id":id,"action":"archive"}]}
-XHR = {'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json'}
+# The official developer API: https://www.instapaper.com/developers
+#   GET  /api/2/bookmarks?section=home|archive&limit=&offset=   -> {bookmarks, total}
+#   GET  /api/2/bookmarks/<id>/parse                            -> {metadata, content{body,…}}
+#   POST /api/2/bookmarks/<id>/move  {"section": "archive"}
+# Auth is a personal access token (Authorization: Bearer), created under the
+# user's own application — personal use, so the parse endpoint needs no
+# Instaparser key. Its terms: parsed text is for showing the article to the
+# person who saved it; do not republish it or build a corpus from it.
+API = BASE + '/api/2'
+PAGE = 200
 
 
-def _login():
-    """(session, form_key, None) when signed in, else (None, None, reason)."""
-    s = requests.Session()
-    s.headers['User-Agent'] = UA
-    page = s.get(BASE + '/user/login', timeout=30)
-    soup = BeautifulSoup(page.text, 'lxml')
-    form = soup.find('form', action=re.compile(r'/user/login'))
-    if not form:
-        return None, None, f'login form not found (HTTP {page.status_code})'
-    data = {}
-    for inp in form.find_all('input'):
-        if inp.get('name') and inp.get('type') not in ('submit', 'checkbox'):
-            data[inp['name']] = inp.get('value') or ''
-    data['username'] = Config.INSTAPAPER_USERNAME
-    data['password'] = Config.INSTAPAPER_PASSWORD
-    data['keep_logged_in'] = 'yes'
-    s.post(BASE + '/user/login', data=data, timeout=30, headers={'Referer': BASE + '/user/login'})
-    # The only trustworthy test: the session endpoint answers.
-    who = s.get(BASE + '/data/user_session', headers=XHR, timeout=30)
-    if who.status_code != 200:
-        return None, None, f'login rejected (session check HTTP {who.status_code}; check INSTAPAPER_USERNAME / INSTAPAPER_PASSWORD)'
-    form_key = None
+def _token():
+    """The access token: INSTAPAPER_TOKEN, or the one stored through
+    POST /api/kobo/instapaper/token (so it can be set without server access)."""
+    env = os.environ.get('INSTAPAPER_TOKEN')
+    if env:
+        return env
     try:
-        form_key = _dig(who.json(), ('formKey', 'form_key'))
-    except ValueError:
-        pass
-    return s, form_key, None
-
-
-def _dig(obj, names, depth=0):
-    """First value stored under any of `names`, anywhere in a small JSON tree."""
-    if depth > 4:
+        conn = _db.get_connection()
+        cur = conn.cursor()
+        cur.execute("SELECT value FROM kobo_settings WHERE key = 'instapaper_token'")
+        r = cur.fetchone()
+        conn.close()
+        return r['value'] if r and r['value'] else None
+    except Exception:
         return None
-    if isinstance(obj, dict):
-        for n in names:
-            if obj.get(n) not in (None, ''):
-                return obj[n]
-        for v in obj.values():
-            got = _dig(v, names, depth + 1)
-            if got not in (None, ''):
-                return got
-    elif isinstance(obj, list):
-        for v in obj[:5]:
-            got = _dig(v, names, depth + 1)
-            if got not in (None, ''):
-                return got
-    return None
 
 
-def _shape(obj, depth=0):
-    """The key structure of a JSON value with every string/number removed —
-    enough to adapt the parser from a dry run without exposing content."""
-    if depth > 3:
-        return '…'
-    if isinstance(obj, dict):
-        return {k: _shape(v, depth + 1) for k, v in list(obj.items())[:40]}
-    if isinstance(obj, list):
-        return [_shape(obj[0], depth + 1), f'x{len(obj)}'] if obj else []
-    return type(obj).__name__
-
-
-def _bookmark_list(payload):
-    """The list of bookmark objects in a /data/bookmarks response."""
-    if isinstance(payload, list):
-        return payload
-    if isinstance(payload, dict):
-        for key in ('bookmarks', 'items', 'results', 'data'):
-            v = payload.get(key)
-            if isinstance(v, list):
-                return v
-            if isinstance(v, dict):
-                inner = _bookmark_list(v)
-                if inner:
-                    return inner
-    return []
+def _session():
+    s = requests.Session()
+    s.headers.update({'Authorization': 'Bearer ' + (_token() or ''), 'User-Agent': 'listen-later (personal reader)'})
+    return s
 
 
 def _walk(session, section, report):
-    """Every bookmark in a section, up to MAX_PAGES pages: [{id, title, url}]."""
-    out, seen, page = [], set(), 1
-    while page <= MAX_PAGES:
-        resp = session.get(f'{BASE}/data/bookmarks', params={'section_type': section, 'page': page},
-                           headers=XHR, timeout=40)
+    """Every bookmark in a section: [{id, title, url, meta}]."""
+    out, offset, total = [], 0, None
+    while offset < MAX_PAGES * PAGE:
+        resp = session.get(f'{API}/bookmarks', params={'section': section, 'limit': PAGE, 'offset': offset}, timeout=40)
         if resp.status_code != 200:
-            report['notes'].append(f'{section}: HTTP {resp.status_code} on page {page}')
+            report['notes'].append(f'{section}: HTTP {resp.status_code} {resp.text[:120]}')
             break
-        try:
-            payload = resp.json()
-        except ValueError:
-            report['notes'].append(f'{section}: page {page} was not JSON')
-            break
-        if page == 1:
-            report.setdefault('structure', {})[section] = _shape(payload)
-        rows = _bookmark_list(payload)
-        fresh = 0
+        payload = resp.json()
+        rows = payload.get('bookmarks') or []
+        total = payload.get('total', total)
         for r in rows:
-            if not isinstance(r, dict):
-                continue
-            bid = r.get('bookmark_id') or r.get('id')
-            if bid is None or str(bid) in seen:
-                continue
-            seen.add(str(bid))
-            fresh += 1
-            out.append({'id': str(bid), 'title': str(r.get('title') or '').strip(),
-                        'url': str(r.get('url') or r.get('original_url') or '').strip(),
-                        # what Instapaper itself knows: kept for the reading agent
-                        'meta': {k: r.get(k) for k in ('time', 'liked', 'tags', 'progress', 'progress_timestamp',
-                                                       'author', 'site_name', 'words', 'pubtime', 'reading_time')
-                                 if r.get(k) not in (None, '', [])}})
-        if not fresh:
+            prog = r.get('progress') or {}
+            meta = {'saved_at': r.get('time'), 'liked': r.get('liked'), 'author': r.get('author'),
+                    'published_at': r.get('pubtime'), 'category': r.get('category'),
+                    'tags': [t.get('name') for t in (r.get('tags') or []) if t.get('name')],
+                    'progress': prog.get('percentage'), 'progress_at': prog.get('timestamp')}
+            out.append({'id': str(r['id']), 'title': (r.get('title') or '').strip(),
+                        'url': (r.get('url') or '').strip(),
+                        'meta': {k: v for k, v in meta.items() if v not in (None, '', [], 0, False)}})
+        offset += len(rows)
+        if not rows or (total is not None and offset >= total):
             break
-        more = payload.get('has_more') if isinstance(payload, dict) else None
-        if more is False:
-            break
-        page += 1
         time.sleep(PAUSE)
-    report['pages'][section] = page
+    report['totals'][section] = total
     return out
 
 
 def _fetch_text(session, bid, report=None):
-    """(title, html) of Instapaper's extracted text for a bookmark, or None."""
-    resp = session.get(f'{BASE}/data/bookmarks/{bid}/content', headers=XHR, timeout=40)
+    """(title, author, html) of Instapaper's parsed article, or None."""
+    resp = session.get(f'{API}/bookmarks/{bid}/parse', timeout=60)
     if resp.status_code != 200:
+        if report is not None:
+            report['notes'].append(f'no text for {bid}: HTTP {resp.status_code} {resp.text[:80]}')
         return None
-    try:
-        payload = resp.json()
-    except ValueError:
+    payload = resp.json()
+    body = (payload.get('content') or {}).get('body') or ''
+    if len(BeautifulSoup(body, 'lxml').get_text(strip=True)) < 200:
         return None
-    if report is not None and 'content' not in report.get('structure', {}):
-        report.setdefault('structure', {})['content'] = _shape(payload)
-    body = _dig(payload, ('content', 'html', 'story', 'text', 'body'))
-    if not isinstance(body, str) or len(BeautifulSoup(body, 'lxml').get_text(strip=True)) < 200:
-        return None  # Instapaper could not extract this one
-    title = _dig(payload, ('title',)) or ''
-    if '<' not in body:  # plain text: paragraphs on blank lines
-        body = ''.join('<p>%s</p>' % p.strip().replace('<', '&lt;') for p in re.split(r'\n\s*\n', body) if p.strip())
-    return str(title), '<html><body>' + body + '</body></html>'
+    md = payload.get('metadata') or {}
+    return md.get('title') or '', ((md.get('author') or {}).get('name') or ''), '<html><body>' + body + '</body></html>'
 
 
-def archive_bookmark(session, form_key, bid):
+def archive_bookmark(session, bid):
     """Archive one bookmark in Instapaper. True on success."""
-    headers = dict(XHR, **{'Content-Type': 'application/json'})
-    if form_key:
-        headers['X-Form-Key'] = form_key
-    resp = session.post(f'{BASE}/data/bookmarks/actions', headers=headers, timeout=30,
-                        data=json.dumps({'actions': [{'bookmark_id': int(bid) if str(bid).isdigit() else bid,
-                                                      'action': 'archive'}]}))
+    resp = session.post(f'{API}/bookmarks/{bid}/move', json={'section': 'archive'}, timeout=30)
     return resp.status_code == 200
 
 
@@ -316,29 +252,24 @@ def _local_article_id(url):
 def run(dry=False):
     """One sync. Returns a report dict; never raises."""
     report = {'ok': False, 'dry': dry, 'started_at': datetime.utcnow().isoformat() + 'Z',
-              'pages': {}, 'notes': [], 'imported': [], 'linked': [], 'archived': [], 'skipped': []}
+              'totals': {}, 'notes': [], 'imported': [], 'linked': [], 'archived': [], 'skipped': []}
     if not configured():
-        report['notes'].append('INSTAPAPER_USERNAME / INSTAPAPER_PASSWORD not set')
+        report['notes'].append('no Instapaper access token (POST /api/kobo/instapaper/token or set INSTAPAPER_TOKEN)')
         return report
     if not _lock.acquire(blocking=False):
         report['notes'].append('a sync is already running')
         return report
     try:
-        session, form_key, why = _login()
-        if not session:
-            report['notes'].append(why)
-            return _finish(report, dry)
-        report['form_key'] = bool(form_key)
-        # The unread list is the app's "home" section ("unread" is rejected
-        # with a 400, seen 2026-11-30); keep the other name as a fallback.
+        session = _session()
         unread = _walk(session, 'home', report)
-        if not unread and any(n.startswith('home: HTTP') for n in report['notes']):
-            unread = _walk(session, 'unread', report)
         time.sleep(PAUSE)
         archived = _walk(session, 'archive', report)
+        if any('HTTP 401' in n or 'HTTP 403' in n for n in report['notes']):
+            report['notes'].append('the access token was rejected: create a new one under instapaper.com/developers')
+            return _finish(report, dry)
         if dry and unread:  # prove the text endpoint without importing anything
             got = _fetch_text(session, unread[0]['id'], report)
-            report['text_probe'] = {'ok': bool(got), 'chars': len(got[1]) if got else 0}
+            report['text_probe'] = {'ok': bool(got), 'chars': len(got[2]) if got else 0}
         report['unread'], report['archive'] = len(unread), len(archived)
         report['sample'] = [{'id': b['id'], 'title': b['title'][:60], 'host': urlparse(b['url']).netloc}
                             for b in unread[:5]]
@@ -369,11 +300,16 @@ def run(dry=False):
             time.sleep(PAUSE)
             got = _fetch_text(session, b['id'], report)
             if not got:
-                report['notes'].append(f"no text for {b['id']} ({b['title'][:40]})")
-                _remember(b, None, 'unread')  # don't retry every run
+                _remember(b, None, 'unread')  # paywalled / unparseable: don't retry every run
                 continue
             title = b['title'] or got[0] or 'Untitled'
-            result = _db.add_article(title, got[1], ttl_days=36500, source_url=b['url'] or None)
+            result = _db.add_article(title, got[2], ttl_days=36500, source_url=b['url'] or None)
+            author = (b.get('meta') or {}).get('author') or got[1]
+            if author:
+                conn = _db.get_connection()
+                conn.execute('UPDATE articles SET author = ? WHERE id = ?', (author[:200], result['id']))
+                conn.commit()
+                conn.close()
             _remember(b, result['id'], 'unread')
             report['imported'].append(title[:60])
 
@@ -418,7 +354,7 @@ def run(dry=False):
                 report['archived_there'].append((item['title'] or '')[:60])
                 continue
             time.sleep(PAUSE)
-            if archive_bookmark(session, form_key, item['bookmark_id']):
+            if archive_bookmark(session, item['bookmark_id']):
                 _set_state(item['bookmark_id'], 'archived')
                 report['archived_there'].append((item['title'] or '')[:60])
             else:
