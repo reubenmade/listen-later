@@ -191,11 +191,20 @@ func (b *mtkBT) Pair(path string) error {
 	b.registerAgent(c)
 	p := dbus.ObjectPath(path)
 	b.call(c, btAdapter, "org.bluez.Adapter1.StopDiscovery", 5*time.Second) // pairing while scanning is flaky
+	// Kobo's daemon refuses to pair with a device that isn't trusted yet
+	// ("device must be trusted before pairing") — the reverse of BlueZ.
+	dev := c.Object(btDest, p)
+	if err := dev.SetProperty("org.bluez.Device1.Trusted", dbus.MakeVariant(true)); err != nil {
+		log.Printf("bt: set trusted: %v", err)
+	}
 	if err := b.call(c, p, "org.bluez.Device1.Pair", 45*time.Second); err != nil &&
 		!strings.Contains(err.Error(), "AlreadyExists") {
 		return err
 	}
-	c.Object(btDest, p).SetProperty("org.bluez.Device1.Trusted", dbus.MakeVariant(true))
+	// Report what the device offers: says which profiles a connect can use.
+	if v, err := dev.GetProperty("org.bluez.Device1.UUIDs"); err == nil {
+		log.Printf("bt: paired; services %v", v.Value())
+	}
 	return b.call(c, p, "org.bluez.Device1.Connect", 30*time.Second)
 }
 
