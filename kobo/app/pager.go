@@ -24,15 +24,12 @@ const (
 	LvlCategories LevelKind = iota // 0: Summary | Index cover | Deck cover
 	LvlIndex                       // the 3 index pages
 	LvlArticle                     // one article's pages (leaf)
-	LvlDeck                        // the 5 pondering cards
-	LvlNotebook                    // one pondering's notebook pages (leaf)
 )
 
 type Level struct {
 	Kind LevelKind
 	Idx  int      // sibling index at this depth
 	Art  *Article // LvlArticle payload
-	Pond int      // LvlNotebook payload
 }
 
 const longPress = 550 * time.Millisecond
@@ -46,13 +43,13 @@ type Pager struct {
 	arts   map[string]*Article // cached views: highlights/pagination persist
 	last   map[string]int      // remembered sibling index per level identity
 	hits   []indexHit          // tappable entries on the visible index page
-	nbInk  InkLayer            // notebook ink capture
 	down   map[int]time.Time   // pressed-at per key code (long-press timing)
 
 	coverHits []coverHit  // tap targets on the visible home-stack cover
 	chrome    bool        // reader: status bar + running head called up
 	swipeAt   image.Point // where the finger went down (page swipe)
 	swiping   bool
+	ghost     int // page-turn ghosting accumulated since the last full flash
 	attached  bool
 	sess      *readSession // the sitting in progress, if a document is open
 }
@@ -319,15 +316,11 @@ func (p *Pager) top() *Level { return &p.levels[len(p.levels)-1] }
 func (p *Pager) count(l *Level) int {
 	switch l.Kind {
 	case LvlCategories:
-		return 3
+		return 2
 	case LvlIndex:
 		return len(indexPages)
 	case LvlArticle:
 		return len(l.Art.pages)
-	case LvlDeck:
-		return len(ponderings)
-	case LvlNotebook:
-		return notebookPages(l.Pond)
 	}
 	return 1
 }
@@ -339,10 +332,6 @@ func ident(l *Level) string {
 		return "index"
 	case LvlArticle:
 		return "article:" + l.Art.def.ID
-	case LvlDeck:
-		return "deck"
-	case LvlNotebook:
-		return fmt.Sprintf("notebook:%d", l.Pond)
 	}
 	return "categories"
 }
@@ -370,11 +359,6 @@ func (p *Pager) Render(a *App) {
 			p.hits = nil
 			p.coverHits = RenderQueueCover(a, p, r)
 			DrawCoverFrame(a, r)
-		case 2:
-			DrawStatusBar(a)
-			r := contentRect(a).Inset(34)
-			RenderDeckCover(a, r.Inset(10))
-			DrawCoverFrame(a, r)
 		}
 	case LvlIndex:
 		DrawStatusBar(a)
@@ -385,53 +369,8 @@ func (p *Pager) Render(a *App) {
 		t.Art.Render(a)
 		t.Art.drawFoot(a)
 		return // a document draws its own, much quieter, footer
-	case LvlDeck:
-		RenderDeckCard(a, t.Idx)
-		p.foldMark(a)
-	case LvlNotebook:
-		RenderNotebookPage(a, t.Pond, t.Idx)
-		p.armNotebookInk(a)
 	}
 	p.drawChrome(a)
-}
-
-// foldMark draws just the clipped-corner "openable" affordance (used on
-// deck cards, which are full-bleed but still covers for their notebooks).
-func (p *Pager) foldMark(a *App) {
-	c := a.D.Canvas()
-	sz := 44
-	tr := image.Pt(a.W-6, StatusBarH+6)
-	fillTriangle(c, tr, image.Pt(tr.X-sz, tr.Y), image.Pt(tr.X, tr.Y+sz), 255)
-	Line(c, tr.X-sz, tr.Y+1, tr.X-1, tr.Y+sz, 2, 60)
-	Line(c, tr.X-sz, tr.Y+1, tr.X-sz+10, tr.Y+sz-10, 1, 160)
-}
-
-func (p *Pager) armNotebookInk(a *App) {
-	t := p.top()
-	top := StatusBarH
-	if t.Idx > 0 {
-		top = StatusBarH + headImgs[t.Pond].Bounds().Dy() + 8
-	}
-	pond, pg := t.Pond, t.Idx
-	p.nbInk = InkLayer{
-		Area: image.Rect(12, top, a.W-12, a.H-ChromeH-6),
-		Commit: func(stroke [][2]int) {
-			a.Store.AddPonderInk(PonderInk{Pondering: pond, Page: pg, Stroke: stroke})
-		},
-		Erase: func(x, y int) bool {
-			hit := false
-			for _, pi := range a.Store.PonderInkFor(pond, pg) {
-				for _, pt := range pi.Stroke {
-					if abs(pt[0]-x) <= 30 && abs(pt[1]-y) <= 30 {
-						a.Store.DeletePonderInk(pi.ID)
-						hit = true
-						break
-					}
-				}
-			}
-			return hit
-		},
-	}
 }
 
 func (p *Pager) drawChrome(a *App) {
@@ -455,13 +394,9 @@ func (p *Pager) hint() string {
 		switch t.Idx {
 		case 1:
 			return "tap continue, or open the queue"
-		case 2:
-			return "tap to open · five threads"
 		}
 	case LvlIndex:
 		return "tap an article to read"
-	case LvlDeck:
-		return fmt.Sprintf("tap for the notebook · %d note pages", len(ponderings[t.Idx].Prompts))
 	}
 	return ""
 }
@@ -480,6 +415,7 @@ func (p *Pager) pushQuiet(l Level) {
 	if v, ok := p.last[ident(&l)]; ok {
 		l.Idx = clamp(v, 0, p.count(&l)-1)
 	}
+	p.ghost = 0 // descending repaints with a full flash
 	p.levels = append(p.levels, l)
 	log.Printf("pager: descend -> %s [%d]", ident(&l), l.Idx)
 }
@@ -516,12 +452,56 @@ func (p *Pager) lateral(a *App, dir int) {
 	if next == t.Idx {
 		return
 	}
+	from, hadChrome := t.Idx, p.chrome
 	t.Idx = next
 	p.last[ident(t)] = next
+	mode := RefreshFull
 	if t.Kind == LvlArticle {
 		p.turned(a, t)
+		mode = p.turnRefresh(a, t.Art, from, next, hadChrome)
 	}
-	a.Render(RefreshFull)
+	a.Render(mode)
+}
+
+// ghostBudget: how much quiet page-turning the screen takes before it needs
+// a cleaning flash.
+const ghostBudget = 8
+
+// turnRefresh picks how to repaint a page turn. A full flash is the only
+// thing that leaves the screen truly clean, and the most tiring thing to
+// read through, so it is spent only where it buys something:
+//
+//	flash  (GC16, whole screen)  an image on either page, the chrome was up,
+//	                             or the ghost budget has run out
+//	clean  (GC16, changed pixels) highlights or pen marks on either page:
+//	                             greys and colour are driven properly, no flash
+//	quiet  (driver's choice)     plain text to plain text
+//
+// Quiet and clean turns leave a little behind; each adds to a running score
+// (clean costs more — there was more on the page) and the flash comes when
+// the score reaches the budget.
+func (p *Pager) turnRefresh(a *App, art *Article, from, to int, hadChrome bool) RefreshMode {
+	w := max(art.pageWeight(a, from), art.pageWeight(a, to))
+	why := ""
+	switch {
+	case w == 2:
+		why = "image"
+	case hadChrome:
+		why = "chrome"
+	case p.ghost >= ghostBudget:
+		why = "budget"
+	}
+	if why != "" {
+		log.Printf("turn: flash (%s), ghost was %d", why, p.ghost)
+		p.ghost = 0
+		return RefreshFull
+	}
+	if w == 1 {
+		p.ghost += 3
+		return RefreshGC16Part
+	}
+	p.ghost++
+	return RefreshAuto
 }
 
 // Key implements the button grammar: short press = lateral, long press =
@@ -599,10 +579,6 @@ func (p *Pager) Touch(a *App, t Touch) {
 				}
 				p.push(a, Level{Kind: LvlIndex}) // anywhere else on the card opens the queue
 			}
-		case 2:
-			if t.Kind == TouchUp {
-				p.push(a, Level{Kind: LvlDeck})
-			}
 		}
 	case LvlIndex:
 		if t.Kind != TouchUp {
@@ -627,11 +603,5 @@ func (p *Pager) Touch(a *App, t Touch) {
 	case LvlArticle:
 		top.Art.Touch(a, t)
 		top.Idx = top.Art.cur // keep level index honest if anything moves it
-	case LvlDeck:
-		if t.Kind == TouchUp {
-			p.push(a, Level{Kind: LvlNotebook, Pond: top.Idx})
-		}
-	case LvlNotebook:
-		p.nbInk.Touch(a, t)
 	}
 }

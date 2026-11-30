@@ -16,6 +16,10 @@ const (
 	RefreshAuto
 	RefreshFull
 	RefreshPen // lowest latency: A2 pen waveform on MTK, DU elsewhere
+
+	// RefreshGC16Part drives changed pixels through the full grey waveform
+	// without flashing the whole screen (kit.RefreshGC16Part, same value).
+	RefreshGC16Part RefreshMode = 6
 )
 
 type Display interface {

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"image"
 	"image/color"
@@ -9,6 +10,7 @@ import (
 	_ "image/png"
 	"log"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -31,6 +33,13 @@ type figPlace struct {
 	R     image.Rectangle
 	Style int
 	Path  string // a synced image file (Style is ignored)
+}
+
+// chapter is where a chapter (or, in an article, a section) begins.
+type chapter struct {
+	Page  int // page it starts on
+	Word  int // global index of its first word
+	Title string
 }
 
 type page struct {
@@ -75,6 +84,8 @@ type Article struct {
 
 	imgCache map[string]*image.RGBA // scaled figures, by file
 	nWords   int                    // total words (for percent read)
+	chapters []chapter              // where each chapter starts, in order
+	footX    int                    // left edge of the footer's text (tap target)
 }
 
 const figHeight = 420
@@ -189,6 +200,7 @@ func (s *Article) paginate(a *App) {
 			// as part of the heading, but mark it up as a plain paragraph.
 			kind, level, subtitle = "h", min(prevHead+1, 3), true
 		}
+		afterHead := prevHead > 0
 		prevHead = 0
 		if kind == "h" {
 			prevHead = level
@@ -214,6 +226,12 @@ func (s *Article) paginate(a *App) {
 			// a heading must not be the last thing on a page
 			if y+face.Line*2+rdBody.Line*2 > s.bottom && len(cur.words)+len(cur.figs) > 0 {
 				newPage()
+			}
+			// A chapter starts here (in a book: parts and chapters, not
+			// sections). A heading straight under another belongs to the
+			// same start ("PART I" / the chapter title).
+			if !subtitle && !afterHead && (s.def.Kind != "book" || level <= 2) {
+				s.chapters = append(s.chapters, chapter{Page: len(s.pages), Word: gw, Title: para})
 			}
 		case "li":
 			x, w, style = x+liIndent, w-liIndent, 2
@@ -514,20 +532,181 @@ func (s *Article) drawHead(a *App) {
 	HLine(c, 0, a.W, readerHeadH-4, 4, 0)
 }
 
-// drawFoot is the reader's whole footer: one hairline that fills as you read,
-// and the page count. It replaces the pager's dot ladder inside a document.
+// Footer. One hairline that fills as you read, with a tick where the next
+// chapter starts (tap the line for every chapter), and one figure at the
+// right that a tap cycles: time left in the chapter, pages left in the
+// chapter, time left in the book, pages left in the book, page of pages.
+var (
+	footMode  int  // which figure the footer shows
+	footMarks bool // all chapter ticks, not just the next
+	footPath  string
+)
+
+const footModes = 5
+
+func LoadFooter(dataDir string) {
+	footPath = filepath.Join(dataDir, "footer.json")
+	var f struct {
+		Mode  int  `json:"mode"`
+		Marks bool `json:"marks"`
+	}
+	if data, err := os.ReadFile(footPath); err == nil && json.Unmarshal(data, &f) == nil {
+		footMode, footMarks = ((f.Mode%footModes)+footModes)%footModes, f.Marks
+	}
+}
+
+func saveFooter() {
+	if footPath == "" {
+		return
+	}
+	data, _ := json.Marshal(map[string]any{"mode": footMode, "marks": footMarks})
+	os.WriteFile(footPath, data, 0644)
+}
+
+// nextChapter is the first chapter starting after the current page, if any.
+func (s *Article) nextChapter() (chapter, bool) {
+	for _, ch := range s.chapters {
+		if ch.Page > s.cur {
+			return ch, true
+		}
+	}
+	return chapter{}, false
+}
+
+// minsFor turns a word count into reading minutes, at the pace the server's
+// estimate for this document implies (230 wpm when it gave none).
+func (s *Article) minsFor(words int) int {
+	wpm := 230.0
+	if s.def.Mins > 0 && s.nWords > 0 {
+		wpm = float64(s.nWords) / float64(s.def.Mins)
+	}
+	return int(float64(max(words, 0))/wpm + 0.5)
+}
+
+func fmtMins(m int) string {
+	switch {
+	case m < 1:
+		return "<1 MIN"
+	case m >= 60:
+		return fmt.Sprintf("%d H %d MIN", m/60, m%60)
+	}
+	return fmt.Sprintf("%d MIN", m)
+}
+
+func fmtPages(n int) string {
+	if n == 1 {
+		return "1 PAGE"
+	}
+	return fmt.Sprintf("%d PAGES", n)
+}
+
+// footLabel is the footer's figure for a mode.
+func (s *Article) footLabel(mode int) string {
+	n := len(s.pages)
+	here := 0 // first word of the current page
+	if lo, _ := s.wordSpan(s.cur); lo >= 0 {
+		here = lo
+	}
+	whole := "BOOK"
+	if s.def.Kind != "book" {
+		whole = "ARTICLE"
+	}
+	chEnd, chPage := s.nWords, n // the chapter runs to the end unless another follows
+	if ch, ok := s.nextChapter(); ok {
+		chEnd, chPage = ch.Word, ch.Page
+	}
+	switch mode {
+	case 0:
+		return fmtMins(s.minsFor(chEnd-here)) + " LEFT IN CHAPTER"
+	case 1:
+		return fmtPages(max(chPage-s.cur-1, 0)) + " LEFT IN CHAPTER"
+	case 2:
+		return fmtMins(s.minsFor(s.nWords-here)) + " LEFT IN " + whole
+	case 3:
+		return fmtPages(n-s.cur-1) + " LEFT IN " + whole
+	}
+	return fmt.Sprintf("%d / %d", s.cur+1, n)
+}
+
 func (s *Article) drawFoot(a *App) {
 	c := a.D.Canvas()
 	n := len(s.pages)
-	label := fmt.Sprintf("%d / %d", s.cur+1, n)
+	mode := footMode
+	if len(s.chapters) < 2 && mode < 2 {
+		mode += 2 // no chapters to speak of: the whole-document figures
+	}
+	label := s.footLabel(mode)
 	lw := MeasureTracked(Small, label, 2)
 	y := a.H - 34
 	x0, x1 := s.m, a.W-s.m-lw-28
+	s.footX = x1
 	FillRect(c, image.Rect(x0, y, x1, y+2), 190)
+	at := func(pg int) int {
+		if n < 2 {
+			return x0
+		}
+		return x0 + (x1-x0)*pg/(n-1)
+	}
 	if n > 1 {
-		FillRect(c, image.Rect(x0, y-2, x0+(x1-x0)*s.cur/(n-1), y+4), 0)
+		FillRect(c, image.Rect(x0, y-2, at(s.cur), y+4), 0)
+	}
+	next, hasNext := s.nextChapter()
+	for _, ch := range s.chapters {
+		switch {
+		case hasNext && ch.Page == next.Page:
+			FillRect(c, image.Rect(at(ch.Page)-1, y-9, at(ch.Page)+2, y+11), 0)
+		case footMarks && ch.Page > 0:
+			g := uint8(120)
+			if ch.Page <= s.cur {
+				g = 255 // behind us: a notch out of the filled bar
+			}
+			FillRect(c, image.Rect(at(ch.Page)-1, y-6, at(ch.Page)+1, y+8), g)
+		}
 	}
 	DrawTracked(c, Small, label, a.W-s.m-lw, y-18, 90, 2)
+}
+
+// footTap: the figure cycles; the line shows or hides every chapter mark.
+func (s *Article) footTap(a *App, pt image.Point) {
+	if pt.X >= s.footX {
+		footMode = (footMode + 1) % footModes
+		if len(s.chapters) < 2 && footMode < 2 {
+			footMode = 2
+		}
+	} else {
+		footMarks = !footMarks
+	}
+	saveFooter()
+	strip := image.Rect(0, s.bottom+6, a.W, a.H)
+	FillRect(a.D.Canvas(), strip, 255)
+	s.drawFoot(a)
+	a.D.Refresh(strip, RefreshAuto)
+}
+
+// pageWeight says how hard a page is on the screen when it is turned away
+// from or onto: 0 plain text, 1 text with highlights or pen marks, 2 images.
+func (s *Article) pageWeight(a *App, pg int) int {
+	if pg < 0 || pg >= len(s.pages) {
+		return 0
+	}
+	if len(s.pages[pg].figs) > 0 {
+		return 2
+	}
+	lo, hi := s.wordSpan(pg)
+	for _, h := range a.Store.ForArticle(s.def.ID) {
+		if h.Start <= hi && h.End >= lo {
+			return 1
+		}
+	}
+	keep := s.cur
+	s.cur = pg
+	defer func() { s.cur = keep }()
+	for _, mi := range a.Store.MarginForArticle(s.def.ID) {
+		if len(s.inkOnPage(a, mi)) > 0 {
+			return 1
+		}
+	}
+	return 0
 }
 
 // inkAnchor is what a stroke was tied to — kept so the next stroke of the
@@ -1043,6 +1222,10 @@ func (s *Article) Touch(a *App, t Touch) {
 		if len(stroke) > 1 { // a dot of ink from a pen tap: clean it off
 			s.inkDirty = image.Rectangle{}
 			a.Render(RefreshAuto)
+		}
+		if pt.Y >= s.bottom+8 { // the footer
+			s.footTap(a, pt)
+			return
 		}
 		// a tap (finger or pen) anywhere on a highlight opens the note for
 		// that whole highlight — new or existing. Its colour menu is a tap

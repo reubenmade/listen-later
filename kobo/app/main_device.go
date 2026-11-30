@@ -144,9 +144,9 @@ func main() {
 		cfg.CornerTaps, cfg.CornerLeftOnly = 6, true
 	}
 	InitFonts()
-	loadPonderAssets()
 	Sync = SyncConfig{Server: cfg.Str("server", ""), Token: cfg.Str("token", ""), Device: cfg.Str("device", "kobo")}
 	LoadReaderSettings(filepath.Join(base, "data"))
+	LoadFooter(filepath.Join(base, "data"))
 	LoadWifiPolicy(filepath.Join(base, "data"))
 	if os.Getenv("REUBENOS") != "" && !cfg.AutoSleepSet {
 		cfg.AutoSleepMin = 10 // a main OS that never sleeps is a flat battery

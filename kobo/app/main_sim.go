@@ -20,13 +20,13 @@ func main() {
 		out = os.Args[1]
 	}
 	InitFonts()
-	loadPonderAssets()
 	d := NewSimDisplay(out, 1264, 1680) // Libra panel
 	os.RemoveAll(out + "/data")
 	store := OpenStore(out + "/data")
 	// KOBO_LIBRARY=<data dir> renders a real synced library (a copy of the
 	// device's data/ dir, or one filled by the sync test) instead of the mocks.
 	LoadReaderSettings(out + "/data")
+	LoadFooter(out + "/data")
 	if lib := os.Getenv("KOBO_LIBRARY"); lib != "" {
 		LoadLibrary(lib, store)
 	}
@@ -69,8 +69,6 @@ func main() {
 	d.Snap("summary")
 	press(nextBtn)
 	d.Snap("index-cover")
-	press(nextBtn)
-	d.Snap("deck-cover")
 	press(nextBtn) // wraps back to the summary
 	d.Snap("summary-wrapped")
 
@@ -165,41 +163,8 @@ func main() {
 	hold(prevBtn)
 	d.Snap("back-to-cover")
 
-	// ---- the pondering deck
-	press(nextBtn) // cover: index -> ponderings
-	tap(632, 800)
-	d.Snap("deck-card1")
-	press(nextBtn)
-	d.Snap("deck-card2")
-	press(nextBtn)
-	d.Snap("deck-card3")
-	press(nextBtn)
-	d.Snap("deck-card4")
-	press(nextBtn)
-	d.Snap("deck-card5")
-
-	// ---- into a notebook: card 2's summary face, then its note pages
-	press(prevBtn)
-	press(prevBtn)
-	press(prevBtn) // back to card 2
-	tap(632, 800)
-	d.Snap("notebook-p0-card")
-	scribble(400, 900, 300, 70) // annotate the card face a wee bit
-	d.Snap("notebook-p0-inked")
-	press(nextBtn)
-	d.Snap("notebook-p1")
-	scribble(200, 500, 500, 90)
-	scribble(250, 660, 420, 80)
-	d.Snap("notebook-p1-inked")
-	press(nextBtn)
-	d.Snap("notebook-p2")
-
-	// ---- all the way home
-	hold(prevBtn)
-	d.Snap("back-to-deck")
-	hold(prevBtn)
-	press(prevBtn)
-	press(prevBtn) // cover: ponderings -> index -> summary
+	// ---- home
+	press(prevBtn) // cover: index -> summary
 	d.Snap("home")
 
 	// ---- control center: open from the status bar, drag brightness, arm
@@ -226,6 +191,10 @@ func main() {
 	a.Dispatch(Touch{Kind: TouchUp, X: 900, Y: 362, Pen: true})
 	scribble(500, 880, 240, 70)
 	d.Snap("rot-portrait")
+	tap(1150, 1650) // footer figure: next mode
+	d.Snap("foot-mode-next")
+	tap(400, 1648) // footer line: all chapter marks
+	d.Snap("foot-all-marks")
 	a.SetTurn(1)
 	d.Snap("rot-landscape")
 	scribble(1450, 300, 160, 60) // a note in the wide landscape margin
@@ -249,6 +218,6 @@ func main() {
 	d.Snap("rot-landscape-cover")
 	a.SetTurn(0)
 
-	log.Printf("sim: done — %d highlights, %d margin strokes, %d ponder strokes",
-		len(store.Highlights), len(store.Margins), len(store.Ponders))
+	log.Printf("sim: done — %d highlights, %d margin strokes",
+		len(store.Highlights), len(store.Margins))
 }
