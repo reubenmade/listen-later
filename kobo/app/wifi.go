@@ -63,12 +63,16 @@ func NewWifiPanel(a *App) *WifiPanel {
 		p.status = "Wi-Fi settings aren't available in this build."
 		return p
 	}
-	if Wifi.Ready() {
+	// "On" means the radio is up, not that the supplicant answers: it stays
+	// alive when the policy powers the chip down after a sync, and a scan
+	// asked of it then finds nothing — every saved network reads "not in
+	// range" with the radio simply off.
+	if WifiUp() && Wifi.Ready() {
 		p.load(a, true, "Looking for networks…")
 		return p
 	}
-	// Radio off: raise it, and start listing as soon as the supplicant
-	// answers (the bring-up itself may wait longer, for a known network).
+	// Radio off: raise it, and list once it is up (or the bring-up has given
+	// up waiting for a known network) and the supplicant answers.
 	p.busy, p.status = true, "Turning Wi-Fi on…"
 	wifiSet(a, true, nil)
 	gen := p.gen
@@ -76,7 +80,7 @@ func NewWifiPanel(a *App) *WifiPanel {
 		ok := false
 		for i := 0; i < 40 && !ok; i++ {
 			time.Sleep(2 * time.Second)
-			ok = Wifi.Ready()
+			ok = Wifi.Ready() && (WifiUp() || !wifiBusy.Load())
 		}
 		a.Async <- func() {
 			if gen != p.gen {
@@ -297,7 +301,7 @@ func wifiRowState(n WifiNet) string {
 	case n.Unsupp != "":
 		return n.Unsupp
 	case n.Saved && n.Signal == 0:
-		return "saved"
+		return "saved · not seen in the last scan · tap to try"
 	case n.Saved:
 		return "saved · tap to connect"
 	case n.Secure:
@@ -382,10 +386,9 @@ func (p *WifiPanel) Touch(a *App, t Touch) {
 		case n.Unsupp != "":
 			p.status = n.SSID + ": " + n.Unsupp + "."
 			p.repaint(a)
-		case n.Saved && n.Signal == 0:
-			p.status = n.SSID + " isn't in range."
-			p.repaint(a)
 		case n.Saved || !n.Secure:
+			// A saved network the last scan missed is still worth trying:
+			// the list may be stale, and joining makes the radio look for it.
 			p.join(a, n, "")
 		default:
 			p.askPassword(a, n)
