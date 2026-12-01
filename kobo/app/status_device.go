@@ -209,6 +209,15 @@ func wifiWarmUp() {
 		go shOutTimeout("ntpd -n -q -p pool.ntp.org >/dev/null 2>&1 && hwclock -w -u", 25*time.Second) // nobody else sets the clock
 	}
 
+	// The supervisor starts its own bring-up when a session begins; two of
+	// them at once fight over the chip and the daemons. Let it finish.
+	if out := shOut("p=$(cat /tmp/reubenos/wifi.pid 2>/dev/null); t=0; while [ -n \"$p\" ] && kill -0 $p 2>/dev/null && [ $t -lt 50 ]; do sleep 1; t=$((t+1)); done; echo $t"); strings.TrimSpace(out) != "0" {
+		log.Printf("wifi: waited %ss for the session's own bring-up", strings.TrimSpace(out))
+		if WifiUp() {
+			done("session bring-up")
+			return
+		}
+	}
 	shOut("killall udhcpc 2>/dev/null") // a fallback client left behind by an earlier bring-up
 	power()
 	start()
