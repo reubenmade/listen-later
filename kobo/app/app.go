@@ -75,6 +75,8 @@ type App struct {
 	W, H     int
 	touching bool           // a finger or the pen is down
 	OnGoto   func(page int) // jump the open document to a page
+	// OnGotoBlock jumps the open document to the page holding a block.
+	OnGotoBlock func(block int)
 	Touches  chan Touch
 	Keys     chan KeyEvent // physical button press/release events
 	Store    *Store

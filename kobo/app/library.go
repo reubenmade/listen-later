@@ -53,6 +53,9 @@ type libBlock struct {
 	Text  string `json:"text"`
 	Level int    `json:"level,omitempty"`
 	Src   string `json:"src,omitempty"` // img: index into the document's images
+	// Refs: note numbers in this block's text, paired by the server with the
+	// notes at the back: [word in block, first character, length, target block].
+	Refs [][4]int `json:"refs,omitempty"`
 }
 
 type libArticle struct {
@@ -125,6 +128,12 @@ func LoadLibrary(dataDir string, store *Store) int {
 				if st, err := os.Stat(p); err == nil && st.Size() > 0 {
 					def.Imgs[i] = p
 				}
+			}
+			if len(b.Refs) > 0 {
+				if def.Refs == nil {
+					def.Refs = map[int][][4]int{}
+				}
+				def.Refs[i] = b.Refs
 			}
 			def.Paras = append(def.Paras, text)
 			def.Kinds = append(def.Kinds, b.T)

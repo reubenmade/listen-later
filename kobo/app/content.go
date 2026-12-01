@@ -55,6 +55,8 @@ type ArticleDef struct {
 	Imgs   map[int]string // paragraph index -> downloaded image file
 	Words  int
 	TOC    []tocEntry
+	// Refs: per paragraph, the note references in it (see libBlock.Refs).
+	Refs map[int][][4]int
 	// From the server: where it came from and its catalogue entry.
 	Source  string
 	Topics  []string

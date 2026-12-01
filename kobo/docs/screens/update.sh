@@ -44,6 +44,7 @@ article-margin-ink:reader-annotations
 note-empty:note-empty
 note-typing:note-text-ink-keys
 sleep:sleep-screen
+footnote:reader-footnote
 index-shortest:queue-sorted
 article-finger-highlight:reader-finger-highlight
 scratchpad:scratchpad

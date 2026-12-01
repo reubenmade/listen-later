@@ -115,6 +115,9 @@ func fontBytes(id string, bold bool) []byte {
 }
 
 // applyReader rebuilds the reader faces for the current settings.
+// rdSup is the small face note references are set in.
+var rdSup Face
+
 func applyReader() {
 	RS.normalise()
 	key := fmt.Sprintf("%s/%d/%d", RS.Font, RS.Size, RS.Line)
@@ -126,6 +129,7 @@ func applyReader() {
 	line := int(px*rdLineMul[RS.Line] + 0.5)
 	rdBody = mustFace(fontBytes(RS.Font, false), px)
 	rdBody.Line = line
+	rdSup = mustFace(fontBytes(RS.Font, false), px*0.62) // note numbers, raised
 	// Part > chapter > section: each a clear step down, all above body size.
 	for lvl, mul := range []float64{0, 1.5, 1.25, 1.1} {
 		if lvl == 0 {

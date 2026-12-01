@@ -158,6 +158,7 @@ func (p *Pager) attach(a *App) {
 		return true
 	}
 	a.OnDocMenu = func() { p.docMenu(a) }
+	a.OnGotoBlock = func(block int) { p.jump(a, block) }
 	a.OnGoto = func(page int) {
 		t := p.top()
 		if t.Kind != LvlArticle {

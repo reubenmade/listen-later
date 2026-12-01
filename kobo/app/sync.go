@@ -56,6 +56,10 @@ func (r SyncResult) String() string {
 	return fmt.Sprintf("Synced: %d documents (%d new), %d changes sent", r.Total, r.Fetched, r.Pushed)
 }
 
+// libFormat names what this build reads from a document body beyond its
+// text; raising it makes the next sync fetch every body again.
+const libFormat = "2"
+
 var syncClient = &http.Client{Timeout: 30 * time.Second}
 
 // getRaw fetches a binary resource (figures). A 404 is not an error here:
@@ -216,6 +220,20 @@ func SyncNow(dataDir string) (SyncResult, error) {
 	for _, m := range readLibIndex(dataDir) {
 		have[m.ID] = m.Hash
 	}
+	// The server can start sending more with a document without its text —
+	// and so its hash — changing (note references, 2026-12-02). When this
+	// build understands more than the copies on the card were fetched for,
+	// fetch every body once more. Pictures already here are kept.
+	fmtPath := filepath.Join(libDir(dataDir), "format")
+	if got, _ := os.ReadFile(fmtPath); strings.TrimSpace(string(got)) != libFormat {
+		log.Printf("sync: library format %q -> %s: fetching every document again", strings.TrimSpace(string(got)), libFormat)
+		have = map[string]string{}
+	}
+	allFetched := true
+	haveAny := map[string]bool{} // documents with a body on the card, whatever its hash
+	for _, m := range readLibIndex(dataDir) {
+		haveAny[m.ID] = true
+	}
 	for _, m := range index.Articles {
 		path := filepath.Join(libDir(dataDir), m.ID+".json")
 		if _, err := os.Stat(path); err == nil && have[m.ID] == m.Hash {
@@ -224,6 +242,7 @@ func SyncNow(dataDir string) (SyncResult, error) {
 		var raw json.RawMessage
 		if err := c.do("GET", "/api/kobo/articles/"+m.ID, nil, &raw); err != nil {
 			log.Printf("sync: fetch %s: %v", m.ID, err)
+			allFetched = false
 			continue // listed without a body; LoadLibrary skips it, next sync retries
 		}
 		// Figures first, body last: the body file is what marks a document
@@ -233,6 +252,11 @@ func SyncNow(dataDir string) (SyncResult, error) {
 			for _, b := range doc.Blocks {
 				if b.T != "img" || b.Src == "" {
 					continue
+				}
+				if _, err := os.Stat(imgPath(dataDir, m.ID, b.Src)); err == nil && have[m.ID] == "" {
+					if _, known := haveAny[m.ID]; known {
+						continue // a re-fetch of a document we had: its pictures are on the card
+					}
 				}
 				data, ok, err := c.getRaw(fmt.Sprintf("/api/kobo/articles/%s/img/%s?w=1000", m.ID, b.Src))
 				if err != nil {
@@ -251,6 +275,9 @@ func SyncNow(dataDir string) (SyncResult, error) {
 			return res, err
 		}
 		res.Fetched++
+	}
+	if allFetched {
+		writeFileAtomic(fmtPath, []byte(libFormat))
 	}
 	if len(index.Curator) > 0 {
 		writeFileAtomic(filepath.Join(libDir(dataDir), "curator.json"), index.Curator)

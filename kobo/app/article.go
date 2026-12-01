@@ -25,6 +25,10 @@ type pageWord struct {
 	Style  uint8 // 0 body, 1 heading, 2 list item, 3 quote
 	HL     uint8 // heading level 1..3 when Style is 1
 	Bullet bool  // first word of a list item: draw the bullet before it
+	// A note reference inside this word: runes [RefAt, RefAt+RefLen) of S are
+	// the note's number, RefTo the paragraph holding the note. RefLen 0 = none.
+	RefAt, RefLen uint8
+	RefTo         int
 }
 
 type figPlace struct {
@@ -345,10 +349,18 @@ func (s *Article) paginate(a *App) {
 		case "quote":
 			x, w, style = x+quoteIndent, w-quoteIndent, 3
 		}
+		lw := 0 // words of this paragraph placed so far
 		add := func(words []Word, n int) {
 			for i := 0; i < n; i++ {
-				cur.words = append(cur.words, pageWord{Word: words[i], Idx: gw, Para: pi, Style: style, HL: uint8(level)})
+				pw := pageWord{Word: words[i], Idx: gw, Para: pi, Style: style, HL: uint8(level)}
+				for _, r := range s.def.Refs[pi] {
+					if r[0] == lw && r[1] < 250 && r[2] > 0 && r[2] < 8 && r[1]+r[2] <= len([]rune(pw.S)) {
+						pw.RefAt, pw.RefLen, pw.RefTo = uint8(r[1]), uint8(r[2]), r[3]
+					}
+				}
+				cur.words = append(cur.words, pw)
 				gw++
+				lw++
 			}
 		}
 		first := len(cur.words)
@@ -562,7 +574,17 @@ func (s *Article) Render(a *App) {
 			face = rdHeads[clamp(int(w.HL), 1, 3)]
 		}
 		space := Measure(face, " ")
-		DrawString(c, face, w.S, w.R.Min.X+space/2, w.B, 0)
+		if w.RefLen > 0 { // "fraud.12": the number raised and small, as a note reference is printed
+			r := []rune(w.S)
+			pre, num, post := string(r[:w.RefAt]), string(r[w.RefAt:w.RefAt+w.RefLen]), string(r[w.RefAt+w.RefLen:])
+			x := w.R.Min.X + space/2
+			DrawString(c, face, pre, x, w.B, 0)
+			x += Measure(face, pre) + 1
+			DrawString(c, rdSup, num, x, w.B-face.Asc*38/100, 0)
+			DrawString(c, face, post, x+Measure(rdSup, num)+1, w.B, 0)
+		} else {
+			DrawString(c, face, w.S, w.R.Min.X+space/2, w.B, 0)
+		}
 		if w.Bullet {
 			fillCircle(c, w.R.Min.X-liIndent/2, w.B-rdBody.Asc/3, 5, 0)
 		}
@@ -1488,6 +1510,10 @@ func (s *Article) Touch(a *App, t Touch) {
 		if w := s.wordAt(pt); w != nil {
 			if h, ok := s.highlightAt(a, w.Idx); ok {
 				s.openNote(a, h)
+				return
+			}
+			if w.RefLen > 0 { // a word carrying a note number: show the note
+				showFootnote(a, s, w)
 				return
 			}
 			if n, ok := s.agentNoteAt(w.Idx); ok { // a passage an agent wrote about

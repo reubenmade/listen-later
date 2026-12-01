@@ -6,6 +6,7 @@ import (
 	"image"
 	"log"
 	"os"
+	"strings"
 	"time"
 )
 
@@ -39,6 +40,19 @@ func main() {
 	}
 	if os.Getenv("KOBO_LIBRARY") == "" {
 		simFeed()
+	}
+	if os.Getenv("KOBO_LIBRARY") == "" && len(articles) > 0 && len(articles[0].Paras) > 2 {
+		// a note reference, as the server pairs them: the sixth word of the
+		// second paragraph carries the number, the note is a paragraph at the end
+		d0 := &articles[0]
+		ws := strings.Fields(d0.Paras[1])
+		if len(ws) > 6 {
+			at := len([]rune(ws[5]))
+			ws[5] += "1"
+			d0.Paras[1] = strings.Join(ws, " ")
+			d0.Paras = append(d0.Paras, "1. H. Whitmore, in conversation; the figure is the author's own estimate, made for the simulator.")
+			d0.Refs = map[int][][4]int{1: {{5, at, 1, len(d0.Paras) - 1}}}
+		}
 	}
 	a := NewApp(d, store)
 	a.stack = append(a.stack, NewPager())
@@ -118,6 +132,23 @@ func main() {
 	tap(mid(pg.hits[0].R)) // first document in the list
 	d.Snap("article-p1")
 
+	// a word carrying a note number: a tap shows the note
+	{
+		art := pg.top().Art
+		found := false
+		for i := range art.pages[art.cur].words {
+			if w := &art.pages[art.cur].words[i]; w.RefLen > 0 {
+				found = true
+				tap(mid(w.R))
+				break
+			}
+		}
+		if fs, ok := a.modal.(*FootSheet); !found || !ok || !strings.Contains(fs.text, "Whitmore") || strings.HasPrefix(fs.text, "1.") {
+			log.Printf("sim: FAIL tapping a note number did not show its note (found=%v)", found)
+		}
+		d.Snap("footnote")
+		a.CloseModal()
+	}
 	// the reader hides its chrome: a tap on the top edge brings the status
 	// bar and running head up, a second tap on the running head opens the
 	// document menu -> reading layout -> bigger text, then back to the default
