@@ -232,15 +232,15 @@ func (p *Pager) TopTap(a *App, t Touch) bool {
 		return false
 	}
 	if !p.chrome {
-		// Only the top strip changes: paint it with the fast waveform so the
-		// tap answers at once, then settle its greys.
+		// Only the top strip changes. One grey pass: the running head is
+		// set in grey, which the fast black-and-white waveform breaks up into
+		// fragments, and a second pass over pixels whose values have not
+		// changed since the first does nothing to repair them.
 		p.chrome = true
 		art := p.top().Art
 		art.chrome = true
 		art.drawHead(a)
-		head := image.Rect(0, 0, a.W, readerHeadH)
-		a.D.Refresh(head, RefreshFast)
-		a.D.Refresh(head, RefreshAuto)
+		a.D.Refresh(image.Rect(0, 0, a.W, readerHeadH), RefreshGC16Part)
 		return true
 	}
 	if t.Y >= StatusBarH+statusTapSlop {
