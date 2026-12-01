@@ -47,6 +47,7 @@ type SyncResult struct {
 	Images           int         // figures downloaded
 	Total            int         // documents in the library
 	Remote           []Highlight // highlights the server holds (merged on the UI thread)
+	RemoteComplete   bool        // Remote is every highlight, so one missing from it was removed
 	FeedChanged      bool        // the home-screen cards or agent notes are different
 	LayoutChanged    bool        // reader settings were changed on another device
 }
@@ -270,8 +271,10 @@ func SyncNow(dataDir string) (SyncResult, error) {
 			Kind string          `json:"kind"`
 			Data json.RawMessage `json:"data"`
 		} `json:"annotations"`
+		Complete bool `json:"complete"` // every row of the kinds asked for (older servers: the newest 500 of all kinds)
 	}
-	annErr := c.do("GET", "/api/kobo/annotations", nil, &ann)
+	annErr := c.do("GET", "/api/kobo/annotations?kinds=highlight,note", nil, &ann)
+	res.RemoteComplete = annErr == nil && ann.Complete
 	if annErr != nil {
 		log.Printf("sync: annotations: %v", annErr)
 	}
@@ -365,12 +368,30 @@ func (a *App) StartSync(announce bool) {
 			}
 			// Always reload: positions read on another device arrive in the
 			// index even when no document body changed.
-			newHl := a.Store.MergeHighlights(res.Remote)
+			newHl := a.Store.MergeHighlights(res.Remote, res.RemoteComplete)
+			var listed []string
+			for _, m := range readLibIndex(dir) {
+				listed = append(listed, m.ID)
+			}
+			a.Store.Restore(listed)
+			open, before := "", ""
+			if a.OpenDoc != nil {
+				if open = a.OpenDoc(); open != "" && a.Store.Progress[open] != nil {
+					before = a.Store.Progress[open].TS
+				}
+			}
 			n := LoadLibrary(dir, a.Store)
+			// Read further on another device while this document sat open
+			// here: go there, or the next page turn would send the old place
+			// back as the newest.
+			moved := false
+			if pr := a.Store.Progress[open]; open != "" && pr != nil && pr.TS != before && !pr.Finished && a.OnRemotePosition != nil {
+				moved = a.OnRemotePosition(pr.Block)
+			}
 			if res.LayoutChanged && a.OnLayoutChange != nil {
 				a.OnLayoutChange()
 			}
-			if n > 0 && a.modal == nil && (res.Fetched > 0 || res.LayoutChanged || newHl > 0 || res.FeedChanged || a.atIndex()) {
+			if n > 0 && a.modal == nil && (moved || res.Fetched > 0 || res.LayoutChanged || newHl > 0 || res.FeedChanged || a.atIndex()) {
 				a.Render(RefreshAuto)
 			}
 			if announce {

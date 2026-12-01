@@ -931,13 +931,18 @@ its note.
 
 ### HL-07 Highlights from the other client
 
-**Behaviour.** At each sync the Kobo fetches annotations and adds any
-highlight whose id it does not already hold. It never changes or removes a
-highlight it already holds — so colour changes, notes and removals made on the
-web never reach the Kobo (this is a Kobo limitation, listed in CONFLICT-01).
+**Behaviour.** At each sync, after sending its own changes, the Kobo brings
+its highlights in line with the server's: a highlight it does not hold is
+added; one whose stored copy differs (a colour, a note changed on the web)
+replaces the Kobo's copy; and, when the server says its list is complete, one
+the server no longer returns is removed (the removed copies are kept aside in
+`highlights-removed.json` on the device). A highlight with a change of this
+device's still waiting to be sent, or refused by the server, is left alone.
 
-**Data.** `GET /api/kobo/annotations` (no `article` filter; the newest 500
-rows), rows of `kind: "highlight"`.
+**Data.** `GET /api/kobo/annotations?kinds=highlight,note`; rows of
+`kind: "highlight"`; the response's `complete: true` is what permits
+removals. A server from before the `kinds` parameter returns the newest 500
+rows of every kind without `complete`, and then nothing is removed.
 
 **Applies to.** Every client.
 
@@ -1483,8 +1488,9 @@ index and a document's annotations when it opens it; it ignores `suggestions`,
 ### SYNC-04 Positions from other clients
 
 **Behaviour.** The Kobo adopts a document's position from the index when its
-`ts` is newer than the one it holds. It does so only at a sync; a document that
-is open when the sync lands keeps its page until it is closed and reopened.
+`ts` is newer than the one it holds. It does so only at a sync. If that
+document is open when the sync lands (and not finished), the Kobo turns to the
+page holding the newer block.
 
 **Applies to.** Every client. **Web today.** *Partly* (CONFLICT-05).
 
@@ -1525,9 +1531,9 @@ exposes what the web needs.
 | # | Gap | Features | Server |
 |---|---|---|---|
 | 1 | **The desk**: "Reading" with totals, curator note, OPEN (two most recent, by progress time), NEXT (suggestions with reasons first, then newest unread), and the doors. Make it the web's reading-list home. | LIST-01 … LIST-05, NAV-01 | Exposes it all (`articles`, `suggestions`, `curator.note`) |
-| 2 | **Notes on highlights**: the note view with text, block format, undo/redo, scrolling; showing existing Kobo notes including handwriting (read-only ink at minimum). | NOTE-01 … NOTE-06, NOTE-08, HL-05 | Exposes it (the note rides inside the highlight; `update` op). Web notes reach the Kobo only after the Kobo change in CONFLICT-01 |
+| 2 | **Notes on highlights**: the note view with text, block format, undo/redo, scrolling; showing existing Kobo notes including handwriting (read-only ink at minimum). | NOTE-01 … NOTE-06, NOTE-08, HL-05 | Exposes it (the note rides inside the highlight; `update` op). |
 | 3 | **Position sync that does not fight**: refetch the open document's position when the tab returns to the front and jump if another client's is newer; push a `finish` event; open finished documents at the start. | READ-01, READ-11, SYNC-04 | Exposes it (`GET /api/kobo/articles/<id>` carries `progress`). See CONFLICT-05 |
-| 4 | **Highlights behaving alike**: instant highlight in the last colour, merge overlapping/touching highlights, a tap opens the note (colour and remove inside it), note asterisks, underline for a noted highlight without colour. | HL-01, HL-02, HL-04, HL-05 | Exposes it. Kobo change needed for web edits and removals to reach the Kobo (CONFLICT-01) |
+| 4 | **Highlights behaving alike**: instant highlight in the last colour, merge overlapping/touching highlights, a tap opens the note (colour and remove inside it), note asterisks, underline for a noted highlight without colour. | HL-01, HL-02, HL-04, HL-05 | Exposes it. |
 | 5 | **Groupings and the list**: Length (books apart), Type, Threads (curator order, topic fallback), Source; group screens; group lists with "To read / Reading / Finished / All"; in progress first by default; thread order inside a thread. | LIST-06 … LIST-12 | Exposes it (`doc_type`, `threads`, `topics`, `source`, `curator.threads`) |
 | 6 | **Agent notes** in the reader: marks, the note sheet with replies, the list in the document menu. | AGENT-01 … AGENT-03 | Exposes it (annotations of kind `note`; `reply` op) |
 | 7 | **Document menu** inside the reader: Mark as finished, Archive, Keep this, Notes from agents. | READ-05 | Exposes it |
@@ -1542,9 +1548,10 @@ exposes what the web needs.
 | 16 | **Writing ink with Apple Pencil**, eraser. | INK-01 … INK-03, NOTE-03, NOTE-06 | Exposes it (`add-margin`, `delete-margin`, `para-margin` ops) |
 | 17 | Text setting details: subtitle-under-heading rule, book chapter page breaks. | READ-03 | Not needed |
 
-No gap needs a server change. Two need **Kobo** changes for the data to flow
-both ways (CONFLICT-01, CONFLICT-08); until then the web must at least not
-destroy the Kobo's data (CONFLICT-02 to CONFLICT-04).
+The Kobo changes that let data flow both ways (CONFLICT-01, -05, -08, -09)
+were made on 2026-12-01, with one small server addition (the `kinds` filter on
+the annotation listing). The web must still not destroy the Kobo's data
+(CONFLICT-02 to CONFLICT-04).
 
 ### Web-only features (keep them; the Kobo lacks them)
 
@@ -1561,16 +1568,13 @@ upload with "+" (`POST /api/kobo/upload`); installing to the home screen.
 
 ## 14. Where the two clients can corrupt or fight over data
 
-### CONFLICT-01 The Kobo never takes in changes to highlights it already has
+### CONFLICT-01 Changes to highlights the Kobo already has (fixed 2026-12-01)
 
-The Kobo adds highlights with new ids at each sync but never updates or
-removes one it holds (`Store.MergeHighlights`). So a colour change, a note or a
-removal made on the web stays on the web and the server; the Kobo keeps its old
-copy for ever, and if the owner then edits that highlight on the Kobo, the
-Kobo's stale copy (with the web's change undone) is pushed back over the
-server's. **Fix (Kobo):** adopt the server's copy when its `updated_at` is
-newer than the local change, and drop highlights the server no longer returns.
-Until then, a note written on the web will not appear on the Kobo.
+The Kobo used to add new highlights at a sync but never update or remove one
+it held, so a colour, note or removal made on the web never reached it and
+could be undone by a later edit on the Kobo. It now follows the server (HL-07).
+What remains: an edit made on both clients between two syncs is settled by
+whichever `update` reaches the server last, whole object (CONFLICT-02).
 
 ### CONFLICT-02 A whole-object update overwrites the other client's note
 
@@ -1613,8 +1617,9 @@ position while a document stays open on it across a sync (SYNC-04). **Rule for
 the web:** when the tab becomes visible with a document open, fetch
 `GET /api/kobo/articles/<id>` (or `/api/kobo/sync`) and, if the server's
 `progress.ts` is newer than the last position this tab sent or loaded, move to
-it before accepting the next turn. **Kobo:** the same check after a sync
-would close the other half.
+it before accepting the next turn. **Kobo (done 2026-12-01):** when a sync
+brings a newer position for the document that is open, the Kobo turns to it
+(SYNC-04). A page turned on the Kobo before that sync lands still wins.
 
 ### CONFLICT-06 "Finished" cannot be undone
 
@@ -1631,21 +1636,19 @@ it only if that timestamp is at least as new as the stored one. A change made
 on the web in between therefore wins, and the Kobo's offline change is quietly
 dropped — consistent, but surprising. The web sends only the keys it changed.
 
-### CONFLICT-08 Restoring a document the Kobo archived
+### CONFLICT-08 Restoring a document the Kobo archived (fixed 2026-12-01)
 
-The Kobo marks a document archived in its own store and then never shows it
-again, whatever the server says. If the web restores it ("Undo", which sends
-`archive` with `archived: false`), it comes back on the web but stays hidden on
-that Kobo. Archiving on the web, by contrast, reaches the Kobo correctly.
-**Fix (Kobo):** clear the local archived flag when the server lists the
-document again.
+The Kobo used to keep a document it had archived hidden whatever the server
+said. Now, after a sync, a document the server lists again is shown again,
+unless this device's own archive of it has not been sent yet. So "Undo" on the
+web (`archive` with `archived: false`) brings it back on both.
 
-### CONFLICT-09 The Kobo sees only the newest 500 annotations
+### CONFLICT-09 The annotation listing is capped at 500 (fixed 2026-12-01)
 
-The Kobo fetches annotations without a document filter, which the server caps
-at the 500 most recently updated rows (of every kind, ink included). Older web
-highlights and agent notes may never reach the Kobo. **Fix (Kobo or server):**
-fetch per changed document, or page the listing.
+`GET /api/kobo/annotations` without a filter returns the 500 most recently
+updated rows of every kind, ink strokes included, so older highlights and
+agent notes could be missed. The Kobo now asks for `kinds=highlight,note`,
+which returns every row of those kinds and marks the response `complete`.
 
 ### CONFLICT-10 Word numbering
 

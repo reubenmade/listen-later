@@ -1,11 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -351,27 +353,101 @@ func (s *Store) DeletePonderInk(id string) {
 	}
 }
 
-// MergeHighlights adds highlights made on other clients (the web reader).
-// Ones we already hold — by id — are left alone: this device's copy carries
-// pen notes the server's JSON may not. Returns how many were new.
-func (s *Store) MergeHighlights(remote []Highlight) int {
-	have := map[string]bool{}
-	for _, h := range s.Highlights {
-		have[h.ID] = true
+// pendingOps lists the ids that still have an op waiting to be sent (or one
+// the server refused): for those this device's copy is the newer one.
+func (s *Store) pendingOps(ops ...string) map[string]bool {
+	out := map[string]bool{}
+	for _, dir := range []string{"queue", "queue-failed"} {
+		files, _ := os.ReadDir(filepath.Join(s.dir, dir))
+		for _, f := range files {
+			name := strings.TrimSuffix(f.Name(), ".json")
+			for _, op := range ops {
+				if i := strings.Index(name, "-"+op+"-"); i >= 0 {
+					out[name[i+len(op)+2:]] = true
+				}
+			}
+		}
 	}
+	return out
+}
+
+// MergeHighlights brings the highlights in line with the server's after a
+// sync: ones made on another client are added, ones changed there (a colour,
+// a note) replace this device's copy, and, when the server's list is
+// complete, ones removed there are removed here. A highlight with a change
+// still waiting to be sent is left alone. Returns how many changed.
+func (s *Store) MergeHighlights(remote []Highlight, complete bool) int {
+	pending := s.pendingOps("add", "update", "delete")
+	at := map[string]int{}
+	for i, h := range s.Highlights {
+		at[h.ID] = i
+	}
+	seen := map[string]bool{}
 	n := 0
 	for _, h := range remote {
-		if h.ID == "" || have[h.ID] {
+		if h.ID == "" {
 			continue
 		}
-		s.Highlights = append(s.Highlights, h)
-		have[h.ID] = true
-		n++
+		seen[h.ID] = true
+		if pending[h.ID] {
+			continue
+		}
+		i, have := at[h.ID]
+		if !have {
+			at[h.ID] = len(s.Highlights)
+			s.Highlights = append(s.Highlights, h)
+			n++
+			continue
+		}
+		ours, _ := json.Marshal(s.Highlights[i])
+		theirs, _ := json.Marshal(h)
+		if !bytes.Equal(ours, theirs) {
+			s.Highlights[i] = h
+			n++
+		}
+	}
+	if complete {
+		var kept, gone []Highlight
+		for _, h := range s.Highlights {
+			if seen[h.ID] || pending[h.ID] {
+				kept = append(kept, h)
+			} else {
+				gone = append(gone, h)
+			}
+		}
+		if len(gone) > 0 {
+			// kept aside rather than lost, in case the server was wrong
+			var old []Highlight
+			if data, err := os.ReadFile(filepath.Join(s.dir, "highlights-removed.json")); err == nil {
+				json.Unmarshal(data, &old)
+			}
+			s.flushFile("highlights-removed.json", append(old, gone...))
+			s.Highlights = kept
+			n += len(gone)
+			log.Printf("store: %d highlights removed on another client", len(gone))
+		}
 	}
 	if n > 0 {
 		s.flush()
 	}
 	return n
+}
+
+// Restore un-hides documents that were archived here and have since been
+// restored on another client: the server lists them again and no archive of
+// ours is still waiting to be sent.
+func (s *Store) Restore(listed []string) {
+	pending := s.pendingOps("archive")
+	changed := false
+	for _, id := range listed {
+		if p := s.Progress[id]; p != nil && p.Archived && !pending[id] {
+			p.Archived = false
+			changed = true
+		}
+	}
+	if changed {
+		s.flushFile("progress.json", s.Progress)
+	}
 }
 
 // Archive hides a document here and tells the server to archive it.

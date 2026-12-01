@@ -138,6 +138,24 @@ func (p *Pager) attach(a *App) {
 	p.store = a.Store
 	a.Background = func() { p.endSession(a) }
 	a.OnLayoutChange = func() { p.relayout(a) }
+	a.OpenDoc = func() string {
+		if t := p.top(); t.Kind == LvlArticle {
+			return t.Art.def.ID
+		}
+		return ""
+	}
+	a.OnRemotePosition = func(block int) bool {
+		t := p.top()
+		if t.Kind != LvlArticle {
+			return false
+		}
+		page := t.Art.pageForBlock(block)
+		if page == t.Idx {
+			return false
+		}
+		t.Idx, t.Art.cur = page, page
+		return true
+	}
 	a.OnDocMenu = func() { p.docMenu(a) }
 	a.OnGoto = func(page int) {
 		t := p.top()

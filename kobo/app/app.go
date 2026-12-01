@@ -98,6 +98,11 @@ type App struct {
 	OnDocMenu func()
 	// OnLayoutChange re-flows open documents after a reader-settings change.
 	OnLayoutChange func()
+	// OpenDoc names the document being read ("" when none is);
+	// OnRemotePosition moves it to a block reached on another device and
+	// reports whether the page changed.
+	OpenDoc          func() string
+	OnRemotePosition func(block int) bool
 	// Background is called when the user stops looking: before suspend and
 	// before exit. Reading sessions close here.
 	Background func()
