@@ -217,6 +217,12 @@ _CONTAINERS = {'div', 'section', 'article', 'main', 'body', 'html', 'figure', 's
 _PARA_BREAK = re.compile(r'\n[ \t\r\f\v]*\n\s*')
 
 
+_NOTE_NUM = re.compile(r'\s*\d{1,3}\s*')
+_NOTE_LEAD = re.compile(r'^\s*(\d{1,3})(?:[.\)\]:]|\s|$)')
+_ANCHOR_MARK = re.compile('\ue003(\\d+)\ue004')
+_LINK_MARK = re.compile('\ue000(\\d+)\ue001(.*?)\ue002', re.S)
+
+
 def _parts(node):
     """The paragraphs inside one element. Usually one — but hand-written HTML
     (and some extractors) separate paragraphs with <br><br> inside a single
@@ -251,9 +257,46 @@ def html_to_blocks(html, title='', base_url=None):
     soup = BeautifulSoup(html or '', 'lxml')
     blocks, images = [], []
 
+    # Links kept by the book importer (epub_import): a note's number in the
+    # text and the place it points to. They are carried through the walk as
+    # private-use characters round the link's text and at each landing place,
+    # taken out again as each block is emitted — the block's text is exactly
+    # what it would be without them — and resolved to block.refs at the end.
+    links, anchor_ids, anchor_block, placed = [], {}, {}, []
+    for a in soup.find_all('a', attrs={'data-ref': True}):
+        if _NOTE_NUM.fullmatch(a.get_text()):
+            a.insert(0, '\ue000%d\ue001' % len(links))
+            a.append('\ue002')
+            links.append(a['data-ref'])
+    if links:
+        wanted = set(links)
+        for el in soup.find_all(attrs={'data-anchor': True}):
+            if el['data-anchor'] in wanted:
+                mark = '\ue003%d\ue004' % anchor_ids.setdefault(el['data-anchor'], len(anchor_ids))
+                if el.name in ('img', 'br', 'hr'):
+                    el.insert_before(mark)
+                else:
+                    el.insert(0, mark)
+
     def emit(kind, text, **extra):
+        here = []
+        if links:
+            for m in _ANCHOR_MARK.finditer(text):
+                anchor_block.setdefault(int(m.group(1)), len(blocks))  # this block, or the next if this is empty
+            text = _WS.sub(' ', _ANCHOR_MARK.sub('', text)).strip()
+            out, pos = [], 0
+            for m in _LINK_MARK.finditer(text):
+                out.append(text[pos:m.start()])
+                start = sum(map(len, out))
+                out.append(m.group(2))
+                here.append((int(m.group(1)), start, len(m.group(2).strip()), m.group(2).strip()))
+                pos = m.end()
+            out.append(text[pos:])
+            text = ''.join(out)
         text = text.strip()
         if text:
+            for link, start, length, num in here:
+                placed.append((len(blocks), start, length, num, link))
             blocks.append({'t': kind, 'text': text, **extra})
 
     def emit_img(node):
@@ -296,8 +339,15 @@ def html_to_blocks(html, title='', base_url=None):
                     emit('p', part)
             elif name in ('ul', 'ol'):
                 flush()
-                for li in child.find_all('li', recursive=False):
-                    emit('li', _text(li))
+                for item in child.children:
+                    if getattr(item, 'name', None) == 'li':
+                        emit('li', _text(item))
+                    elif links:
+                        # anything else in a list is not text we keep, but a
+                        # link may land there (converters put empty landing
+                        # places between the items)
+                        for m in _ANCHOR_MARK.finditer(item if isinstance(item, str) else item.get_text()):
+                            anchor_block.setdefault(int(m.group(1)), len(blocks))
             elif name == 'blockquote':
                 flush()
                 emit('quote', _text(child))
@@ -329,8 +379,27 @@ def html_to_blocks(html, title='', base_url=None):
 
     walk(soup.body or soup)
     # The stored HTML usually repeats the title as its first heading.
+    shift = 0
     if blocks and blocks[0]['t'] == 'h' and title and blocks[0]['text'].strip().lower() == title.strip().lower():
-        blocks = blocks[1:]
+        blocks, shift = blocks[1:], 1
+    for bi, start, length, num, link in placed:
+        bi -= shift
+        at = anchor_block.get(anchor_ids.get(links[link]))
+        if bi < 0 or at is None or not length:
+            continue
+        text = blocks[bi]['text']
+        if text[start:start + length] != num:
+            continue
+        # Where the link lands is not always the note itself: converters put
+        # the landing place a block early or late. The note is the block there
+        # or beside it that begins with this number.
+        target = next((c for c in (at - shift, at - shift - 1, at - shift + 1, at - shift + 2)
+                       if 0 <= c < len(blocks) and c != bi and blocks[c]['t'] != 'img'
+                       and (_NOTE_LEAD.match(blocks[c]['text']) or [None, None])[1] == num), None)
+        if target is None:
+            continue
+        word_start = text.rfind(' ', 0, start) + 1
+        blocks[bi].setdefault('refs', []).append([text.count(' ', 0, start), start - word_start, length, target])
     return blocks, images
 
 
@@ -544,8 +613,15 @@ def article(article_id):
     # or the hash). block.refs = [[word in block, start, length, target block]].
     try:
         from pkm import footnotes
+        # the book's own links first (kept at import, already on the blocks);
+        # the pairing from the text fills in whatever those do not cover
+        linked = {r[3] for b in blocks for r in b.get('refs') or []}
         for bi, refs in footnotes.find(blocks).items():
-            blocks[bi] = dict(blocks[bi], refs=refs)
+            mine = list(blocks[bi].get('refs') or [])
+            used = {r[0] for r in mine}
+            mine += [r for r in refs if r[3] not in linked and r[0] not in used]
+            if mine:
+                blocks[bi] = dict(blocks[bi], refs=sorted(mine))
     except Exception:
         logger.exception('kobo: footnote pairing failed for %s', article_id)
     meta['blocks'] = blocks

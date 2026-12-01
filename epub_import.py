@@ -137,8 +137,26 @@ def epub_to_html(data):
                 img.replace_with(new)
             else:
                 img.decompose()
-        for a in body.find_all('a'):  # internal links mean nothing outside the zip
-            a.unwrap()
+        # Links inside the book (a note's number to its note, and back) are
+        # kept, as attributes that survive the chapters being joined into one
+        # document: data-anchor="<file>#<id>" on every place a link can land,
+        # data-ref="<file>#<id>" on every link to one. kobo_sync.html_to_blocks
+        # turns them into block.refs. The text is exactly what it would be
+        # with the links removed. Links out of the book are dropped.
+        for el in body.find_all(id=True):
+            el['data-anchor'] = path + '#' + el['id']
+        for a in body.find_all('a'):
+            if a.get('name') and not a.get('data-anchor'):
+                a['data-anchor'] = path + '#' + a['name']
+            href = (a.get('href') or '').strip()
+            keep = {'data-anchor': a['data-anchor']} if a.get('data-anchor') else {}
+            if '#' in href and not re.match(r'^[a-z][a-z0-9+.\-]*:', href, re.I):
+                target = resolve(path, href) if href.split('#')[0] else path
+                keep['data-ref'] = target + '#' + unquote(href.split('#', 1)[1])
+            if keep:
+                a.attrs = keep
+            else:
+                a.unwrap()
         label = labels.get(path)
         if label and not body.find(['h1', 'h2', 'h3']):
             heading = doc.new_tag('h2')

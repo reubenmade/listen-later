@@ -44,3 +44,40 @@ def test_sync_blocks_carry_refs(app_module, client, device_headers):
     blocks = got['blocks']
     src = next(b for b in blocks if b.get('refs'))
     assert [r[3] for r in src['refs']] == [i for i, b in enumerate(blocks) if b['text'][:2] in ('1.', '2.')]
+
+
+def _epub(chapters):
+    import io
+    import zipfile
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w') as z:
+        z.writestr('mimetype', 'application/epub+zip')
+        z.writestr('META-INF/container.xml', '<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container">'
+                   '<rootfiles><rootfile full-path="c.opf"/></rootfiles></container>')
+        items = ''.join(f'<item id="i{i}" href="{n}" media-type="application/xhtml+xml"/>' for i, (n, _) in enumerate(chapters))
+        spine = ''.join(f'<itemref idref="i{i}"/>' for i in range(len(chapters)))
+        z.writestr('c.opf', '<package xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">'
+                   f'<dc:title>Linked</dc:title></metadata><manifest>{items}</manifest><spine>{spine}</spine></package>')
+        for name, body in chapters:
+            z.writestr(name, f'<html><body>{body}</body></html>')
+    return buf.getvalue()
+
+
+def test_a_books_own_links_become_refs():
+    """The importer keeps a book's internal links; the blocks carry them as
+    refs, and the text is what it would be without them."""
+    import epub_import
+    import kobo_sync
+    text = ('<h1>One</h1><p>It began in 1912<a id="b1" href="notes.html#n1"><sup>1</sup></a> and a second,'
+            '<a id="b2" href="notes.html#n2">2</a> with a site at <a href="https://example.org/9">9</a>.</p>')
+    # the landing places are empty elements between the items, one item late — as converters leave them
+    notes = ('<h1>Notes</h1><ol><li><a href="one.html#b1">1</a> First source.</li><p id="n1"></p>'
+             '<li><a href="one.html#b2">2</a> Second source.</li><p id="n2"></p></ol>')
+    title, _, html = epub_import.epub_to_html(_epub([('one.html', text), ('notes.html', notes)]))
+    blocks, _ = kobo_sync.html_to_blocks(html, title)
+    assert [b['text'] for b in blocks] == ['One', 'It began in 19121 and a second,2 with a site at 9.', 'Notes',
+                                           '1 First source.', '2 Second source.']
+    assert blocks[1]['refs'] == [[3, 4, 1, 3], [6, 7, 1, 4]]        # "19121" -> note 1 (the pairing would not dare), "second,2"
+    assert 'refs' not in blocks[3] and 'refs' not in blocks[4]      # a note's link back into the text is not a reference
+    plain, _ = kobo_sync.html_to_blocks(html.replace('data-ref', 'x-ref').replace('data-anchor', 'x-anchor'), title)
+    assert [b['text'] for b in plain] == [b['text'] for b in blocks] and not any('refs' in b for b in plain)
