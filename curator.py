@@ -12,8 +12,9 @@ untouched — and produces four things a reading device can show:
               nothing is archived until the reader says so on a device
     note      two or three sentences on how the reading is going
 
-It runs in the background after a device sync, when the library or the
-reading has changed and at most every few hours, or on demand. Everything it
+It runs in the background after a device sync: when the library has changed
+(a document added, removed, finished or catalogued) and not within six hours
+of the last run; otherwise once a day; or on demand. Everything it
 writes is advice: a failure here never breaks a sync.
 
     GET  /api/kobo/curator          last result and status   (device auth)
@@ -39,7 +40,7 @@ _db = None
 _lock = threading.Lock()
 
 MODEL = 'claude-opus-5-5'  # reasons over the whole library; cataloguing (enrich.py) uses a small model
-MIN_GAP_HOURS = 3      # no more often than this, however much changes
+MIN_GAP_HOURS = 6      # no more often than this, however much changes
 MAX_AGE_HOURS = 24     # at least this often while devices are syncing
 MAX_DOCS = 400
 
@@ -239,13 +240,17 @@ def _build_input(lib):
 
 
 def _fingerprint(lib):
-    """Changes when the library or the reading has moved enough to be worth a new look."""
+    """Changes when the library itself has: a document arrived, left, was
+    finished or got catalogued. Reading further into something, or
+    highlighting it, does not count — that happens all day, and a note and
+    threads that are rewritten every few hours stop being worth reading. The
+    daily pass (MAX_AGE_HOURS) picks those up."""
     parts = []
     for d in lib['documents']:
         if d['archived']:
             continue
         e = d['engagement']
-        parts.append(f"{d['id']}:{int(e['progress'] * 10)}:{int(e['finished'])}:{e['highlights']}:{bool(d.get('catalogue'))}")
+        parts.append(f"{d['id']}:{int(e['finished'])}:{bool(d.get('catalogue'))}")
     return hashlib.sha1('|'.join(sorted(parts)).encode()).hexdigest()
 
 
