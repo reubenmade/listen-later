@@ -880,10 +880,11 @@ immediately in the last colour used (remembered in the browser) and show the
 colour row only as a way to change it, with "Undo" in a toast; the colour
 choice then becomes the new "last used".
 
-**Web today.** *Has*, as a touch equivalent. Finger: a native selection becomes
-a highlight in the last colour once it has been still for 0.9 s with nothing
-touching the screen, so iOS's Copy / Look Up menu cannot be used on reader
-text. Apple Pencil (pointer type `pen`): a drag that starts on a word
+**Web today.** *Has*, as a touch equivalent. Finger: the selection stays the
+system's own, so iOS's Copy / Look Up / Translate menu works on it; once it has
+settled a "Highlight" button appears at the foot of the page, and a tap on it
+makes the highlight in the last colour (changed 2026-12-01; before that a still
+selection became a highlight by itself). Apple Pencil (pointer type `pen`): a drag that starts on a word
 highlights from it to the word under the nib, shown as it goes. A colour row
 then offers the five colours, "Note" and "Undo" for 6 s. Ids are
 `hl-web-<ms>-<random>`; `created_at` is local time with its offset.
@@ -1586,7 +1587,7 @@ What the web reader still lacks or does differently, most important first.
 | 1 | **Writing ink with Apple Pencil**: on the page, in a note, the eraser, pushing a paragraph's margin. | INK-01 … INK-03, NOTE-03, NOTE-06 | Exposes it (`add-margin`, `delete-margin`, `para-margin` ops; ink blocks in the note) |
 | 2 | **Older Kobo ink** stored in screen coordinates (`stroke` with `page`, or `anchored` with `anchor_word`) is not shown. | INK-01 | Exposes it |
 | 3 | **Exact page numbers**: the web estimates whole-document pages (footer figure, chapter list, agent-note list, the `open` event) because it lays out one section at a time; the contents sheet shows none. | READ-06, READ-08, READ-09, AGENT-03 | Not needed |
-| 4 | **Finger highlighting takes the selection**: a still selection becomes a highlight after 0.9 s, so the iOS Copy / Look Up menu is not available on reader text. Revisit if copying matters. | HL-01 | Not needed |
+| 4 | *Closed 2026-12-01.* A finger selection is no longer turned into a highlight by itself; a "Highlight" button does it, and the iOS Copy / Look Up menu works. | HL-01 | Not needed |
 | 5 | Text setting details: subtitle-under-heading rule, book chapter page breaks. | READ-03 | Not needed |
 
 ### Brought level on 2026-12-01
