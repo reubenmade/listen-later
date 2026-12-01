@@ -243,6 +243,10 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 	// Exit when a COMPUTER connects: Nickel must own the Connect dialog. A
 	// wall charger is not a reason to leave (see computerAttached).
 	go func() {
+		// The charger takes a few seconds after boot to say what it is
+		// plugged into. Read the starting state after that, or an app started
+		// with the cable already in sees a "connection" and quits at once.
+		time.Sleep(12 * time.Second)
 		prev := computerAttached()
 		for range time.Tick(3 * time.Second) {
 			cur := computerAttached()
