@@ -207,13 +207,28 @@ mark.hl.orange { background: rgba(255,165,70,var(--hl-a)); }
 #vReader.paged .rbar .title { font: 12.5px var(--ui); color: var(--ink3); padding: 0 8px; }
 #vReader.paged .rbar:not(.off) .title { color: var(--ink2); }
 #vReader.paged .rbar.off .iconbtn { display: none; }
-#vReader.paged .rfoot .where { visibility: hidden; }
 .rbar .title { flex: 1; min-width: 0; font: 600 16px var(--ui); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rfoot { flex: none; padding: 0 calc(var(--sr) + 18px) calc(var(--sb) * .6) calc(var(--sl) + 18px); font-size: 12.5px; color: var(--ink3); cursor: pointer; }
-.rfoot .bar { height: 2px; margin: 0 0 5px; }
-.rfoot .txt { display: flex; gap: 12px; min-height: 22px; align-items: center; padding-bottom: 6px; }
-.rfoot .where { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rfoot .pos { flex: none; font-variant-numeric: tabular-nums; }
+.rfoot { flex: none; display: flex; align-items: center; gap: 16px; min-height: 32px; padding: 0 calc(var(--sr) + 18px) calc(var(--sb) * .6) calc(var(--sl) + 18px); color: var(--ink3); }
+.rfoot .fline { position: relative; flex: 1; min-width: 40px; height: 30px; display: flex; align-items: center; cursor: pointer; }
+.rfoot .fline .bar { flex: 1; height: 2px; }
+.rfoot .tick { position: absolute; top: 9px; width: 2px; height: 12px; margin-left: -1px; background: var(--ink2); border-radius: 1px; }
+.rfoot .pos { flex: none; min-height: 30px; font: 600 11.5px var(--ui); letter-spacing: .1em; color: var(--ink3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* READ-09 the chapter list */
+.toc .chrow, .chrow { display: flex; width: 100%; align-items: center; gap: 12px; min-height: 48px; padding: 8px 4px; border-top: 1px solid var(--line); text-align: left; font-size: 16px; color: var(--ink); }
+.chrow:first-of-type { border-top: 0; }
+.chrow .st { flex: none; width: 14px; height: 14px; border: 1.5px solid var(--ink); border-radius: 2px; background: linear-gradient(to right, var(--ink) var(--f), transparent var(--f)); }
+.chrow .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chrow.on .t { font-weight: 700; }
+.chrow .cc { flex: none; display: flex; gap: 10px; font-size: 13px; color: var(--ink2); }
+.chrow .ci::before { margin-right: 3px; }
+.chrow .ci.ink::before { content: "〰"; }
+.chrow .ci.note::before { content: "*"; font-weight: 700; }
+.chrow .ci.hl::before { content: ""; display: inline-block; width: 12px; height: 8px; border-radius: 2px; background: var(--ink3); opacity: .6; }
+.chrow .pg { flex: none; min-width: 42px; text-align: right; font-size: 13px; color: var(--ink3); font-variant-numeric: tabular-nums; }
+/* READ-10 the picture viewer */
+.picview { position: fixed; inset: 0; z-index: 50; background: var(--bg); display: grid; place-items: center; overflow: hidden; touch-action: none; }
+.picview img { display: block; max-width: none; transform-origin: center; will-change: transform; border-radius: 2px; }
+.flow figure img { cursor: zoom-in; }
 .msg { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink3); padding: 24px; text-align: center; }
 
 /* highlight colour picker */
@@ -343,10 +358,13 @@ mark.hl.noted::after { content: "*"; display: inline-block; width: 0; line-heigh
     <button class="iconbtn" id="btnMenu" aria-label="Document menu" title="Menu"><svg class="i" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg></button>
   </div>
   <div id="stage"><div class="flow" id="flow"></div></div>
+  <!-- READ-08: one line (tap: the chapters) and one figure (tap: the next figure) -->
   <div class="rfoot" id="rfoot">
-    <div class="bar"><i id="rBar" style="width:0"></i></div>
-    <div class="txt"><span class="where" id="rWhere"></span><span class="pos" id="rPos"></span></div>
+    <div class="fline" id="rLine" role="button"><div class="bar"><i id="rBar" style="width:0"></i></div><i class="tick" id="rTick" hidden></i></div>
+    <span class="where" id="rWhere" hidden></span>
+    <button class="pos" id="rPos" aria-label="Change the figure"></button>
   </div>
+  <div class="picview" id="picView" hidden><img id="picImg" alt=""></div>
 </div>
 
 <div class="picker" id="picker" hidden></div>
@@ -466,7 +484,7 @@ const outbox = {
 
 /* ═══ 3. prefs (this device) + shared reader settings ════════════════ */
 // `order` replaces the old `sort` pref so the default is the Kobo's (in progress first, then newest)
-const P = Object.assign({ theme: 'auto', mode: 'paged', status: 'todo', kind: '', len: '', order: 'queue', foot: 2 }, lsGet('rw.prefs', {}));
+const P = Object.assign({ theme: 'auto', mode: 'paged', status: 'todo', kind: '', len: '', order: 'queue', foot: 0 }, lsGet('rw.prefs', {}));
 delete P.sort;
 const savePrefs = () => lsSet('rw.prefs', P);
 
@@ -1254,12 +1272,7 @@ function updateWhere() {
   if (!R) return;
   const d = R.doc, end = atEnd();
   const frac = d.total ? (end ? 1 : (d.cum[R.block] + (R.word || 0)) / d.total) : 0;
-  const left = Math.ceil(d.total * (1 - frac) / WPM);
-  let chapter = '';
-  for (const t of d.toc) { if (t.block <= R.block) chapter = t.title; else break; }
-  $('rWhere').textContent = chapter || d.title;
-  $('rPos').textContent = `${Math.round(frac * 100)}%` + (end ? ' · end' : ` · ${left} min left`) + (paged() && R.pages > 1 ? ` · ${R.page + 1}/${R.pages}` : '');
-  $('rBar').style.width = (frac * 100).toFixed(1) + '%';
+  drawFoot(frac);
 }
 
 /* taps, swipes, keys. Tap zones are computed from the click position rather
@@ -1270,6 +1283,8 @@ stage.addEventListener('click', e => {
   const sel = window.getSelection();
   if ((sel && !sel.isCollapsed) || Date.now() - lastSel < 450) return;   // that tap was about a selection
   if (!$('picker').hidden) hidePicker();
+  const pic = e.target.closest && e.target.closest('figure img');
+  if (pic) { openPicture(pic); return; }
   // HL-05: a tap on a highlight opens its note; on an agent's passage, the agent's note
   const mark = e.target.closest && e.target.closest('[data-hl]');
   if (mark) { openNote(mark.dataset.hl); return; }
@@ -1291,12 +1306,12 @@ stage.addEventListener('touchend', e => {
   if (quick && Math.abs(dx) > 45 && Math.abs(dx) > 1.5 * Math.abs(dy)) turn(dx < 0 ? 1 : -1);
 }, { passive: true });
 document.addEventListener('keydown', e => {
+  if (!$('picView').hidden) { if (e.key === 'Escape' || e.key === ' ' || e.key === 'Enter') { e.preventDefault(); closePicture(); } return; }
   if (e.key === 'Escape') { if (!$('backdrop').hidden) closeSheets(); else goUp(); return; }
   if (!R || !$('backdrop').hidden || !paged()) return;
   if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); turn(1); }
   if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); turn(-1); }
 });
-$('rfoot').addEventListener('click', () => setChrome($('rbar').classList.contains('off')));
 $('btnBack').addEventListener('click', goUp);
 
 let openSeq = 0;
@@ -1891,6 +1906,161 @@ function fitKeyboard() {                 // keep the note above the on-screen ke
   box.style.height = kb ? Math.max(220, vv.height * 0.92) + 'px' : '';
 }
 if (window.visualViewport) { visualViewport.addEventListener('resize', fitKeyboard); visualViewport.addEventListener('scroll', fitKeyboard); }
+
+/* ═══ READ-08 / READ-09 the footer figure and the chapter list ═══════
+   A chapter starts at every heading of level 1 or 2 in a book (any heading in
+   an article) that does not directly follow another heading. Times use the
+   document's own pace (its words over the server's minutes; 230 wpm without
+   them). Page figures are whole-document estimates: this client lays out one
+   section at a time, so it counts pages from the words per page on screen. */
+function chaptersOf(doc) {
+  if (doc.chapters) return doc.chapters;
+  const out = [];
+  doc.blocks.forEach((b, i) => {
+    if (b.t !== 'h') return;
+    if (doc.kind === 'book' && (b.level || 3) > 2) return;
+    if (i > 0 && doc.blocks[i - 1].t === 'h') return;
+    out.push({ block: i, word: doc.cum[i], title: b.text });
+  });
+  return (doc.chapters = out);
+}
+const FOOT_MODES = 5;
+function hereWord() { return R.doc.cum[R.block] + (R.word || 0); }
+function minsFor(words) {
+  const m = (R.meta && R.meta.mins) || 0, wpm = m > 0 && R.doc.total > 0 ? R.doc.total / m : 230;
+  return Math.floor(Math.max(words, 0) / wpm + 0.5);
+}
+function fmtMins(m) { return m < 1 ? '<1 MIN' : m >= 60 ? `${Math.floor(m / 60)} H ${m % 60} MIN` : `${m} MIN`; }
+const fmtPages = n => n === 1 ? '1 PAGE' : `${n} PAGES`;
+function nextChapter() { const here = hereWord(); return chaptersOf(R.doc).find(c => c.word > here) || null; }
+function footLabel(mode) {
+  const d = R.doc, here = hereWord(), wpp = wordsPerPage();
+  const whole = d.kind === 'book' ? 'BOOK' : 'ARTICLE';
+  const nx = nextChapter(), chEnd = nx ? nx.word : d.total;
+  const pages = wpp ? Math.max(1, Math.round(d.total / wpp)) : 0;
+  const cur = wpp ? Math.min(pages - 1, Math.floor(here / wpp)) : 0;
+  if (atEnd()) {                              // the last page: nothing left
+    if (mode === 0 || mode === 2) return `${fmtMins(0)} LEFT IN ${mode === 0 ? 'CHAPTER' : whole}`;
+  }
+  switch (mode) {
+    case 0: return `${fmtMins(minsFor(chEnd - here))} LEFT IN CHAPTER`;
+    case 1: return `${fmtPages(Math.max(0, Math.ceil((chEnd - here) / wpp) - 1))} LEFT IN CHAPTER`;
+    case 2: return `${fmtMins(minsFor(d.total - here))} LEFT IN ${whole}`;
+    case 3: return `${fmtPages(atEnd() ? 0 : Math.max(0, pages - cur - 1))} LEFT IN ${whole}`;
+  }
+  return `${atEnd() ? pages : cur + 1} / ${pages}`;
+}
+function footMode() {
+  let m = ((P.foot | 0) % FOOT_MODES + FOOT_MODES) % FOOT_MODES;
+  if (chaptersOf(R.doc).length < 2 && m < 2) m += 2;          // no chapters to speak of
+  if (!paged() && (m === 1 || m === 3 || m === 4)) m = m === 1 ? 0 : 2;   // scrolling has no pages
+  return m;
+}
+function cycleFoot() {
+  let m = footMode();
+  for (let k = 0; k < FOOT_MODES; k++) {
+    m = (m + 1) % FOOT_MODES;
+    if (chaptersOf(R.doc).length < 2 && m < 2) continue;
+    if (!paged() && (m === 1 || m === 3 || m === 4)) continue;
+    break;
+  }
+  P.foot = m; savePrefs(); updateWhere();
+}
+function drawFoot(frac) {
+  const d = R.doc, line = $('rLine');
+  $('rBar').style.width = (frac * 100).toFixed(2) + '%';
+  const nx = nextChapter();
+  const tick = $('rTick');
+  tick.hidden = !nx || !d.total;
+  if (nx && d.total) tick.style.left = (nx.word / d.total * 100).toFixed(2) + '%';
+  $('rPos').textContent = footLabel(footMode());
+  line.setAttribute('aria-label', chaptersOf(d).length ? (d.kind === 'book' ? 'Chapters' : 'Sections') : 'Progress');
+}
+$('rPos').addEventListener('click', e => { e.stopPropagation(); if (R) cycleFoot(); });
+$('rLine').addEventListener('click', e => { e.stopPropagation(); if (R && chaptersOf(R.doc).length) openChapters(); });
+
+// READ-09
+function openChapters() {
+  const d = R.doc, chs = chaptersOf(d), here = hereWord(), wpp = wordsPerPage();
+  const box = $('sheetToc'); box.textContent = '';
+  box.append(h('h3', { text: d.kind === 'book' ? 'Chapters' : 'Sections' }));
+  const inks = d.inks || [];
+  let curEl = null;
+  chs.forEach((ch, i) => {
+    const end = i + 1 < chs.length ? chs[i + 1].word : d.total;
+    let nHl = 0, nNote = 0, nInk = 0;
+    for (const x of d.hls) if (x.start >= ch.word && x.start < end) { nHl++; if (hasNote(x)) nNote++; }
+    for (const m of inks) {
+      const w = (m.pts && m.pts.length) ? m.pts[0][0] : (m.anchored ? m.anchor_word : null);
+      if (w != null && w >= ch.word && w < end) nInk++;
+    }
+    const state = here >= end ? 2 : here >= ch.word ? 1 : 0;
+    const frac = state === 1 ? (here - ch.word) / Math.max(1, end - ch.word) : state === 2 ? 1 : 0;
+    const counts = h('span', { class: 'cc' });
+    if (nInk) counts.append(h('span', { class: 'ci ink', title: 'pen marks', text: String(nInk) }));
+    if (nNote) counts.append(h('span', { class: 'ci note', title: 'notes', text: String(nNote) }));
+    if (nHl) counts.append(h('span', { class: 'ci hl', title: 'highlights', text: String(nHl) }));
+    const pg = wpp ? Math.floor(ch.word / wpp) + 1 : null;
+    const row = h('button', { class: 'chrow' + (state === 1 ? ' on' : ''), onclick: () => { closeSheets(); jumpTo(ch.block); } },
+      h('i', { class: 'st', style: `--f:${Math.round(frac * 100)}%` }), h('span', { class: 't', text: ch.title }), counts,
+      pg ? h('span', { class: 'pg', text: `p ${pg}` }) : null);
+    if (state === 1) curEl = row;
+    box.append(row);
+  });
+  openSheet(box);
+  if (curEl) curEl.scrollIntoView({ block: 'center' });
+}
+
+/* READ-10 the picture viewer: a tap on a figure shows it alone, as large as
+   the screen allows (never past three times its own size). Pinch or
+   double-tap to zoom, drag to pan; a single tap closes it. */
+function openPicture(img) {
+  const v = $('picView'), im = $('picImg');
+  const src = img.currentSrc || img.src;
+  im.src = src.replace(/([?&])w=\d+/, '$1w=2000');
+  im.alt = img.alt || '';
+  v.hidden = false;
+  const st = { s: 1, x: 0, y: 0, pts: new Map(), moved: false, last: 0 };
+  v._st = st;
+  const fit = () => {
+    const nw = im.naturalWidth || img.naturalWidth, nh = im.naturalHeight || img.naturalHeight;
+    if (!nw || !nh) return;
+    const k = Math.min((v.clientWidth - 24) / nw, (v.clientHeight - 24) / nh, 3);
+    im.style.width = Math.round(nw * k) + 'px'; im.style.height = Math.round(nh * k) + 'px';
+  };
+  im.onload = fit; fit();
+  apply(st);
+}
+function apply(st) { $('picImg').style.transform = `translate(${st.x}px,${st.y}px) scale(${st.s})`; }
+function closePicture() { $('picView').hidden = true; $('picImg').src = ''; }
+(function () {
+  const v = $('picView');
+  v.addEventListener('pointerdown', e => {
+    const st = v._st; if (!st) return;
+    st.pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); st.moved = false;
+    try { v.setPointerCapture(e.pointerId); } catch (_) {}
+    if (st.pts.size === 2) { const [a, b] = [...st.pts.values()]; st.d0 = Math.hypot(a.x - b.x, a.y - b.y); st.s0 = st.s; }
+  });
+  v.addEventListener('pointermove', e => {
+    const st = v._st; if (!st || !st.pts.has(e.pointerId)) return;
+    const p = st.pts.get(e.pointerId), dx = e.clientX - p.x, dy = e.clientY - p.y;
+    if (Math.abs(dx) + Math.abs(dy) > 3) st.moved = true;
+    st.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (st.pts.size === 2) { const [a, b] = [...st.pts.values()]; st.s = clamp(st.s0 * Math.hypot(a.x - b.x, a.y - b.y) / st.d0, 1, 4); }
+    else if (st.s > 1) { st.x += dx; st.y += dy; }
+    apply(st);
+  });
+  const up = e => {
+    const st = v._st; if (!st) return;
+    const was = st.pts.size; st.pts.delete(e.pointerId);
+    if (was !== 1 || st.moved) { if (st.s <= 1.02) { st.s = 1; st.x = st.y = 0; apply(st); } return; }
+    const now = Date.now();
+    if (now - st.last < 300) { clearTimeout(st.t); st.s = st.s > 1 ? 1 : 2.5; st.x = st.y = 0; apply(st); st.last = 0; return; }
+    st.last = now; st.t = setTimeout(closePicture, 300);       // a single tap closes it
+  };
+  v.addEventListener('pointerup', up); v.addEventListener('pointercancel', up);
+  v.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+})();
 
 /* ═══ 12. sheets, toc, stats, upload, router ═════════════════════════ */
 function openSheet(el) { closeSheets(); $('backdrop').hidden = false; el.hidden = false; }
