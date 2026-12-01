@@ -128,6 +128,12 @@ def _upsert_collection(p, a):
     return c
 
 
+def _scratchpad(p):
+    from . import device
+    p.need('read')
+    return device.scratchpad()
+
+
 TOOLS = [
     Tool('library_search', 'read', 'Find documents in the library. Every word of `query` must match the title, '
          'author, summary or topics. With no query, lists the newest first. Returns compact entries (id, title, '
@@ -191,6 +197,11 @@ TOOLS = [
          _obj({'id': S, 'context': {'type': 'string', 'enum': ['none', 'short', 'page']}, 'image': B}, ['id']),
          lambda p, a: annotations.get_(p, a['id'], a.get('context') or 'page', a.get('image', True)),
          read_only=True, title='Get an annotation'),
+    Tool('scratchpad_get', 'read', 'The owner\'s scratchpad: one free-standing note kept on the e-reader, where '
+         'they jot things that are not about a document (things to fix, things to remember). Returns its text, when '
+         'it last changed, and how many pen strokes it also holds (handwriting there is not transcribed). Read-only: '
+         'it is theirs.',
+         _obj({}), lambda p, a: _scratchpad(p), read_only=True, title='Read the scratchpad'),
     Tool('note_add', 'notes:write', 'Write a note in the margin of a document. Anchor it by quoting the exact words '
          'it is about (a sentence or phrase, as it appears in document_text); `block` disambiguates when the words '
          'appear more than once, or anchors to a whole paragraph when you give no quote. With neither, the note is '

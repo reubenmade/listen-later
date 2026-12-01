@@ -65,3 +65,17 @@ def test_add_endpoint(app_module, client, monkeypatch):
     assert client.post('/api/add', json={'url': 'ftp://x'}).status_code == 400
     r = client.post('/api/add', data={'file': (io.BytesIO(b'hello'), 'notes.txt')}, content_type='multipart/form-data')
     assert r.status_code == 400
+
+
+def test_scratchpad_from_the_device(app_module, client, device_headers, agent):
+    from conftest import push
+    from pkm import tools
+    _, p = agent
+    assert tools.call(p, 'scratchpad_get', {})['text'] == ''
+    push(client, device_headers, [{'id': 'sp1', 'op': 'scratchpad', 'data': {
+        'text': 'fix the wake', 'ts': '2026-12-01T10:00:00Z',
+        'blocks': [{'t': 'text', 'text': 'fix the wake'}, {'t': 'ink', 'strokes': [[[1, 2], [3, 4]]], 'w': 900, 'h': 40}]}}])
+    push(client, device_headers, [{'id': 'sp0', 'op': 'scratchpad', 'data': {'text': 'older', 'ts': '2026-11-30T10:00:00Z'}}])
+    got = tools.call(p, 'scratchpad_get', {})
+    assert got['text'] == 'fix the wake' and got['handwriting'] == 1 and got['updated_at'] == '2026-12-01T10:00:00Z'
+    assert client.get('/api/kobo/scratchpad', headers=device_headers).get_json()['text'] == 'fix the wake'

@@ -55,6 +55,15 @@ def apply_new(cur, device, op):
                     (d['id'], parent['article_id'], store.dumps(obj), device, obj['created_at'], store.now(), d['parent']))
         annotations.observe_owner(cur, 'note', obj, 'reply', parent_id=d['parent'])
         return True
+    if name == 'scratchpad':
+        # the device's one free-standing note, sent whole each time it changes
+        ts = d.get('ts') or store.now()
+        row = cur.execute("SELECT ts FROM kobo_settings WHERE key = 'scratchpad'").fetchone()
+        if not row or not row['ts'] or ts >= row['ts']:
+            val = {'text': str(d.get('text') or '')[:20000], 'blocks': d.get('blocks') or [], 'device': device}
+            cur.execute("INSERT OR REPLACE INTO kobo_settings (key, value, ts) VALUES ('scratchpad', ?, ?)",
+                        (store.dumps(val), ts))
+        return True
     if name == 'keep':
         if not d.get('article'):
             raise ValueError('keep needs article')
@@ -123,3 +132,14 @@ def sync_extras():
     feed = [{k: c[k] for k in ('id', 'agent', 'agent_name', 'key', 'kind', 'title', 'text', 'body', 'priority',
                                'pinned', 'actions', 'response', 'updated_at', 'expires_at')} for c in cards.feed()]
     return {'per_doc': per_doc, 'feed': feed, 'collections': collections.for_device(), 'schema': SCHEMA_VERSION}
+
+
+def scratchpad():
+    """The owner's scratchpad as the device last sent it."""
+    with store.read() as cur:
+        row = cur.execute("SELECT value, ts FROM kobo_settings WHERE key = 'scratchpad'").fetchone()
+    if not row:
+        return {'text': '', 'updated_at': None, 'handwriting': 0}
+    val = store.loads(row['value'], {}) or {}
+    ink = sum(len(b.get('strokes') or []) for b in val.get('blocks') or [] if isinstance(b, dict) and b.get('t') == 'ink')
+    return {'text': val.get('text') or '', 'updated_at': row['ts'], 'handwriting': ink}

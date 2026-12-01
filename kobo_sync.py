@@ -726,6 +726,15 @@ def settings():
     return jsonify(_get_settings())
 
 
+@bp.route('/api/kobo/scratchpad', methods=['GET'])
+@require_device
+def scratchpad():
+    """The device's scratchpad note: its text, when it last changed, and how
+    many pen strokes it holds besides (those are not transcribed)."""
+    import pkm.device
+    return jsonify(pkm.device.scratchpad())
+
+
 @bp.route('/api/kobo/stats', methods=['GET'])
 @require_device
 def stats():
