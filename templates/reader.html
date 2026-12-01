@@ -139,6 +139,42 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 .btn.fill { background: var(--ink); color: var(--bg); }
 .btn:active { opacity: .7; }
 
+/* ── Today: the home feed (FEED-01 … FEED-08) ─────────────────────── */
+.feed .fcard { padding: 14px 0 16px; border-bottom: 1px solid var(--line); }
+.feed .fcard.tap { cursor: pointer; }
+.feed .fcard.tap:active { background: var(--soft); }
+.fwho { display: flex; align-items: center; min-height: 24px; font: 600 12.5px var(--ui); letter-spacing: .14em; color: var(--ink3); }
+.fwho span { flex: 1; }
+.fwho .fx { width: 40px; height: 32px; margin: -6px -8px -6px 0; font: 400 26px/1 var(--ui); color: var(--ink2); }
+.ftitle { font: 700 19px/1.3 var(--serif); margin: 2px 0 6px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ftext { font-size: 16.5px; line-height: 1.45; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; white-space: pre-line; }
+.ftext.c2 { -webkit-line-clamp: 2; } .ftext.c4 { -webkit-line-clamp: 4; } .ftext.c9 { -webkit-line-clamp: 9; }
+.fquote { font: italic 17px/1.45 var(--serif); display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
+.fnote { font-size: 14px; color: var(--ink3); margin-top: 3px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.fdoc { font-size: 14px; margin-top: 8px; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fitem { display: flex; gap: 12px; align-items: flex-start; padding: 5px 0; font-size: 16.5px; line-height: 1.35; }
+.fitem.tap { cursor: pointer; }
+.fitem.done { color: var(--ink3); }
+.fbox { flex: none; width: 20px; height: 20px; margin-top: 1px; border: 2px solid var(--ink); border-radius: 4px; position: relative; }
+.fbox.on::after { content: ""; position: absolute; left: 5px; top: 1px; width: 6px; height: 11px; border: solid var(--ink); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
+.fbul { flex: none; width: 7px; height: 7px; margin: 8px 6px 0 4px; background: var(--ink); }
+.fagenda { display: grid; grid-template-columns: max-content 1fr; column-gap: 16px; row-gap: 6px; font-size: 16.5px; line-height: 1.35; }
+.fagenda b { font-variant-numeric: tabular-nums; }
+.fagenda .det { font-size: 13.5px; color: var(--ink3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fchoices { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+.fans { font-size: 14.5px; margin-top: 6px; color: var(--ink2); }
+.fcard .areply { margin-top: 10px; }
+.fwx .wnow { display: flex; align-items: center; gap: 14px; }
+.fwx .wtemp { font: 700 40px/1 var(--ui); font-variant-numeric: tabular-nums; }
+.fwx .wtxt { min-width: 0; font-size: 16px; }
+.fwx .wtxt small { display: block; font-size: 13.5px; color: var(--ink2); margin-top: 2px; }
+.fwx .ftext { margin-top: 10px; }
+.wxi { display: inline-grid; place-items: center; color: var(--ink); }
+.wstrip { display: grid; border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; text-align: center; font-size: 14px; font-variant-numeric: tabular-nums; }
+.wstrip > div { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.wstrip small { color: var(--ink2); font-size: 13px; }
+.wasof { text-align: right; font-size: 12.5px; color: var(--ink3); margin-top: 6px; }
+
 /* ── stats ──────────────────────────────────────────────────────────── */
 .stats { max-width: 780px; margin: 0 auto; padding: 4px calc(var(--sr) + 16px) 32px calc(var(--sl) + 16px); }
 .tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
@@ -332,7 +368,8 @@ mark.hl.noted::after { content: "*"; display: inline-block; width: 0; line-heigh
 
 <!-- ── library + stats shell ───────────────────────────────────────── -->
 <div class="view" id="vShell">
-  <!-- NAV-01: Reading is the home (the Today feed comes in a later pass), plus the web-only Stats -->
+  <!-- NAV-01: two homes, Today and Reading (plus the web-only Stats) -->
+  <div class="page" id="pToday"></div>
   <div class="page" id="pDesk"></div>
   <div class="page" id="pGroups"></div>
   <div class="page" id="pList"></div>
@@ -343,6 +380,7 @@ mark.hl.noted::after { content: "*"; display: inline-block; width: 0; line-heigh
   </div>
   <input type="file" id="fileEpub" accept=".epub,application/epub+zip" hidden>
   <nav class="tabs">
+    <button id="tabToday"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Today</button>
     <button id="tabReading"><svg class="i" viewBox="0 0 24 24"><path d="M4 5h6a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H4zM20 5h-6a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h6z"/></svg>Reading</button>
     <button id="tabStats"><svg class="i" viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>Stats</button>
   </nav>
@@ -860,6 +898,7 @@ async function loadLibrary() {
   try {
     const j = await api('/api/kobo/sync');
     DOCS = j.articles || []; SUGG = j.suggestions || []; CUR = j.curator || CUR; FEED = j.feed || [];
+    applyFeedLocal();
     LOADED = true; lastSync = Date.now();
     if (!Object.keys(pendingSet).length) adoptSettings(j.settings);
     if (!R) renderShell();
@@ -2266,6 +2305,167 @@ async function renderStats() {
   box.append(pr);
 }
 
+/* ═══ 13. today: the home feed (FEED-01 … FEED-08) ═══════════════════
+   The server decides which cards, in what order and how many; this draws
+   them in order and sends back what the owner does (card-action). What the
+   owner did shows at once and is laid over the server's copy until the push
+   carrying it has been stored (app/feed.go keeps it until the next sync). */
+const CARD_GONE = new Set();           // dismissed here this session
+function applyFeedLocal() {
+  for (const c of FEED) {
+    for (const o of outbox.q) {
+      if (o.op !== 'card-action' || o.data.card !== c.id) continue;
+      const d = o.data;
+      if (d.action === 'dismiss' || d.action === 'done') CARD_GONE.add(c.id);
+      c.response = c.response || {};
+      if (d.action === 'check' || d.action === 'uncheck') (c.response.checks = c.response.checks || {})[d.item] = !!d.checked;
+      if (d.action === 'answer') c.response.answer = { choice: d.choice, text: d.text, ts: d.ts };
+    }
+  }
+}
+const utcSec = () => new Date().toISOString().replace(/\.\d+Z$/, 'Z');
+function cardAct(c, action, extra) {
+  push(Object.assign({ op: 'card-action', data: Object.assign({ card: c.id, action, ts: utcSec() }, extra || {}) }));
+}
+const can = (c, a) => (c.actions || []).includes(a);
+const longDate = (d = new Date()) => d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }).replace(',', '');
+function renderToday() {
+  const pg = $('pToday'); pg.textContent = '';
+  pg.append(qhead(longDate(), '', false), h('div', { class: 'qrule' }));
+  const list = h('div', { class: 'list feed' });
+  const cards = FEED.filter(c => !CARD_GONE.has(c.id));
+  if (!LOADED) list.append(h('div', { class: 'quiet', style: 'padding-top:18px', text: 'Loading…' }));
+  else if (!cards.length) list.append(h('div', { class: 'quiet', style: 'padding-top:18px' }, h('div', { text: 'Nothing from your agents right now.' }),
+    h('div', { style: 'font-size:14px;margin-top:4px', text: 'Cards they send appear here after a sync.' })));
+  for (const c of cards) list.append(cardEl(c));
+  pg.append(scrollBox('pToday', list), crumbs('Today'));
+  restoreScroll(pg);
+}
+function cardEl(c) {
+  const b = c.body || {};
+  const el = h('div', { class: 'fcard', 'data-card': c.id });
+  const head = h('div', { class: 'fwho' }, h('span', { text: (c.agent_name || c.agent || '').toUpperCase() }));
+  if (can(c, 'dismiss') || can(c, 'done')) head.append(h('button', { class: 'fx', 'aria-label': 'Dismiss', text: '×', onclick: e => {
+    e.stopPropagation(); CARD_GONE.add(c.id); cardAct(c, 'dismiss'); renderToday();       // FEED-02: "dismiss" even for a done-only card
+  } }));
+  el.append(head);
+  if (c.title) el.append(h('div', { class: 'ftitle', text: c.title }));
+  const kind = c.kind;
+  if (kind === 'list') {
+    for (const it of b.items || []) {
+      let checked = !!it.checked;
+      if (c.response && c.response.checks && it.id in c.response.checks) checked = !!c.response.checks[it.id];
+      const row = h('div', { class: 'fitem' + (checked ? ' done' : '') + (b.checkable && can(c, 'check') ? ' tap' : '') },
+        b.checkable ? h('span', { class: 'fbox' + (checked ? ' on' : '') }) : h('span', { class: 'fbul' }), h('span', { text: it.text }));
+      if (b.checkable && can(c, 'check')) row.addEventListener('click', () => {
+        const now = !checked;
+        c.response = c.response || {}; (c.response.checks = c.response.checks || {})[it.id] = now;
+        cardAct(c, now ? 'check' : 'uncheck', { item: it.id, checked: now }); renderToday();
+      });
+      el.append(row);
+    }
+  } else if (kind === 'agenda') {
+    const g = h('div', { class: 'fagenda' });
+    for (const r of b.rows || []) g.append(h('b', { text: r.time || '' }),
+      h('div', {}, h('div', { class: 'lbl', text: r.label || '' }), r.detail ? h('div', { class: 'det', text: r.detail }) : null));
+    el.append(g);
+  } else if (kind === 'document' || kind === 'quote') {
+    if (kind === 'quote') {
+      el.append(h('div', { class: 'fquote', text: `“${b.text || ''}”` }));
+      if (b.note) el.append(h('div', { class: 'fnote', text: b.note }));
+    } else if (b.reason) el.append(h('div', { class: 'ftext c4', text: b.reason }));
+    const d = DOCS.find(x => x.id === b.article_id);
+    if (d) el.append(h('div', { class: 'fdoc', text: '›  ' + d.title }));
+    if (b.article_id) {
+      el.classList.add('tap');
+      el.addEventListener('click', () => {
+        const doc = DOCS.find(x => x.id === b.article_id);
+        if (!doc) { toast('That document isn’t in your library yet.'); return; }
+        cardAct(c, 'open');
+        history.pushState({ depth: depth() + 1 }, '', '#/reading');      // FEED-06: as if opened from Reading
+        openFromHome(doc);
+      });
+    }
+  } else if (kind === 'question') {
+    if (b.question && b.question !== c.title) el.append(h('div', { class: 'ftext c4', text: b.question }));
+    const ans = c.response && c.response.answer && (c.response.answer.choice || c.response.answer.text);
+    if (ans) el.append(h('div', { class: 'fans', text: 'You answered: ' + ans }));
+    else {
+      const answer = (choice, text) => {
+        c.response = Object.assign({}, c.response, { answer: { choice, text } });
+        cardAct(c, 'answer', Object.assign({}, choice ? { choice } : {}, text ? { text } : {})); renderToday();
+      };
+      const row = h('div', { class: 'fchoices' });
+      for (const ch of b.choices || []) row.append(h('button', { class: 'btn', text: ch, onclick: () => answer(ch, '') }));
+      if (b.allow_text || !(b.choices || []).length) row.append(h('button', { class: 'btn', text: 'Write…', onclick: () => {
+        if (el.querySelector('.areply')) return;
+        const ta = h('textarea', { rows: 2, autocapitalize: 'sentences', 'aria-label': c.title || 'Answer' });
+        const send = () => { const t = ta.value.trim(); if (t) answer('', t); };
+        ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
+        el.append(h('div', { class: 'areply' }, h('div', { class: 'lbl', text: c.title || 'Answer' }), ta,
+          h('div', { class: 'abtns' }, h('button', { text: 'cancel', onclick: () => renderToday() }), h('button', { class: 'fill', text: 'Done', onclick: send }))));
+        ta.focus();
+      } }));
+      el.append(row);
+    }
+  } else if (kind === 'weather') {
+    el.append(weatherEl(b));
+  } else {                                 // "brief", and any kind this client does not know
+    el.append(h('div', { class: 'ftext c9', text: b.text || c.text || '' }));
+  }
+  return el;
+}
+
+/* FEED-08 weather: drawn icons for the closed set of conditions */
+const deg = v => `${Math.sign(v) * Math.round(Math.abs(v))}°`;
+const WX = {
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/>',
+  cloud: '<path d="M7 18h10.5a3.5 3.5 0 0 0 .4-7A5 5 0 0 0 8.2 9.6 4.2 4.2 0 0 0 7 18z"/>',
+  small: '<circle cx="8" cy="8" r="3"/><path d="M8 2.5v1.3M2.5 8h1.3M4.1 4.1l.9.9M11.9 4.1l-.9.9"/><path d="M8.5 19h9a3 3 0 0 0 .3-6 4.3 4.3 0 0 0-8.2-1.2A3.6 3.6 0 0 0 8.5 19z" fill="var(--surface)"/>',
+};
+function wxIcon(cond, size) {
+  let p;
+  switch (cond) {
+    case 'clear': p = WX.sun; break;
+    case 'partly_cloudy': p = WX.small; break;
+    case 'cloudy': p = WX.cloud; break;
+    case 'fog': p = '<path d="M4 8h16M3 12h18M5 16h14M8 20h8"/>'; break;
+    case 'drizzle': p = '<g transform="translate(0,-3)">' + WX.cloud + '</g><path d="M9 19v.6M12.5 20v.6M16 19v.6"/>'; break;
+    case 'rain': p = '<g transform="translate(0,-3)">' + WX.cloud + '</g><path d="M9 18l-1 3M13 18l-1 3M17 18l-1 3"/>'; break;
+    case 'showers': p = '<g transform="translate(0,-3)">' + WX.small + '</g><path d="M10 18.5l-.8 2.5M14 18.5l-.8 2.5"/>'; break;
+    case 'storm': p = '<g transform="translate(0,-3)">' + WX.cloud + '</g><path d="M13 16l-2 3h3l-2 3"/>'; break;
+    case 'snow': p = '<g transform="translate(0,-3)">' + WX.cloud + '</g><circle cx="9" cy="19.5" r=".6"/><circle cx="12.5" cy="20.5" r=".6"/><circle cx="16" cy="19.5" r=".6"/>'; break;
+    case 'wind': p = '<path d="M3 9h11a2.5 2.5 0 1 0-2.5-2.5M3 13h15a2.5 2.5 0 1 1-2.5 2.5M3 17h8"/>'; break;
+    default: p = '<circle cx="12" cy="12" r="6"/>';
+  }
+  const s = h('span', { class: 'wxi', style: `width:${size}px;height:${size}px` });
+  s.innerHTML = `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+  return s;
+}
+function weatherEl(b) {
+  const box = h('div', { class: 'fwx' });
+  if (!b.now) return box;
+  const parts = [];
+  const t = b.today || {};
+  if (t.high != null && t.low != null) parts.push(`${deg(t.low)} to ${deg(t.high)}`);
+  if (t.rain_chance != null) parts.push(`rain ${t.rain_chance}%`);
+  if (b.now.feels_like != null && Math.abs(b.now.feels_like - b.now.temp) >= 2) parts.push('feels ' + deg(b.now.feels_like));
+  box.append(h('div', { class: 'wnow' }, wxIcon(b.now.condition, 56), h('div', { class: 'wtemp', text: deg(b.now.temp) }),
+    h('div', { class: 'wtxt' }, h('div', { text: String(b.now.condition || '').replace(/_/g, ' ') + (b.place ? ' · ' + b.place : '') }),
+      h('small', { text: parts.join(' · ') }))));
+  if (t.summary) box.append(h('div', { class: 'ftext c2', text: t.summary }));
+  const strip = (items, label, cond, fig) => {
+    if (!items || !items.length) return;
+    const row = h('div', { class: 'wstrip', style: `grid-template-columns:repeat(${Math.max(items.length, 5)}, 1fr)` });
+    for (const it of items) row.append(h('div', {}, h('small', { text: label(it) }), wxIcon(cond(it), 26), h('div', { text: fig(it) })));
+    box.append(row);
+  };
+  strip(b.hours, x => x.time, x => x.condition, x => deg(x.temp));
+  strip(b.days, x => x.day, x => x.condition, x => `${deg(x.low)} ${deg(x.high)}`);
+  if (b.updated) box.append(h('div', { class: 'wasof', text: 'as of ' + b.updated }));
+  return box;
+}
+
 /* add a book: the raw .epub bytes are the request body */
 $('fileEpub').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = '';
@@ -2282,7 +2482,8 @@ $('fileEpub').addEventListener('change', async e => {
 
 /* router (NAV-01, NAV-02): every level is a URL, so the browser's back
    gesture, the back chevron and Escape all come back out one level.
-     #/ or #/reading            the desk (Reading, the home screen)
+     #/                         Today, the home feed
+     #/reading                  the desk
      #/reading/by/<mode>        a grouping: length | type | topic | source
      #/reading/list             Everything
      #/reading/list/<mode>/<key>  one group's list
@@ -2297,13 +2498,13 @@ function parseRoute(hash) {
   const p = (hash || '#/').replace(/^#\/?/, '').split('/').map(decodeURIComponent);
   if (p[0] === 'read' && p[1]) return { name: 'read', id: p.slice(1).join('/') };
   if (p[0] === 'stats') return { name: 'stats' };
-  if (p[0] === 'reading' || !p[0]) {
+  if (p[0] === 'reading') {
     if (p[1] === 'by' && MODES[p[2]]) return { name: 'groups', mode: p[2] };
     if (p[1] === 'list') return p[2] && MODES[p[2]] ? { name: 'list', mode: p[2], key: p.slice(3).join('/') } : { name: 'list' };
     if (p[1] === 'drop') return { name: 'drop' };
     return { name: 'desk' };
   }
-  return { name: 'desk' };
+  return { name: 'today' };
 }
 function parentOf(r) {
   if (r.name === 'read') return '#/reading/list';
@@ -2322,10 +2523,11 @@ function goUp() {
   if (depth() > 0) history.back();
   else if (up) { history.replaceState({ depth: 0 }, '', up); route(); }
 }
-const PAGES = { desk: 'pDesk', groups: 'pGroups', list: 'pList', drop: 'pDrop', stats: 'pStats' };
+const PAGES = { today: 'pToday', desk: 'pDesk', groups: 'pGroups', list: 'pList', drop: 'pDrop', stats: 'pStats' };
 function renderShell() {
   const r = parseRoute(location.hash);
-  if (r.name === 'desk') renderDesk();
+  if (r.name === 'today') renderToday();
+  else if (r.name === 'desk') renderDesk();
   else if (r.name === 'groups') renderGroups(r.mode);
   else if (r.name === 'list') renderList(r.mode, r.key);
   else if (r.name === 'drop') renderDrop();
@@ -2341,12 +2543,13 @@ function route() {
   closeReader();
   $('vReader').classList.remove('on'); $('vShell').classList.add('on');
   for (const k in PAGES) $(PAGES[k]).classList.toggle('on', k === r.name);
-  const home = r.name === 'stats' ? 'tabStats' : 'tabReading';
-  for (const t of ['tabReading', 'tabStats']) $(t).classList.toggle('on', t === home);
+  const home = r.name === 'today' ? 'tabToday' : r.name === 'stats' ? 'tabStats' : 'tabReading';
+  for (const t of ['tabToday', 'tabReading', 'tabStats']) $(t).classList.toggle('on', t === home);
   if (r.name === 'stats') renderStats(); else renderShell();
 }
 // a tab is a home screen: it replaces the stack rather than piling onto it
 function home(hash) { history.replaceState({ depth: 0 }, '', hash); route(); }
+$('tabToday').addEventListener('click', () => home('#/'));
 $('tabReading').addEventListener('click', () => home('#/reading'));
 $('tabStats').addEventListener('click', () => home('#/stats'));
 window.addEventListener('popstate', route);
