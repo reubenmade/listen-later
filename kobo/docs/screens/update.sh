@@ -48,6 +48,9 @@ index-shortest:queue-sorted
 article-finger-highlight:reader-finger-highlight
 scratchpad:scratchpad
 keys-small-right:keys-half-width
+lookup-card:reader-lookup
+lookup-wikipedia:reader-lookup-wikipedia
+note-lookup-control:note-lookup
 "
 
 missing=0

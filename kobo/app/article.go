@@ -81,9 +81,13 @@ type Article struct {
 	// a finger down on a word and not yet moved: when, and where (see Tick)
 	holdAt time.Time
 	holdPt image.Point
-	erased  bool
-	inkBox  image.Rectangle // bounds of the stroke being drawn
-	lastInk inkAnchor       // where the previous stroke was tied (a note is many strokes)
+	// the highlight stroke in progress began as a finger hold (not the pen's
+	// side button), and whether it has left the word it started on
+	fingerSel bool
+	selMoved  bool
+	erased    bool
+	inkBox    image.Rectangle // bounds of the stroke being drawn
+	lastInk   inkAnchor       // where the previous stroke was tied (a note is many strokes)
 
 	imgCache map[string]*image.RGBA // scaled figures, by file
 	nWords   int                    // total words (for percent read)
@@ -1280,7 +1284,9 @@ const fingerHold = 450 * time.Millisecond
 
 // Tick runs between touches. A finger held still on a word for a moment
 // starts a highlight on it — the word inverts to say so — and from there the
-// drag and the release are the pen's side-button highlight exactly.
+// drag and the release are the pen's side-button highlight exactly — except
+// that lifted on the same single word (no drag), not already highlighted, it
+// opens the dictionary card for the word instead (lookup.go).
 func (s *Article) Tick(a *App) {
 	if s.holdAt.IsZero() || time.Since(s.holdAt) < fingerHold {
 		return
@@ -1292,6 +1298,7 @@ func (s *Article) Tick(a *App) {
 	}
 	s.inkCur, s.dragging = nil, false
 	s.btnMode, s.btnAt = btnHighlight, s.holdPt
+	s.fingerSel, s.selMoved = true, false
 	s.selAnchor, s.selCur = w.Idx, w.Idx
 	s.invertSel(a, w.Idx, w.Idx, false)
 }
@@ -1311,6 +1318,7 @@ func (s *Article) Touch(a *App, t Touch) {
 		case TouchDown:
 			s.inkCur, s.dragging = nil, false
 			s.btnAt = pt
+			s.fingerSel, s.selMoved = false, false
 			if w := s.wordAt(pt); w != nil {
 				s.btnMode = btnHighlight
 				s.selAnchor, s.selCur = w.Idx, w.Idx
@@ -1324,12 +1332,15 @@ func (s *Article) Touch(a *App, t Touch) {
 				if w := s.wordAt(pt); w != nil && w.Idx != s.selCur {
 					old := s.selCur
 					s.selCur = w.Idx
+					s.selMoved = true
 					s.updateSelDelta(a, old)
 				}
 			}
 		case TouchUp:
 			mode := s.btnMode
 			s.btnMode = btnNone
+			finger := s.fingerSel && !s.selMoved
+			s.fingerSel, s.selMoved = false, false
 			switch mode {
 			case btnHighlight:
 				if s.selAnchor >= 0 {
@@ -1341,25 +1352,15 @@ func (s *Article) Touch(a *App, t Touch) {
 						s.openNote(a, h)
 						return
 					}
-					// A highlight made in two passes is one highlight: anything
-					// this one touches or overlaps is folded into it (its note
-					// comes along).
-					var note *Note
-					for again := true; again; {
-						again = false
-						for _, h := range a.Store.ForArticle(s.def.ID) {
-							if h.Start <= hi+1 && h.End >= lo-1 {
-								lo, hi = min(lo, h.Start), max(hi, h.End)
-								if note == nil {
-									note = h.Note
-								}
-								a.Store.Delete(h.ID)
-								again = true
-							}
+					// a finger held on one word and lifted there looks the
+					// word up; the card's "Highlight" makes the highlight
+					if finger && lo == hi {
+						if w := s.pageWordIndex()[lo]; w != nil {
+							s.lookupWord(a, w)
+							return
 						}
 					}
-					a.Store.Add(Highlight{Article: s.def.ID, Start: lo, End: hi,
-						Text: s.selectedText(lo, hi), Color: hlPalette[lastHlColor].Name, Note: note})
+					s.commitHighlight(a, lo, hi)
 					a.Render(RefreshAuto)
 				}
 			case btnMargin:
@@ -1563,6 +1564,28 @@ func (s *Article) updateSelDelta(a *App, oldCur int) {
 	if !union.Empty() {
 		a.D.Refresh(union, RefreshFast)
 	}
+}
+
+// commitHighlight saves words lo..hi as a highlight in the last colour used.
+// A highlight made in two passes is one highlight: anything this one touches
+// or overlaps is folded into it (its note comes along). The caller redraws.
+func (s *Article) commitHighlight(a *App, lo, hi int) {
+	var note *Note
+	for again := true; again; {
+		again = false
+		for _, h := range a.Store.ForArticle(s.def.ID) {
+			if h.Start <= hi+1 && h.End >= lo-1 {
+				lo, hi = min(lo, h.Start), max(hi, h.End)
+				if note == nil {
+					note = h.Note
+				}
+				a.Store.Delete(h.ID)
+				again = true
+			}
+		}
+	}
+	a.Store.Add(Highlight{Article: s.def.ID, Start: lo, End: hi,
+		Text: s.selectedText(lo, hi), Color: hlPalette[lastHlColor].Name, Note: note})
 }
 
 func (s *Article) selectedText(lo, hi int) string {
