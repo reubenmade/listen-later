@@ -259,6 +259,14 @@ func (cc *ControlCenter) Render(a *App) {
 		last = a.LastSync.Format("Mon 15:04")
 	}
 	DrawStringTop(c, Small, "reubenOS  build "+in.Build+"  ·  last sync "+last, ccM, y+80, 0)
+	if updateReady != "" { // a build pulled from the server, waiting for a restart
+		lbl := "install build " + updateReady
+		lw := Measure(Small, lbl)
+		r := image.Rect(a.W-ccM-lw-36, y+70, a.W-ccM, y+118)
+		FillRect(c, r, 0)
+		DrawStringTop(c, Small, lbl, r.Min.X+18, y+80, 255)
+		cc.btns = append(cc.btns, &Button{R: r, OnTap: installUpdate})
+	}
 	// the morning sync: asleep, the device wakes itself for it
 	wake := "Morning sync  off"
 	if !nextWake(now).IsZero() {

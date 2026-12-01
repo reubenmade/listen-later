@@ -355,7 +355,14 @@ func (a *App) StartSync(announce bool) {
 			wifiBusy.Store(false)
 		}
 		res, err := SyncNow(dir)
+		staged := ""
+		if err == nil && checkUpdate != nil {
+			staged = checkUpdate(dir) // a newer build of this app, signed by the owner
+		}
 		a.Async <- func() {
+			if staged != "" {
+				updateReady = staged
+			}
 			a.syncing = false
 			wifiTouch()
 			a.LastSync, a.LastSyncErr = wallNow(), err
