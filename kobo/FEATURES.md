@@ -25,11 +25,22 @@ finished, the feature says so.
    refreshes exactly the curated set in `docs/screens/`). If a new screen
    deserves a picture, add its simulator snapshot name to the list in that
    script and reference the file from the feature.
-3. **Then the web reader is brought level.** An agent working in the
-   listen-later repository reads this file (start with the parity gap list in
-   §13), changes `templates/reader.html` (and the server only where §13 says a
-   server change is needed), and updates the *Web today* line of every feature
-   it touched, plus §13, in this file.
+3. **The web reader follows in batches, not commit by commit.** The Kobo is
+   where ideas are tried, and many are reworked before they settle; building
+   each one twice is waste. Two tiers decide what the web owes:
+   - **Shared tier (the web must match):** the data both clients touch (§1,
+     §11, §14: positions, highlights, notes, archive state, ops) and the core
+     reading loop (§13 items 1 to 9: the desk, notes on highlights, position
+     sync, highlight behaviour, groupings and lists, agent notes, the document
+     menu, review to drop, agent-sent documents). A Kobo change to the data
+     contract is brought to the web straight away, because a mismatch there
+     loses data.
+   - **Kobo tier (the web follows only when asked):** everything else,
+     including §13 items 10 to 17. It is documented here so a later batch has
+     something to build from.
+   When a batch is done, an agent working in the listen-later repository
+   reads this file, changes `templates/reader.html`, and the *Web today* line
+   of every feature it touched and §13 are updated here.
 4. A feature marked **e-ink only** is device plumbing and has no web
    counterpart. A feature marked **touch equivalent needed** depends on the
    pen, the pen's side button, the physical page buttons or handwriting: its
