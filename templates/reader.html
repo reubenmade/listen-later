@@ -284,6 +284,9 @@ mark.hl.noted::after { content: "*"; display: inline-block; width: 0; line-heigh
 .marks i { position: absolute; display: block; font-style: normal; color: var(--ink2); }
 .marks .dia { width: 9px; height: 9px; background: var(--ink); transform: rotate(45deg); }
 .marks .ast { font: 700 20px/1 var(--ui); }
+.marks svg.inkl { position: absolute; left: 0; top: 0; overflow: visible; fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: .85; }
+.flow .pushl { border-left: 1px solid var(--line); }
+.flow .pushr { border-right: 1px solid var(--line); }
 
 /* AGENT-02 an agent's note: the lower 60 % */
 .sheet.agent { height: 60%; max-height: none; }
@@ -962,6 +965,9 @@ function setAnnotations(doc, rows) {
     .sort((x, y) => String(x.data.created_at || '').localeCompare(String(y.data.created_at || '')))
     .map(n => ({ id: n.id, start: n.data.start, end: n.data.end }));
   doc.inks = rows.filter(a => a.kind === 'margin').map(a => a.data);
+  // INK-03: paragraphs whose margins the Kobo pushed in (tab stops), by block
+  doc.shifts = {};
+  for (const a of rows) if (a.kind === 'layout' && a.data && Number.isInteger(a.data.para)) doc.shifts[a.data.para] = { left: a.data.left | 0, right: a.data.right | 0 };
 }
 
 /* ═══ 7. reader rendering ════════════════════════════════════════════ */
@@ -1011,6 +1017,14 @@ function blockEl(i) {
   }
   const e = b.t === 'h' ? h('h' + clamp((b.level || 2) + 1, 2, 4)) : b.t === 'li' ? h('div', { class: 'li' }) : b.t === 'quote' ? h('blockquote') : h('p');
   e.dataset.b = i; fillBlock(e, i);
+  const sh = R.doc.shifts && R.doc.shifts[i];
+  if (sh && (sh.left || sh.right)) {
+    // a tab stop is 84 of the Kobo's 1152-pixel column; never narrower than its 520 px
+    const k = G.cw / 1152, stop = 84 * k, room = Math.max(0, G.cw - 520 * k);
+    const l = Math.min(sh.left * stop, room), r = Math.min(sh.right * stop, room - l);
+    if (l) { e.style.paddingLeft = l + 'px'; e.classList.add('pushl'); }
+    if (r) { e.style.paddingRight = r + 'px'; e.classList.add('pushr'); }
+  }
   return e;
 }
 /* A block's DOM text is exactly blocks[i].text (plain text nodes, plus <mark>
@@ -1184,6 +1198,66 @@ function showSection(s, where) {      // paged: swap the live section
   R.page = where === 'end' ? R.pages - 1 : 0;
   place(); drawMarks();
 }
+/* INK-01, read-only: the Kobo's pen strokes, each point tied to a word.
+   [word, kind, u, v, line]: kind 0 flows across the word (u in thousandths
+   of its width), 3 is rigid on it (u px right of its left edge), 1 and 2 sit
+   in the left and right margin (u px out from the paragraph's edge); v is
+   thousandths of a line below the top of the word's line. Pixel values are
+   at line height lh and scale with this layout's line height. A flowing
+   stroke breaks where its words now wrap onto another line. Older strokes
+   in screen coordinates cannot be placed and are not shown. */
+function drawInk(box, fr) {
+  const inks = R.doc.inks || []; if (!inks.length) return;
+  const L = G.font * LINE[S.line - 1];
+  const geo = new Map();
+  const wordGeo = g => {
+    if (geo.has(g)) return geo.get(g);
+    let out = null;
+    const i = R.doc.blockOfWord(g), e = flow.querySelector(`[data-b="${i}"]`), tk = e && R.doc.tokens(i)[g - R.doc.cum[i]];
+    if (tk) {
+      const a = textPoint(e, tk[0]), z = textPoint(e, tk[1] - 1);
+      if (a && z) {
+        const rg = document.createRange(); rg.setStart(a[0], a[1]); rg.setEnd(z[0], z[1] + 1);
+        const r = firstRect(rg);
+        if (r) {
+          const cs = getComputedStyle(e), col = paged() ? G.M + Math.floor((r.left - fr.left - G.M + 1) / (G.cw + G.gap)) * (G.cw + G.gap)
+            : e.getBoundingClientRect().left - fr.left;
+          const w = paged() ? G.cw : e.getBoundingClientRect().width;
+          out = { x: r.left - fr.left, w: r.width, top: r.top - fr.top - (L - r.height) / 2,
+                  pl: col + parseFloat(cs.paddingLeft), pr: col + w - parseFloat(cs.paddingRight) };
+        }
+      }
+    }
+    geo.set(g, out); return out;
+  };
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(svgNS, 'svg');
+  svg.setAttribute('class', 'inkl'); svg.setAttribute('width', '1'); svg.setAttribute('height', '1');
+  for (const m of inks) {
+    if (!Array.isArray(m.pts) || !m.pts.length) continue;
+    const s = L / (m.lh || L);
+    let seg = [], prev = null;
+    const flush = () => {
+      if (seg.length > 1) {
+        const pl = document.createElementNS(svgNS, 'polyline');
+        pl.setAttribute('points', seg.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' '));
+        svg.append(pl);
+      }
+      seg = [];
+    };
+    for (const [word, kind, u, v, line] of m.pts) {
+      const g = wordGeo(word);
+      if (!g) { flush(); prev = null; continue; }
+      const x = kind === 0 ? g.x + u / 1000 * g.w : kind === 3 ? g.x + u * s : kind === 1 ? g.pl - u * s : g.pr + u * s;
+      const y = g.top + v / 1000 * L;
+      // a flowing stroke drawn on one line whose words now sit on two: break it there
+      if (kind === 0 && prev && prev.line === line && Math.abs(prev.top - g.top) > L / 2) flush();
+      seg.push([x, y]); prev = { line, top: g.top };
+    }
+    flush();
+  }
+  if (svg.childNodes.length) box.append(svg);
+}
 /* Marks in the margin, beside the first line they belong to: a diamond for
    an agent's passage (AGENT-01) and, where the margin is wide enough, an
    asterisk for a noted highlight (HL-04). Drawn in flow coordinates, so they
@@ -1207,6 +1281,7 @@ function drawMarks() {
     const p = firstLine(m.start); if (!p) continue;
     box.append(h('i', { class: 'dia', style: `left:${p.left - 15}px;top:${p.mid - 4.5}px` }));
   }
+  drawInk(box, fr);
   if (G.M >= 36) for (const x of R.doc.hls) {
     if (!hasNote(x)) continue;
     const p = firstLine(x.start); if (!p) continue;
