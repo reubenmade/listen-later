@@ -1083,8 +1083,10 @@ closes.
 
 **Applies to.** Every client.
 
-**Web today.** *Has* for text, with the Kobo's steps; Cmd-Z, Shift-Cmd-Z and
-iPadOS's undo gestures use the same history.
+**Web today.** *The system's own.* No undo or redo buttons and no history of
+its own (removed 2026-12-01): the note field is left as a plain text field so
+the system keyboard behaves as it does anywhere else, and undo is the
+platform's (shake or three-finger gestures on iOS, Cmd-Z on a Mac).
 
 ### NOTE-05 Scrolling a long note
 
@@ -1625,9 +1627,11 @@ menu (reading first, newest, shortest, closest to finished); swipe a row left
 to archive, and "Undo" after archiving (rows have no archive button); a colour
 row after highlighting with "Note" and "Undo"; figure captions; a "Beginning"
 entry in the contents; the reading statistics tab (`GET /api/kobo/stats`);
-minutes left at the measured reading pace (Everything's summary line); EPUB
-upload with "+" on the desk (`POST /api/kobo/upload`); installing to the home
-screen.
+minutes left at the measured reading pace (Everything's summary line); an
+Add sheet from "+" on the desk (`POST /api/add`): paste a link, or choose an
+EPUB or PDF. A link to video or a podcast goes to the audio queue, anything to
+read goes to the reading list, and a page the server cannot read is passed to
+Instapaper; installing to the home screen.
 
 ---
 
