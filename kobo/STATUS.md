@@ -148,16 +148,18 @@ device and agent tokens.
 - **Margin notes make room**: a note whose stroke reaches further out than
   this layout's margin pushes its paragraph in (auto tab stops, text column
   never under 520 px).
-- **Sleep/wake reworked 2026-12-01 — NOT yet run on the device** (it was
-  unreachable): the real sleep now writes state-extended `1` (only cover,
-  power button and RTC alarm wake it; `0` let a touch or tilt wake it behind
-  the cover), wake restores the frontlight first and repaints with one
-  GC16-partial pass instead of a full flash, and the app arms an RTC alarm for
-  a morning sync (default 06:10) that runs behind the sleep screen. To check
-  on hardware: cover and power wake still work under `1`; the alarm fires
-  under `1`; how long resume takes (the log now prints the wake irq and the
-  repaint time); ghosting after the no-flash repaint. `state_extended = 0` in
-  config.cfg puts the old wake set back.
+- **Sleep/wake, 2026-12-02**: state-extended `1` was tried for a night and
+  dropped — after one such suspend the Wi-Fi chip scans forever and joins
+  nothing until a reboot (power-cycling `/dev/wmtWifi` and restarting the
+  daemons does not help). Back on `0`, with the wake source read from
+  `/sys/power/pm_wakeup_irq` + `/proc/interrupts` (45 kx122 tilt, 48 elan
+  touch, 58 Hall cover, 90 PMIC power key/RTC): a tilt or touch wake goes
+  straight back down. Also from the logs: the first `mem` write is refused
+  (EPERM) nearly every time and taken on the retry; the write sometimes
+  returns nil at once with no wake irq (retried now). Cover position is read
+  with EVIOCGKEY. Untested on hardware: the wake filter, the cover logic, the
+  RTC alarm. A hard reset with a page button held triggered a factory restore
+  — do not use button-holds at boot until the combination is known.
 - **Wake from sleep** repaints before reviving Wi-Fi (now in a goroutine).
 - **Light sleep** (`cfg.LightSleepSec`, 4 s under reubenOS; `light_sleep_sec
   = 0` in config.cfg turns it off): after 4 s without input on any screen

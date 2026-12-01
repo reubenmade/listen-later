@@ -1716,11 +1716,14 @@ left out. Each is **e-ink only**; *Web today* is *N/A* for all of them.
   sleeps. (`sleep-screen.png`)
 - **DEV-06 Light sleep, auto-sleep and waking**: dozes after 4 seconds of quiet
   on any screen with nothing open (a touch, the pen, a button or a tilt ends
-  the doze); sleeps after 10 idle minutes; never while charging. The real
-  sleep (cover, power button, "Sleep", idle) is deeper since 2026-12-01: only
-  the cover, the power button and the morning alarm end it, so a touch or a
-  tilt behind a closed cover no longer wakes the device (nor do the page
-  buttons). The cover is followed by its position, not only by the event of
+  the doze); sleeps after 10 idle minutes; never while charging. In the real
+  sleep (cover, power button, "Sleep", idle) the power button, the cover, a
+  page button and the morning alarm wake the device; a touch on the screen or
+  a tilt does bring the processor up for a moment, but the app sees what woke
+  it and goes straight back to sleep without drawing anything, so behind a
+  closed cover it stays asleep. (The kernel's deeper sleep, which ignores
+  touch and tilt by itself, was tried on 2026-12-01 and dropped: after it the
+  Wi-Fi chip finds no network until a reboot.) The cover is followed by its position, not only by the event of
   it moving: shut while the device is awake means sleep, even if the closing
   itself was missed; opened again while the device is still on its way down
   calls the sleep off, as does a second press of the power button; and a

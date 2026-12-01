@@ -30,10 +30,13 @@ type Config struct {
 	// Sleep.
 	WakeGPIO bool // arm gpio-keys as a suspend wake source (cover wake) — EXPERIMENTAL
 	// StateExtended is written to /sys/power/state-extended (gSleep_Mode_Suspend):
-	// "1" (default) is the deep suspend — only the cover, the power button and
-	// the clock's alarm wake it; "0" keeps every wake source armed (touch, pen,
-	// tilt, page buttons), which is what the light sleep between page turns
-	// uses and is wrong behind a closed cover. "skip" leaves it.
+	// "0" (default) keeps every wake source armed; the suspend code then
+	// sends the device straight back to sleep when the wake came from the
+	// touchscreen or the tilt sensor, so only the power button, the cover,
+	// a page button and the clock's alarm really wake it. "1" is the kernel's
+	// deep suspend (cover, power, alarm only) — but after it the Wi-Fi chip
+	// cannot find a network again until a reboot (seen 2026-12-02), so it is
+	// not used. "skip" leaves the setting alone.
 	StateExtended string
 
 	// NoWifiRevive: the handler manages the radio itself; do not bring it
@@ -75,7 +78,7 @@ func DefaultConfig() Config {
 		Rot:           -1,
 		AccelMap:      [4]int{1, 3, 2, 0}, // Libra Colour: upright is gravity along -y
 		PenTouchMin:   30,
-		StateExtended: "1",
+		StateExtended: "0",
 		DeadmanMin:    60,
 		CornerTaps:    3,
 		Extra:         map[string]string{},

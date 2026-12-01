@@ -81,6 +81,7 @@ func suspendRitual(cfg Config, beat func(), abort func() bool, alarm time.Time) 
 	// /sys/power/suspend_stats, so polling a success counter mislabels real
 	// sleeps as failures. Errors mean the kernel refused (EPERM after wifi
 	// teardown, EBUSY from the EPD discharge timer) — retry those.
+	spurious := 0
 	for attempt := 1; ; attempt++ {
 		beat()
 		if abort() { // changed their mind while it was settling or retrying
@@ -112,6 +113,22 @@ func suspendRitual(cfg Config, beat func(), abort func() bool, alarm time.Time) 
 				time.Sleep(time.Second)
 				continue
 			}
+			// Everything is armed in this sleep (state-extended 0 — the deep
+			// one, 1, leaves the Wi-Fi chip unable to find a network again
+			// until a reboot). So ask what did the waking: the screen being
+			// touched or the device being tilted is not someone waking it —
+			// behind a cover it is the cover and the bag. Straight back down,
+			// nothing drawn. The power button, the cover's sensor, a page
+			// button and the clock's alarm are real.
+			if src := irqName(strings.TrimSpace(string(irq))); isIdleWake(src) && !abort() && spurious < 2000 {
+				spurious++
+				if spurious <= 5 || spurious%50 == 0 {
+					log.Printf("suspend: woken by %s after %ds — not a person; back to sleep (%d so far)", src, now-t0, spurious)
+				}
+				attempt = 0
+				w.slept = true
+				continue
+			}
 			w.slept = true
 			w.byAlarm = armed && now >= alarm.Unix()-2
 			log.Printf("suspend: returned after %ds — slept and woke (alarm=%v, wake irq %s)",
@@ -137,6 +154,28 @@ func suspendRitual(cfg Config, beat func(), abort func() bool, alarm time.Time) 
 		writeSysfs("/sys/power/autosleep", autosleep0)
 	}
 	return w
+}
+
+// irqName is what /proc/interrupts calls an interrupt ("kx122", "elan_ktf",
+// "Hall", "bd71828_irq"), "" if it is not listed.
+func irqName(n string) string {
+	if n == "" {
+		return ""
+	}
+	data, _ := os.ReadFile("/proc/interrupts")
+	for _, line := range strings.Split(string(data), "\n") {
+		f := strings.Fields(line)
+		if len(f) > 2 && f[0] == n+":" {
+			return f[len(f)-1]
+		}
+	}
+	return ""
+}
+
+// isIdleWake: the wake came from the touchscreen or the tilt sensor.
+func isIdleWake(src string) bool {
+	s := strings.ToLower(src)
+	return strings.Contains(s, "kx122") || strings.Contains(s, "elan") || strings.Contains(s, "accel") || strings.Contains(s, "touch")
 }
 
 func writeSysfs(path, val string) {
