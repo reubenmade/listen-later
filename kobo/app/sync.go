@@ -58,7 +58,7 @@ func (r SyncResult) String() string {
 
 // libFormat names what this build reads from a document body beyond its
 // text; raising it makes the next sync fetch every body again.
-const libFormat = "2"
+const libFormat = "3"
 
 var syncClient = &http.Client{Timeout: 30 * time.Second}
 
