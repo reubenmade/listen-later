@@ -306,8 +306,10 @@ in progress the section reads "Nothing open. Pick something below."
 
 **Behaviour.** A section labelled "NEXT" lists unread documents, as many as fit
 above the doors. First come the agent's suggestions, in the server's order,
-skipping any that are not on the list or are no longer unread; each shows the
-agent's reason as its second line instead of the byline. Then every other
+skipping any that are not on the list, are finished, or are already shown
+under OPEN; each shows the agent's reason as its second line instead of the
+byline. (Changed 2026-12-02: a suggestion used to leave NEXT the moment it was
+opened, so the list reshuffled with every document touched.) Then every other
 unread document in server order (newest first). When at least one suggestion is
 shown the label is "NEXT  ·  SUGGESTED FIRST". With no unread documents the
 section reads "Nothing unread." A tap opens the document.
@@ -316,7 +318,8 @@ section reads "Nothing unread." A tap opens the document.
 
 **Applies to.** Every client.
 
-**Web today.** *Has.* NEXT is trimmed to the rows that fit above the doors,
+**Web today.** *Has*, with the older rule: a suggestion leaves NEXT once it
+has been opened. NEXT is trimmed to the rows that fit above the doors,
 keeping at least three.
 
 ### LIST-05 The desk: the doors

@@ -419,12 +419,18 @@ func RenderQueueCover(a *App, p *Pager, r image.Rectangle) []coverHit {
 	}
 	var next []nextItem
 	seen := map[string]bool{}
+	for _, d := range reading[:nOpen] {
+		seen[d.ID] = true // already on the screen, under OPEN
+	}
 	for _, sg := range suggested {
 		d := byID[sg.ID]
 		if d == nil || seen[d.ID] {
 			continue
 		}
-		if st, _ := statusOf(a.Store, d.ID); st != "unread" {
+		// A suggestion keeps its place until it is finished. Dropping it the
+		// moment it was opened made the list reshuffle with every document
+		// touched, as if the suggestions were being rewritten.
+		if st, _ := statusOf(a.Store, d.ID); st == "done" {
 			continue
 		}
 		seen[d.ID] = true
