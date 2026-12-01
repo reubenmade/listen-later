@@ -47,9 +47,9 @@ type Runtime struct {
 	quiet    atomic.Bool // draw, but leave the screen alone (work done while asleep)
 }
 
-func (rt *Runtime) Canvas() *image.RGBA                      { return rt.FB.Canvas() }
-func (rt *Runtime) Bounds() image.Rectangle                  { return rt.FB.Bounds() }
-func (rt *Runtime) RefreshAll(m RefreshMode)                 { rt.Refresh(rt.FB.Bounds(), m) }
+func (rt *Runtime) Canvas() *image.RGBA      { return rt.FB.Canvas() }
+func (rt *Runtime) Bounds() image.Rectangle  { return rt.FB.Bounds() }
+func (rt *Runtime) RefreshAll(m RefreshMode) { rt.Refresh(rt.FB.Bounds(), m) }
 func (rt *Runtime) Refresh(r image.Rectangle, m RefreshMode) {
 	if !rt.quiet.Load() {
 		rt.FB.Refresh(r, m)
@@ -183,9 +183,25 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 	} else {
 		log.Printf("keys: %v (power button not watched)", err)
 	}
+	// The cover is followed by where it IS, not only by the event of it
+	// closing: a close that lands while the device is waking, or an open
+	// while it is still on its way down, would otherwise be lost for good.
+	// The reading is trusted only once it has been seen both ways.
+	coverKnown := func() bool { return false }
+	coverClosed := func() bool { return false }
 	if gk, err := OpenKeysByName("gpio", true); err == nil {
 		defer gk.Close()
 		go gk.Run(keys)
+		var checked time.Time
+		var last, sawOpen, sawClosed bool
+		coverClosed = func() bool {
+			if time.Since(checked) > 150*time.Millisecond {
+				checked, last = time.Now(), gk.Down(KeyCoverClosed)
+				sawOpen, sawClosed = sawOpen || !last, sawClosed || last
+			}
+			return last && sawOpen && sawClosed
+		}
+		coverKnown = func() bool { coverClosed(); return sawOpen && sawClosed }
 	}
 
 	exitClean := func(why string) {
@@ -278,9 +294,28 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 		}
 	}
 
-	doSleep := func() {
+	doSleep := func(byCover bool) {
 		// Save the page, show the sleep screen, suspend, restore exactly.
 		b := fb.Bounds()
+		// abort: on the way down, has the user already changed their mind?
+		// The power button pressed again, or the cover that started this
+		// opened again. (Otherwise it would go to sleep with the cover open
+		// and only the power button could wake it.)
+		pressed := false
+		abort := func() bool {
+			for {
+				select {
+				case <-touches:
+					continue
+				case code := <-keys:
+					pressed = pressed || code == KeyPower
+					continue
+				default:
+				}
+				break
+			}
+			return pressed || (byCover && coverKnown() && !coverClosed())
+		}
 		saved := CopyRect(fb.Canvas(), b)
 		showSleep := func() {
 			h.SleepScreen(fb.Canvas())
@@ -292,14 +327,29 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 		t0 := time.Now().Unix() // wall clock: the monotonic one pauses in suspend
 		aw, _ := h.(AlarmWaker)
 		var first *woke // how things stood when the user put it to sleep
+		respun := 0
 		for {
 			var alarm time.Time
 			if aw != nil {
 				alarm = aw.NextAlarm()
 			}
-			w := suspendRitual(cfg, beat, drainInput, alarm)
+			w := suspendRitual(cfg, beat, abort, alarm)
 			if first == nil {
 				first = &w
+			} else {
+				first.slept = first.slept || w.slept
+			}
+			if w.slept && !w.byAlarm {
+				// Awake, and the cover is still shut with no press of the
+				// power button: nothing a person did. Back to sleep, the
+				// screen untouched.
+				time.Sleep(250 * time.Millisecond) // let the key that woke us arrive
+				if !abort() && coverClosed() && respun < 20 {
+					respun++
+					byCover = true
+					log.Printf("wake: cover still closed, no power button — back to sleep (%d)", respun)
+					continue
+				}
 			}
 			if !w.byAlarm || aw == nil {
 				break
@@ -408,7 +458,7 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 		log.Printf("key: %d", code)
 		lastInput, lastActive = wallNow(), time.Now()
 		if (code == KeyPower || code == KeyCoverClosed) && time.Now().After(powerGrace) {
-			doSleep()
+			doSleep(code == KeyCoverClosed)
 			powerGrace = time.Now().Add(3 * time.Second)
 			lastInput = wallNow()
 		} else {
@@ -421,8 +471,16 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 		if why := rt.exitReq.Swap(nil); why != nil {
 			exitClean(*why)
 		}
+		// The cover is shut and we are awake: its closing was missed (it came
+		// while waking, or was thrown out with a queue). Sleep now.
+		if time.Now().After(powerGrace) && coverClosed() {
+			log.Printf("cover: closed while awake — sleeping")
+			doSleep(true)
+			powerGrace = time.Now().Add(3 * time.Second)
+			lastInput = wallNow()
+		}
 		if rt.sleepReq.Swap(false) {
-			doSleep()
+			doSleep(false)
 			powerGrace = time.Now().Add(3 * time.Second)
 			lastInput = wallNow()
 		}
@@ -430,7 +488,7 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 			lastInput = wallNow()
 			if !isCharging() { // suspend is refused while charging; don't flash a sleep screen for nothing
 				log.Printf("auto-sleep: %d min without input", cfg.AutoSleepMin)
-				doSleep()
+				doSleep(false)
 				powerGrace = time.Now().Add(3 * time.Second)
 				lastInput = wallNow()
 			}

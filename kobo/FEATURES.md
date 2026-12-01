@@ -1719,7 +1719,13 @@ left out. Each is **e-ink only**; *Web today* is *N/A* for all of them.
   the doze); sleeps after 10 idle minutes; never while charging. The real
   sleep (cover, power button, "Sleep", idle) is deeper since 2026-12-01: only
   the cover, the power button and the morning alarm end it, so a touch or a
-  tilt behind a closed cover no longer wakes the device. On waking the
+  tilt behind a closed cover no longer wakes the device (nor do the page
+  buttons). The cover is followed by its position, not only by the event of
+  it moving: shut while the device is awake means sleep, even if the closing
+  itself was missed; opened again while the device is still on its way down
+  calls the sleep off, as does a second press of the power button; and a
+  wake with the cover still shut and no press of the power button goes
+  straight back to sleep without touching the screen. On waking the
   frontlight comes back first (if it was off it shows low for the moment of
   the repaint, as a sign the press was felt), then the page is redrawn without
   a flash, then Wi-Fi is revived if it had been on.

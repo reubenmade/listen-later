@@ -443,6 +443,17 @@ func OpenKeysByName(fragment string, grab bool) (*KeyReader, error) {
 	return nil, fmt.Errorf("no device matching %q", fragment)
 }
 
+// Down reports whether a key is held right now, asked of the kernel
+// (EVIOCGKEY) rather than remembered from events: an event can be missed —
+// dropped while the device was going to sleep, or discarded with a queue —
+// but the cover's sensor is a switch, and where it is can always be read.
+func (k *KeyReader) Down(code int) bool {
+	var bits [96]byte // KEY_MAX is 0x2ff
+	_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, k.f.Fd(),
+		uintptr(2<<30|uint32(len(bits))<<16|0x45<<8|0x18), uintptr(unsafe.Pointer(&bits[0])))
+	return errno == 0 && code/8 < len(bits) && bits[code/8]&(1<<(code%8)) != 0
+}
+
 func (k *KeyReader) Close() {
 	grab := 0
 	syscall.Syscall(syscall.SYS_IOCTL, k.f.Fd(), eviocgrab, uintptr(unsafe.Pointer(&grab)))

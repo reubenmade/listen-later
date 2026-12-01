@@ -38,7 +38,8 @@ type woke struct {
 
 const rtcAlarm = "/sys/class/rtc/rtc0/wakealarm"
 
-func suspendRitual(cfg Config, beat, drain func(), alarm time.Time) (w woke) {
+func suspendRitual(cfg Config, beat func(), abort func() bool, alarm time.Time) (w woke) {
+	drain := func() { abort() }
 	wifiWasUp := wifiIsUp()
 	log.Printf("suspend: wifi up=%v charging=%v usbOnline=%v", wifiWasUp, isCharging(), usbOnline())
 
@@ -82,6 +83,10 @@ func suspendRitual(cfg Config, beat, drain func(), alarm time.Time) (w woke) {
 	// teardown, EBUSY from the EPD discharge timer) — retry those.
 	for attempt := 1; ; attempt++ {
 		beat()
+		if abort() { // changed their mind while it was settling or retrying
+			log.Printf("suspend: called off before sleeping (attempt %d)", attempt)
+			break
+		}
 		// Wall-clock via Unix seconds: Go's monotonic clock PAUSES during
 		// suspend, so time.Since would report a 99s sleep as "0s".
 		t0 := time.Now().Unix()
@@ -106,11 +111,11 @@ func suspendRitual(cfg Config, beat, drain func(), alarm time.Time) (w woke) {
 		}
 		log.Printf("suspend: refused (%v) after %ds", err, time.Now().Unix()-t0)
 		drain()
-		if attempt >= 10 {
+		if attempt >= 20 {
 			log.Printf("suspend: never accepted (%d tries); waking", attempt)
 			break
 		}
-		time.Sleep(3 * time.Second)
+		time.Sleep(time.Second) // the first try is often refused; the next one is taken
 		beat()
 	}
 
