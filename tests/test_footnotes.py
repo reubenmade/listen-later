@@ -4,7 +4,7 @@ from pkm import footnotes
 
 def _book():
     b = [{'t': 'h', 'text': 'One', 'level': 1},
-         {'t': 'p', 'text': 'It cost $12 in 1929–33, about 3.5 percent.1 A second claim,”2 then H2O and a third.3'},
+         {'t': 'p', 'text': 'It cost $12 in 1929–33, about 3.5 percent.1 A second claim,”2 then H2O and a third in 1893.3'},
          {'t': 'h', 'text': 'Interlude', 'level': 1},
          {'t': 'p', 'text': 'No notes here, only the year 1912 and room 7.'},
          {'t': 'h', 'text': 'Two', 'level': 1},
@@ -25,7 +25,7 @@ def test_references_are_paired_by_chapter():
     assert sorted(refs) == [1, 5]
     words = b[1]['text'].split()
     got = [(words[w][s:s + n], t) for w, s, n, t in refs[1]]
-    assert got == [('1', 8), ('2', 9), ('3', 10)]          # "$12", "1929–33", "3.5" and "H2O" are not references
+    assert got == [('1', 8), ('2', 9), ('3', 10)] and words[refs[1][2][0]] == '1893.3'          # "$12", "1929–33", "3.5" and "H2O" are not references
     assert [(b[5]['text'].split()[w][s:s + n], t) for w, s, n, t in refs[5]] == [('1', 12), ('2', 13)]
 
 

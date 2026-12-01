@@ -20,9 +20,10 @@ NOTES_HEAD = re.compile(r'^\s*(end\s*notes?|notes|foot\s*notes?|notes and refere
 NOTE_START = re.compile(r'^\s*(\d{1,3})(?:[.\)\]:]|\s)\s*\S')
 # A candidate: one to three digits ending a word (closing quotes or brackets
 # may follow), with something before them that is not part of a number — so
-# "fraud.12" and "said.”12" but not "$12", "3.12", "1,200", "1929–33", "9:15".
+# "fraud.12", "said.”12" and "in 1893.24" but not "$12", "3.12", "1,200",
+# "1929–33", "9:15".
 CANDIDATE = re.compile(r'^(.*[^\d\s$£€#/\-\u2013\u2014])(\d{1,3})(["\'\u2019\u201d\)\]\.,;:!?]*)$', re.S)
-IN_NUMBER = re.compile(r'\d[.,:]$')
+IN_NUMBER = re.compile(r'(?<!\d{3})\d[.,:]$')   # a year is not part of one: "in 1893.24"
 
 
 def _candidates(blocks, lo, hi):
