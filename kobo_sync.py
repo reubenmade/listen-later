@@ -539,6 +539,15 @@ def article(article_id):
         return jsonify({'error': 'not found'}), 404
     meta, blocks, _ = _doc(row, need_blocks=True)
     meta = dict(meta)
+    # Note numbers in the text, paired with the notes at the back: added as
+    # the document is served (it never changes the text, the word numbering
+    # or the hash). block.refs = [[word in block, start, length, target block]].
+    try:
+        from pkm import footnotes
+        for bi, refs in footnotes.find(blocks).items():
+            blocks[bi] = dict(blocks[bi], refs=refs)
+    except Exception:
+        logger.exception('kobo: footnote pairing failed for %s', article_id)
     meta['blocks'] = blocks
     prog = _progress_map().get(article_id)
     if prog:
