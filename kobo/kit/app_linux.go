@@ -413,7 +413,7 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 			SetFrontlight(0)
 		}
 		battery.Event("wake", fmt.Sprintf("slept=%d", time.Now().Unix()-t0))
-		if first.reviveWifi {
+		if first.reviveWifi && !cfg.NoWifiRevive {
 			go wifiUp()
 		}
 		drainInput()

@@ -101,9 +101,19 @@ func suspendRitual(cfg Config, beat func(), abort func() bool, alarm time.Time) 
 		err := os.WriteFile("/sys/power/state", []byte("mem"), 0o644)
 		if err == nil {
 			now := time.Now().Unix()
+			irq, _ := os.ReadFile("/sys/power/pm_wakeup_irq")
+			// The write can also come straight back with no error and no
+			// wake source: the kernel started down and something still
+			// pending (the button's own release, the radio going off)
+			// called it off. That is not a wake anyone asked for — the
+			// device would sit awake behind its sleep screen. Try again.
+			if now-t0 < 2 && strings.TrimSpace(string(irq)) == "" && attempt < 20 {
+				log.Printf("suspend: came straight back with no wake source (attempt %d) — trying again", attempt)
+				time.Sleep(time.Second)
+				continue
+			}
 			w.slept = true
 			w.byAlarm = armed && now >= alarm.Unix()-2
-			irq, _ := os.ReadFile("/sys/power/pm_wakeup_irq")
 			log.Printf("suspend: returned after %ds — slept and woke (alarm=%v, wake irq %s)",
 				now-t0, w.byAlarm, strings.TrimSpace(string(irq)))
 			os.WriteFile(rtcAlarm, []byte("0"), 0o644)

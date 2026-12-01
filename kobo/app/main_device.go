@@ -122,6 +122,9 @@ func (h *handler) Step() {
 	}
 	if !h.inAlarm && !h.lastStep.IsZero() && now.Unix()-h.lastStep.Unix() > 20 {
 		wifiTouch() // just woke: give the radio its grace period again
+		if WifiKept() && !WifiUp() { // asked to stay on: it went down for the sleep
+			wifiSet(a, true, nil)
+		}
 		// Raising the radio costs battery, so a quick look at the device
 		// doesn't sync; a wake after a real gap does.
 		if a.LastSync.IsZero() || now.Sub(a.LastSync) >= autoSyncEvery || a.LastSyncErr != nil {
@@ -210,6 +213,10 @@ func main() {
 	if os.Getenv("REUBENOS") != "" && !cfg.LightSleepSet {
 		cfg.LightSleepSec = 4
 	}
+	// The radio is this app's to raise (wifipolicy.go; SetWifi recovers a
+	// stale supplicant). The kit's own revival after a wake raced with it and
+	// could leave a second DHCP client running for good.
+	cfg.NoWifiRevive = true
 	cfg.IdleTickMs = 100 // nothing here animates without input; don't spin while a page is being read
 
 	kit.Run(cfg, base, func(rt *kit.Runtime) kit.Handler {

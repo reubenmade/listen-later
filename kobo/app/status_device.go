@@ -209,6 +209,7 @@ func wifiWarmUp() {
 		go shOutTimeout("ntpd -n -q -p pool.ntp.org >/dev/null 2>&1 && hwclock -w -u", 25*time.Second) // nobody else sets the clock
 	}
 
+	shOut("killall udhcpc 2>/dev/null") // a fallback client left behind by an earlier bring-up
 	power()
 	start()
 	wpa("enable_network", "all")

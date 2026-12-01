@@ -36,6 +36,9 @@ type Config struct {
 	// uses and is wrong behind a closed cover. "skip" leaves it.
 	StateExtended string
 
+	// NoWifiRevive: the handler manages the radio itself; do not bring it
+	// back up after a wake just because it was up before the sleep.
+	NoWifiRevive bool
 	// AutoSleepMin suspends after this many minutes without a touch or key
 	// (0 = never). Never while charging: the MTK kernel hangs on suspend then.
 	AutoSleepMin int
