@@ -178,6 +178,14 @@ to; the device side is `app/sync.go` + `app/library.go`.
   `KOBO_TEST_SERVER=... KOBO_TEST_TOKEN=... go test -tags sim -run Sync ./app`;
   `KOBO_LIBRARY=<data dir> ./build/ll-sim simout` renders a synced library.
 
+## Feature parity (Kobo leads, web reader follows)
+
+`FEATURES.md` is the spec the web reader (listen-later `templates/reader.html`)
+is built from. **Any change to what the Kobo app does updates `FEATURES.md` and
+the screenshots (`docs/screens/update.sh`) in the same commit**; then the web
+reader is brought level in the listen-later repo and the feature's "Web today"
+line and the gap list (§13) are updated. Never reuse a feature id.
+
 ## Deploy loop (USB fallback)
 
 Plug in the Kobo, tap Connect, then from an experiment dir:

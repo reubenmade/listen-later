@@ -1,0 +1,1685 @@
+# Features — the parity specification
+
+This file describes what the Kobo reading app (`app/`, deployed as
+`listenlater`) does, feature by feature, precisely enough that someone who has
+never held the device could build a matching client. It is the document the
+web reader (`listen-later` repository, `templates/reader.html`, served at
+`/read`) is built from. The Kobo is the lead client: features are designed
+there first and the web reader follows.
+
+Everything here was read from the code on branch `reubenos` (commit `b276c8d`,
+2026-12-01). Where a behaviour has only been seen in the simulator, or is not
+finished, the feature says so.
+
+---
+
+## 0. How this file is kept
+
+1. **Any change to what the Kobo app does changes this file in the same
+   commit.** That includes a new label, a changed threshold, a new op, a
+   removed screen. Add a feature with a new id, or edit the existing one; never
+   reuse an id for something else. A retired feature keeps its id with the
+   word *Removed* and the date.
+2. **Screenshots are regenerated in the same commit** when a screen they show
+   changed: run `docs/screens/update.sh` (it builds the simulator, runs it and
+   refreshes exactly the curated set in `docs/screens/`). If a new screen
+   deserves a picture, add its simulator snapshot name to the list in that
+   script and reference the file from the feature.
+3. **Then the web reader is brought level.** An agent working in the
+   listen-later repository reads this file (start with the parity gap list in
+   §13), changes `templates/reader.html` (and the server only where §13 says a
+   server change is needed), and updates the *Web today* line of every feature
+   it touched, plus §13, in this file.
+4. A feature marked **e-ink only** is device plumbing and has no web
+   counterpart. A feature marked **touch equivalent needed** depends on the
+   pen, the pen's side button, the physical page buttons or handwriting: its
+   *intent* is stated so the web client can choose a natural iPad or phone
+   equivalent, and one is suggested.
+
+### Reading a feature entry
+
+Each feature has a stable id (`LIST-03`), then:
+
+- **Behaviour** — what the owner sees and does, with exact labels in quotes.
+- **Data** — what it reads from the server and what it writes back. Field and
+  op names are exactly as they are in the code.
+- **Applies to** — *every client*, *e-ink only*, or *touch equivalent needed*.
+- **Web today** — *Has*, *Partly* (with what is missing or different), or
+  *Missing*. *N/A* for e-ink only features.
+- **Screens** — screenshots in `docs/screens/`, where there is one.
+
+Screens on the device are 1264 × 1680 pixels, portrait, black and white with a
+colour filter. Pixel sizes quoted below are device pixels; a web client should
+keep the proportions and intent, not the numbers.
+
+---
+
+## 1. Shared foundations (every client must get these exactly right)
+
+These are not features the owner sees, but every feature below depends on them.
+A client that gets one of these wrong corrupts data for the other client.
+
+### FND-01 Documents are blocks
+
+A document arrives as an ordered list of **blocks** from
+`GET /api/kobo/articles/<id>`:
+`{"t": "p" | "h" | "li" | "quote" | "img", "text": "...", "level": 1..3 (headings), "src": "<n>" (images)}`,
+plus `toc: [{"block": <index>, "title": "..."}]` (headings of level 1 and 2, at
+most 200). Block N on every client is block N on the server: nothing may be
+dropped, merged, split or reordered when a client builds its view, because
+positions, highlights, ink and agent notes all address blocks by index. An
+image block keeps its index even when its picture is missing (the server
+answers 404 for decorative images; the block then takes no space but still
+counts).
+
+### FND-02 Positions are block + word, never pages
+
+A reading position is `{block, word}`: the block at the top of what is on
+screen, and optionally a word offset inside it. It means the same thing at any
+font size, on any screen, in any orientation. `pct` is carried alongside for
+lists and progress bars only. The Kobo always writes `word: 0` (it records the
+first block that starts on the page); the web writes a word offset when a page
+begins in the middle of a long paragraph. Both must accept either.
+
+### FND-03 Words are numbered globally
+
+A highlight, an agent note and word-anchored ink address words by **global word
+index**: the count of whitespace-separated words of every non-image block, in
+block order, starting at 0, figures counting for none. "Whitespace" is Go's
+`strings.Fields` definition (Unicode white space; U+FEFF is *not* a space). The
+web reader already tokenises with that rule (`WORD` in `reader.html`). Ranges
+are inclusive: `start..end`.
+
+### FND-04 Every change is an op, pushed later
+
+Clients never edit server state directly; they queue **ops** and push them in
+one request: `POST /api/kobo/push` with
+`{"device": "<name>", "ops": [{"id": "<unique>", "op": "...", ...}]}`. The
+server answers `{"stored": [ids], "failed": [{"id", "error"}]}`; a client
+deletes exactly the stored ids from its queue. Op ids must be unique for ever:
+the server silently ignores an id it has seen. Op shapes:
+
+| op | body | written by |
+|---|---|---|
+| `add`, `update`, `delete` | `"highlight": {id, article, start, end, text, color, note?, created_at}` | HL-01, HL-05, NOTE-08 |
+| `progress` | `"data": {article, block, word, pct, finished, ts}` | READ-11 |
+| `event` | `"data": {type, article, ts, data}` — types `open`, `finish`, `session`, `keep`, `drop` | READ-11, READ-12, LIST-13, LIST-14 |
+| `archive` | `"data": {article}` (Kobo) or `{article, archived: true/false}` (web) | LIST-15, LIST-13 |
+| `add-margin`, `delete-margin` | `"data": MarginInk` / `{id, article}` | INK-01, INK-02 |
+| `para-margin` | `"data": {id, article, para, left, right, created_at}` | INK-03 |
+| `reply` | `"data": {id, parent, text, created_at}` | AGENT-02 |
+| `card-action` | `"data": {card, action, ts, item?, checked?, choice?, text?}` | FEED-02 … FEED-07 |
+
+Reader layout settings are the one exception: they go up with
+`PUT /api/kobo/settings` (READ-07).
+
+### FND-05 What a client pulls
+
+`GET /api/kobo/sync` returns, among other things:
+
+- `articles[]`: `id, title, kind ("article" | "book"), author, source (host name),
+  source_url, hash, dek, mins (words / 230, at least 1), words, images,
+  created_at, progress {block, word, pct, finished, ts, device}`, and when set:
+  `threads [names], topics [tags], doc_type, summary, added_by, added_note,
+  expires_at`. Server order is newest `created_at` first; archived and expired
+  documents are not listed.
+- `suggestions: [{id, reason}]` — what an agent picked to read next, ranked.
+- `curator: {threads: [{id, name, summary, ids}], prune: [{id, reason, agent?}], note, updated_at}`.
+- `feed: [Card]` — the home screen, already ordered and capped (§8).
+- `settings: {reader: {...}, ts}` — shared layout (READ-07).
+
+`GET /api/kobo/annotations` (all, or `?article=<id>`) returns
+`{annotations: [{id, kind, article, device, updated_at, data, author, parent_id}]}`
+with `kind` one of `highlight`, `margin`, `ponder`, `layout`, `note`. Deleted
+rows are not returned. Without `?article=` only the 500 most recently updated
+rows come back.
+
+---
+
+## 2. Navigation
+
+### NAV-01 Two home screens: Today and Reading
+
+**Behaviour.** The app opens on **Today**, the home feed (§8). The other
+top-level screen is **Reading**, the reading list's desk (LIST-01). The page
+buttons move between the two and wrap around (next from Reading goes back to
+Today). These are the only two top-level screens.
+
+**Applies to.** Every client. **Touch equivalent:** the web reader should have
+the same two destinations, for example as two tabs.
+
+**Web today.** *Partly.* The web has a "Library" tab (a flat filtered list, not
+the desk) and a "Stats" tab. There is no Today feed.
+
+**Screens.** `home-feed.png`, `queue-desk.png`.
+
+### NAV-02 Going in and coming back out
+
+**Behaviour.** The app is a stack of levels: home screen → grouping → list →
+document. A tap on a row goes one level in. Coming back out one level, by any
+of these:
+
+- holding either page button for at least 550 ms and releasing it;
+- tapping the boxed back chevron at the left of a list's title (on every
+  grouping, list and "Review to drop" screen);
+- pressing "back" (the previous-page button, or a finger swipe to the right)
+  on the first page of a grouping, list or review screen;
+- in a document, "Back to the queue" in the document menu (READ-05).
+
+Coming back to a level restores the page you were on at that level (remembered
+per level for the session, not across restarts). A list opened from a door or
+a group, or whose filter changes, starts again at page 1.
+
+**Applies to.** Touch equivalent needed for the long press: the intent is
+"back out without looking for a control". On the web, a visible back button,
+the browser's back gesture, and the Escape key.
+
+**Web today.** *Partly.* Back button and Escape exist; there are only two
+levels (library and reader).
+
+### NAV-03 Moving sideways: pages
+
+**Behaviour.** At every level, the next-page button (key 194, or 109) and the
+previous-page button (193, or 104) move one page; a finger swipe sideways of at
+least 110 pixels that is more than twice as wide as it is tall does the same
+(swipe left = next, right = previous). Pen strokes and side-button strokes
+never turn pages. Inner levels stop at their first and last page (no
+wrap-around). **A tap never turns a page** on the Kobo: taps are for opening
+things. The config key `swapbtn` swaps the two buttons; in upside-down and
+one landscape orientation they are swapped automatically. An external
+keyboard's right arrow, down arrow, Page Down, space and Enter act as "next";
+left, up, Page Up and Backspace as "previous".
+
+**Applies to.** Every client, with a touch equivalent for the buttons.
+
+**Web today.** *Has* (paged mode: tap zones at the left and right 22 % of the
+screen on a tablet, 30 % on a phone; a quick swipe of 45 px; arrow keys, Page
+Up/Down and space). The tap zones are a web addition and may stay.
+
+### NAV-04 Footer: where you are
+
+**Behaviour.** Every screen except an open document has a footer: a hairline,
+then at the left a breadcrumb of the levels joined by "  ›  " — "Today" or
+"Reading", then the grouping title ("By length", "By type", "Threads", "By
+source"), "Review to drop", and the list's name ("Everything" or the group's
+name) — and at the right "page / pages" when there is more than one page.
+
+**Applies to.** Every client (as a breadcrumb or title).
+
+**Web today.** *Missing* (there is nothing to locate, with one flat list).
+
+### NAV-05 Status bar and control centre
+
+**Behaviour.** A 56-pixel status bar at the top of every screen (hidden in a
+document, READ-04) shows the day and time at the left ("Tue 1 Dec  17:15"),
+and at the right the Bluetooth and Wi-Fi icons (struck through when off), the
+battery percentage ("+" in front while charging) and a battery icon; while
+Wi-Fi is kept on, the words "wifi kept on". A tap on the bar (or up to 30
+pixels below it) opens the **control centre**: tiles "Rotate", "Auto", "Wi-Fi",
+"Bluetooth", "Sleep", "Kobo" (switch to the stock Kobo software); sliders
+"Brightness" and "Warmth"; battery detail; network and storage; "reubenOS
+build … · last sync <time | never | failed <time> | not set up>"; buttons "Sync
+now" (shows "Syncing…" while one runs), "Layout" (READ-07), "Restart" and
+"Power off" (each needs a second tap on "Confirm?"). A tap below the panel
+closes it.
+
+**Applies to.** E-ink only, except two parts every client needs: a way to open
+the reading layout (READ-07) and an indication of when the library was last
+refreshed with a way to refresh it (SYNC-01).
+
+**Web today.** *N/A* for the device controls. The web is live (it loads on
+open and when the tab becomes visible again), so "Sync now" has no direct
+counterpart.
+
+---
+
+## 3. The reading list
+
+The reading list has three layers: the **desk** (what is open, what is next,
+and five ways in), **groupings** (the same unfinished library grouped by
+length, type, thread or source), and **lists** (documents, one per row, with a
+reading-state filter).
+
+### LIST-01 The desk: header and totals
+
+**Behaviour.** The Reading screen opens with the title "Reading" and, at the
+right of the title, "<N> to read  ·  <time>", where N counts every document
+that is not finished and time is the sum, over those documents, of
+`mins × (1 − pct)` rounded to whole minutes. Times are written "<n> min" below
+90 minutes and "<n> h" (rounded to the nearest hour) from 90 minutes up; this
+formatting is used everywhere in the list.
+
+**Data.** `articles[].mins`, `articles[].progress.{pct, finished}`.
+
+**Applies to.** Every client.
+
+**Web today.** *Partly.* The library summary line reads "<shown> of <all> ·
+<time> left", computed from words and the measured reading speed rather than
+the server's minutes. There is no desk.
+
+**Screens.** `queue-desk.png`.
+
+### LIST-02 The desk: the curator's note
+
+**Behaviour.** If the server's curator left a note, it is shown under the
+title in the small face, wrapped, at most four lines.
+
+**Data.** `curator.note`.
+
+**Applies to.** Every client.
+
+**Web today.** *Missing.* The server already sends it.
+
+### LIST-03 The desk: OPEN
+
+**Behaviour.** A section labelled "OPEN" lists the documents in progress (not
+finished, and with a position past the start), most recently read first (by
+`progress.ts`), at most two, and fewer if the screen is short. Each is a
+document row (LIST-06); a tap opens it at its position (READ-01). With nothing
+in progress the section reads "Nothing open. Pick something below."
+
+**Data.** `articles[].progress.{block, pct, finished, ts}`. "In progress" means
+`finished` is false and `block > 0` or `pct > 0`.
+
+**Applies to.** Every client.
+
+**Web today.** *Missing.* (The web can filter to "In progress" but has no
+"most recently read first" ordering.)
+
+### LIST-04 The desk: NEXT
+
+**Behaviour.** A section labelled "NEXT" lists unread documents, as many as fit
+above the doors. First come the agent's suggestions, in the server's order,
+skipping any that are not on the list or are no longer unread; each shows the
+agent's reason as its second line instead of the byline. Then every other
+unread document in server order (newest first). When at least one suggestion is
+shown the label is "NEXT  ·  SUGGESTED FIRST". With no unread documents the
+section reads "Nothing unread." A tap opens the document.
+
+**Data.** `suggestions[{id, reason}]`, `articles[]`.
+
+**Applies to.** Every client.
+
+**Web today.** *Missing.* The server already sends `suggestions`.
+
+### LIST-05 The desk: the doors
+
+**Behaviour.** Along the bottom of the desk, one boxed strip divided into equal
+cells: "Length", "Type", "Threads", "Source", "Everything", and, only when the
+curator or an agent has proposals that still apply, "Drop? <n>". The first four
+open the grouping of that name (LIST-07 to LIST-11), "Everything" opens the
+full list (LIST-12) with no group filter, "Drop? n" opens Review to drop
+(LIST-13).
+
+**Applies to.** Every client.
+
+**Web today.** *Missing.*
+
+**Screens.** `queue-desk.png`.
+
+### LIST-06 A document row
+
+**Behaviour.** One row per document, used on the desk and in every list:
+
+- **Title** on one line (cut with an ellipsis), bold unless the document is
+  finished; finished titles are in the regular face and grey.
+- **Figure** at the right: "<time>" for unread, "<time> left" for in progress
+  (time = `mins × (1 − pct)`), "finished" for finished.
+- **Second line**, small and grey: the agent's reason (desk NEXT only), else
+  the byline — the author, else the source host name, else "saved article" /
+  "saved book". A byline that runs a date into the name ("Samuel HughesFeb 04,
+  2026") is split with "  ·  ". When an agent sent the document, the line
+  starts "from <Agent>, <expiry>  ·  " (LIST-14).
+- **Progress bar** for in-progress documents: a small outlined bar under the
+  figure, filled to `pct`.
+- **A book** has a thin black spine down the left edge of its row.
+- A hairline under each row. The summary (`dek`) is not shown.
+
+**Data.** `title, author, source, kind, mins, progress, added_by, expires_at`.
+
+**Applies to.** Every client.
+
+**Web today.** *Partly.* The web card shows "Article"/"Book" and the byline
+above the title, the `dek`, and "<pct>% · <n> min left" with a bar, and has an
+archive button. Missing: the "finished" figure and grey title, the agent
+"from …, expires …" line, the reason line for suggestions, the book spine.
+
+### LIST-07 Grouping by length
+
+**Behaviour.** "By length" groups every unfinished document into, in this fixed
+order: "Under 10 min" (`mins < 10`), "10 to 30 min" (`10 ≤ mins ≤ 30`), "Over 30
+min" (`mins > 30`), and "Books" (every book, whatever its length). Empty groups
+are not shown.
+
+**Data.** `mins`, `kind`.
+
+**Applies to.** Every client.
+
+**Web today.** *Partly.* The web has "Short", "Medium", "Long" filter chips
+with the same thresholds, but books are bucketed by length too, and there is
+no grouping screen.
+
+**Screens.** `queue-groups-length.png`.
+
+### LIST-08 Grouping by type
+
+**Behaviour.** "By type" groups unfinished documents by the catalogue's
+document type, named: essay → "Essays", news → "News", research_paper →
+"Papers", report → "Reports", book → "Books", tutorial → "Tutorials",
+reference → "Reference", transcript → "Transcripts", correspondence → "Email
+and letters", other → "Other". Every book goes to "Books". A document the
+server has not catalogued yet goes to "Not catalogued yet". Groups are ordered
+by size, largest first, then alphabetically.
+
+**Data.** `doc_type`, `kind`.
+
+**Applies to.** Every client.
+
+**Web today.** *Missing.* The server already sends `doc_type`.
+
+### LIST-09 Threads
+
+**Behaviour.** "Threads" groups unfinished documents by the curator's threads
+(ordered reading lists on one subject). Once the curator has run, the groups
+are its threads in its own order, then "Not in a thread" last; a document can
+be in more than one thread. Each thread row's second line is the thread's
+one-line summary. Before the curator has run, threads fall back to the
+catalogue's topic tags: only a tag shared by at least two documents makes a
+group; a document whose tags are all unique goes to "One-off topics"; one with
+no tags to "No topic yet"; those groups are ordered by size, then name. Inside
+a thread the list is in the curator's reading order (LIST-12).
+
+**Data.** `curator.threads[{name, summary, ids}]`, `articles[].threads`,
+`articles[].topics`.
+
+**Applies to.** Every client.
+
+**Web today.** *Missing.* The server already sends all of it.
+
+**Screens.** `queue-threads-uncatalogued.png` (the simulator has no curator
+data, so it shows the not-yet-catalogued state).
+
+### LIST-10 Grouping by source
+
+**Behaviour.** "By source" groups unfinished documents by the source host name
+(`source`); every book goes to "Books"; a document with no source to "Email and
+uploads". Ordered by size, then name.
+
+**Data.** `source`, `kind`.
+
+**Applies to.** Every client.
+
+**Web today.** *Missing.*
+
+### LIST-11 A grouping screen
+
+**Behaviour.** Header: back chevron, the grouping's title ("By length", "By
+type", "Threads", "By source"), at the right "<n> groups" ("1 group"), and a
+heavy rule. One row per group, about eleven to a page in portrait:
+
+- the group name, bold, at the left; the number of documents, large, at the
+  right;
+- a small grey second line: "<time> to read" (the sum of what is left in its
+  documents) then, after "  ·  ", the thread's summary for a curator thread, the
+  document's title when the group holds one document, otherwise "newest:
+  <title of its newest document>".
+
+Finished documents are never counted. A tap on a group opens its list
+(LIST-12) with the reading-state filter reset to "To read". If the grouping is
+"By type" or "Threads" and the only group is one whose name begins "No" ("Not
+catalogued yet", "No topic yet", "Not in a thread"), the line "The server
+hasn't catalogued these yet. Sync again in a while." appears above it. With
+nothing unfinished at all: "Nothing to read."
+
+**Applies to.** Every client.
+
+**Web today.** *Missing.*
+
+**Screens.** `queue-groups-length.png`, `queue-threads-uncatalogued.png`.
+
+### LIST-12 A list of documents
+
+**Behaviour.** Header: back chevron; the title "Everything" for the whole
+library, or the group's name (first letter capitalised); at the right
+"<n> documents" (how many pass the filter). Under it one line of four filter
+words: "To read", "Reading", "Finished", "All"; the chosen one is black and
+underlined, the others grey. "To read" (the default) is every document not
+finished; "Reading" only those in progress; "Finished" only finished; "All"
+everything. Changing the filter goes back to page 1.
+
+Order: documents in progress first, then the rest, each part in server order
+(newest first). Inside a curator thread, the thread's own order wins
+(documents it does not list go last). Rows (LIST-06) are paged, eleven to a
+page in portrait and eight in landscape. Empty: "Nothing here in this state."
+A tap on a row opens the document (READ-01).
+
+What is remembered: the filter lasts until the app restarts (it is not
+saved); it is the same filter object for "Everything" and for every group's
+list. Opening a document from the desk or the feed passes through "Everything"
+(so coming back out of the document lands on the full list, not the desk).
+
+**Data.** `articles[]`, `progress`, `curator.threads[].ids`.
+
+**Applies to.** Every client.
+
+**Web today.** *Partly.* The web has status chips "To read", "Unread", "In
+progress", "Finished", "All" (remembered in the browser), extra kind and length
+chips, a sort menu ("Newest", "Shortest", "Closest to finished"), and scrolls
+instead of paging. Different: in-progress documents are not put first by
+default; the labels differ ("In progress" for "Reading"); there is no group
+filter. The extra chips and sorts are web additions and may stay (§12), but the
+default view should match: in progress first, then newest.
+
+**Screens.** `queue-everything.png`, `queue-group-list.png`.
+
+### LIST-13 Review to drop
+
+**Behaviour.** Opened from the "Drop? <n>" door. Header: back chevron, "Review
+to drop", "<n> suggestions". For each proposal that still applies (the
+document is still on the list and not finished), about seven to a page: the
+document's title in bold, the proposer's reason under it, and three buttons:
+"Keep" (outlined), "Drop" (filled black), "Open" (outlined).
+
+- **Keep** sends a `keep` event; the proposal disappears here and the curator
+  will not propose it again.
+- **Drop** archives the document (`archive` op) and sends a `drop` event with
+  `{"reason": "<the proposal's reason>"}`; the document leaves the list.
+- **Open** opens the document over this screen; coming back returns here.
+
+Answered proposals are removed from the device's copy immediately (they come
+back only if the server proposes them again). Empty: "Nothing left to review."
+Nothing is ever archived without a tap.
+
+**Data.** Reads `curator.prune[{id, reason}]`. Writes
+`{"op": "event", "data": {"type": "keep", "article", "ts", "data": null}}`;
+`{"op": "archive", "data": {"article"}}` plus
+`{"op": "event", "data": {"type": "drop", "article", "ts", "data": {"reason"}}}`.
+
+**Applies to.** Every client.
+
+**Web today.** *Missing.* The server already sends `curator.prune` and accepts
+these ops. *Simulator note:* the simulator has no proposals, so there is no
+screenshot of this screen.
+
+### LIST-14 Documents an agent sent, and expiry
+
+**Behaviour.** A document an agent added carries, in its row, "from <Agent
+name>" and, if it has an expiry, ", expires in <n> min" (under 90 minutes),
+"expires in <n> h" (under 36 hours), "expires in <n> days", or "expiring" once
+due. If the agent left a note, it is shown on the first page under the title
+(READ-02). The document menu offers "Keep this" (READ-05), which cancels the
+expiry. An expired document simply stops being listed by the server.
+
+The agent's display name comes from the feed (`agent_name` of any card by that
+agent); failing that, the agent id with its first letter capitalised. "user"
+or an empty id is "You".
+
+**Data.** `added_by`, `added_note`, `expires_at` (RFC 3339). Keep writes an
+`event` of type `keep`.
+
+**Applies to.** Every client.
+
+**Web today.** *Missing.* The server already sends the fields.
+
+### LIST-15 Archiving and the list after a sync
+
+**Behaviour.** "Archive" in the document menu (READ-05) hides the document on
+this device at once, returns to the list, and starts a sync. Archived
+documents never appear in any list or grouping. When a sync finishes and the
+desk or a list is on screen, it is redrawn with the new library, positions and
+groupings. There is no way to see or restore archived documents on the Kobo.
+
+**Data.** `{"op": "archive", "data": {"article": "<id>"}}` (no `archived`
+field: the server treats that as archiving).
+
+**Applies to.** Every client.
+
+**Web today.** *Has*, and more: an archive button on every card, swipe left on
+a card to archive, and an "Undo" in the toast that sends `archived: false`.
+See CONFLICT-08 for restoring something the Kobo archived.
+
+---
+
+## 4. Reading a document
+
+### READ-01 Opening and resuming
+
+**Behaviour.** A document opens on the page that holds the position the
+device knows for it — the newest position from any client as of the last sync
+(SYNC-05), or the place it was left earlier in this session. A finished
+document opens at its first page (or where it was left this session). Opening
+sends an `open` event. Opening does not move the position: only turning a page
+does.
+
+**Data.** `progress.block` (the page shown is the one on which that block
+starts, or the nearest earlier page with text). Writes
+`{"op": "event", "data": {"type": "open", "article", "ts", "data": {"pages": <n>}}}`.
+
+**Applies to.** Every client.
+
+**Web today.** *Partly.* The web opens at the server's position (and honours a
+word offset). Different: a finished document opens at its stored position,
+not the start; the `open` event carries an empty `data`. Missing: when the
+iPad tab comes back to the front with a document already open, the web does
+not fetch the newer position another client may have written — see
+CONFLICT-05; this is the main reason positions seem not to sync.
+
+### READ-02 The title block
+
+**Behaviour.** For an article (not a book) whose text does not already begin
+with its title, the first page starts with the title in the largest heading
+face, then the byline in small grey, then — if an agent sent it with a note —
+"<Agent>: <note>" in the small face, at most four lines. Books show no title
+block (their text opens with its own). The title block is not a block: it
+takes no index and holds no words.
+
+**Data.** `title`, `author`/`source`, `added_by`, `added_note`.
+
+**Applies to.** Every client.
+
+**Web today.** *Missing.* The web shows the title only in its top bar.
+
+**Screens.** `reader-page.png`.
+
+### READ-03 How blocks are set
+
+**Behaviour.**
+
+- `p`: body paragraphs, left-aligned (justification is stored but not drawn on
+  the Kobo), half a line between paragraphs.
+- `h`: three sizes by `level` — 1 at 1.5 × the body size, 2 at 1.25 ×, 3 (and
+  any heading without a level) at 1.1 ×, all bold. A short line directly under
+  a heading (at most 60 characters and 8 words, not ending in . , ; : ! ? … or a
+  quotation mark) is set as part of that heading, one level smaller. A heading
+  is never left alone at the foot of a page.
+- `li`: indented, with a round bullet before the first word.
+- `quote`: indented, with a grey rule down its left side.
+- `img`: centred, scaled to the text column and at most one page tall; a
+  missing or decorative image takes no space.
+- **Books only:** a level 1 or 2 heading starts a new page if the current page
+  is at least half full; otherwise it follows with a two-line gap.
+
+Inline bold and italic are not available (the server drops them).
+
+**Applies to.** Every client (a scrolling client ignores the page rules).
+
+**Web today.** *Partly.* Headings, list items, quotes and figures are
+rendered; figure captions are shown (the Kobo shows none); there is no subtitle
+rule and no book chapter page break.
+
+### READ-04 Immersive page and its chrome
+
+**Behaviour.** While reading, nothing but the text and a one-line footer
+(READ-08) is on screen: no status bar, no title bar. A tap in the top 150
+pixels brings up the status bar and a running head: the title in small capitals
+at the left, "<BYLINE>   ·   MENU" at the right, over a heavy rule. With them up,
+a tap on the running head opens the document menu (READ-05) and a tap on the
+status bar opens the control centre (NAV-05). The next page turn puts them
+away.
+
+**Applies to.** Every client.
+
+**Web today.** *Partly.* A tap in the middle of the page (or on the footer)
+toggles a top bar with back, title, contents and "Aa" buttons; it hides on the
+next page turn. There is no document menu behind it (READ-05).
+
+**Screens.** `reader-doc-menu.png` (shows the chrome with the menu open).
+
+### READ-05 The document menu
+
+**Behaviour.** A sheet from the bottom with the document's title and a "close"
+button, then these rows, in this order, each with an optional grey note at the
+right:
+
+1. "Back to the queue" — "or hold a page button" — leaves the document.
+2. "Reading layout" — "font · size · spacing · margins" — opens READ-07.
+3. "Contents" — "<n> sections" — only when the document has a table of
+   contents; opens READ-06.
+4. "Notes from agents" — "<n> note(s)" — only when agents wrote notes on this
+   document; opens AGENT-03.
+5. "Keep this" — "<expiry> unless kept  ·  sent by <Agent>" — only for a
+   document with an expiry; sends `keep`, clears the expiry, closes the menu
+   and shows "Kept — it won't expire".
+6. "Mark as finished" — only when not already finished; records the current
+   position as finished (READ-11), sends a `finish` event with
+   `{"manual": true}`, and leaves the document.
+7. "Archive" — "remove from the queue" — LIST-15.
+
+A tap outside the sheet closes it. Sheets with more than nine rows page with
+"‹ prev" and "next ›".
+
+**Applies to.** Every client.
+
+**Web today.** *Missing.* The web top bar has back, contents and "Aa" only;
+there is no mark-as-finished, keep, agent-notes entry, or archive inside the
+reader.
+
+**Screens.** `reader-doc-menu.png`.
+
+### READ-06 Contents
+
+**Behaviour.** "Contents" lists the table of contents entries (headings of
+level 1 and 2), each with "p. <page>" at the right; a tap jumps to that page.
+
+**Data.** `toc[{block, title}]` from the article.
+
+**Applies to.** Every client.
+
+**Web today.** *Has.* The web adds a "Beginning" entry when the first entry
+is not block 0, and marks the current section.
+
+### READ-07 Reading layout (shared between clients)
+
+**Behaviour.** A sheet titled "READING LAYOUT" with "done": three font buttons
+"Literata" (serif, default), "Atkinson" (humanist sans), "Go Sans"; three
+steppers with "–" and "+" and a row of pips showing the step: "Text size"
+1–7 (default 4), "Line spacing" 1–5 (default 3), "Margins" 1–5 (default 3);
+then a sample sentence set in the chosen face and margins. Every change
+re-flows the open document and keeps you at the paragraph you were reading.
+The steps, not pixels, are shared: each client maps a step to what reads well
+on its own screen.
+
+**Data.** One object, `{"font": "literata" | "atkinson" | "go", "size": 1..7,
+"line": 1..5, "margin": 1..5, "justify": bool}`, shared through
+`PUT /api/kobo/settings` with `{"reader": {...}, "ts": "<RFC 3339>"}` and
+arriving in `settings` on every pull. The Kobo sends the whole object at its
+next sync after a change, and adopts the server's copy only when it has no
+unsent change of its own and the server's `ts` is newer. The server merges
+keys, so keys one client does not know survive.
+
+**Applies to.** Every client.
+
+**Web today.** *Has*, plus web-only "Theme" (Auto, Light, Sepia, Dark),
+"Reading mode" (Pages, Scroll) and "Alignment" (Left, Justified; shared, but
+the Kobo does not draw it yet). The web labels the fonts "Serif", "Humanist",
+"Sans".
+
+**Screens.** `reader-layout.png`.
+
+### READ-08 The footer: progress line and one figure
+
+**Behaviour.** At the foot of every page, one grey hairline across the text
+column, filled in black from the start up to the current page, with a short
+upright tick where the next chapter begins. At the right, one figure in small
+capitals that a tap cycles through five modes:
+
+1. "<time> LEFT IN CHAPTER"
+2. "<n> PAGES LEFT IN CHAPTER" ("1 PAGE")
+3. "<time> LEFT IN ARTICLE" (or "IN BOOK")
+4. "<n> PAGES LEFT IN ARTICLE" (or "IN BOOK")
+5. "<page> / <pages>"
+
+Time is "<1 MIN", "<n> MIN", or "<h> H <m> MIN", computed from the words left
+at the document's own pace (its words divided by the server's `mins`; 230
+words a minute when there is none). A document with fewer than two chapters
+skips the two chapter modes. The chosen mode is saved on the device and
+survives restarts. A tap on the line itself opens the chapter list (READ-09).
+
+**Applies to.** Every client.
+
+**Web today.** *Partly.* The web footer shows a progress bar, the current
+chapter's (or the document's) title, and "<pct>% · <n> min left · <page>/<pages>"
+(using the measured reading speed); a tap toggles the top bar. Missing: the
+chapter tick, the cycling figure and the chapter list.
+
+**Screens.** `reader-page.png`.
+
+### READ-09 The chapter list
+
+**Behaviour.** Titled "Chapters" for a book, "Sections" for an article. A
+chapter starts at every heading of level 1 or 2 in a book (any heading in an
+article) that does not directly follow another heading. One row per chapter:
+
+- a small square at the left: empty (ahead), part filled to how far you are
+  through it (the one you are in), or solid (read);
+- the chapter's title, bold for the current chapter;
+- at the right, from right to left: "p <page>", then counts with small icons
+  for pen marks (a zigzag), notes (an asterisk) and highlights (a grey bar), each
+  shown only when not zero.
+
+A tap goes to the chapter's first page. The list opens on the page that holds
+the current chapter. Nothing happens when the document has no chapters.
+
+**Data.** Highlights and ink of this document (counts by the first word of
+each).
+
+**Applies to.** Every client.
+
+**Web today.** *Missing.* *Simulator note:* the simulator's sample articles
+have no headings, so there is no screenshot.
+
+### READ-10 Figures and the picture viewer
+
+**Behaviour.** Figures are drawn in the page, scaled with a good filter and
+with their levels stretched so mid-grey web images are not muddy. A tap on a
+figure opens it alone on a white screen as large as possible, turned on its
+side when that is more than 15 % larger, never enlarged beyond three times its
+size. Any tap closes it.
+
+**Data.** `GET /api/kobo/articles/<id>/img/<n>?w=1000` (JPEG; 404 = decorative,
+remembered as "no picture").
+
+**Applies to.** Every client (a web client should not rotate; pinch-zoom is the
+natural equivalent).
+
+**Web today.** *Partly.* Figures are shown with captions; a tap on a figure
+does not enlarge it.
+
+### READ-11 Recording the position and finishing
+
+**Behaviour.** Every page turn (forward or back) records the block at the top
+of the new page and the fraction of the document's words before it, and
+queues a `progress` op; only the newest unsent position per document is kept
+in the queue. Landing on the last page of a document of more than one page
+marks it **finished** (and sends a `finish` event with `{"pages": <n>}` each
+time). "Mark as finished" in the document menu does the same with
+`{"manual": true}`. Once finished on the Kobo, every later position it sends
+for that document also says finished: there is no way to un-finish.
+
+**Data.** `{"op": "progress", "data": {"article", "block", "word": 0, "pct",
+"finished", "ts"}}` (ts in UTC, RFC 3339, seconds);
+`{"op": "event", "data": {"type": "finish", ...}}`.
+
+**Applies to.** Every client.
+
+**Web today.** *Partly.* The web pushes the position 3 s after the last move
+and when the tab is hidden, with a word offset; it marks finished on reaching
+the end (or after 5 s of reading a document that fits on one screen). It never
+sends a `finish` event.
+
+### READ-12 Reading sessions
+
+**Behaviour.** A sitting in one document is measured from opening it to
+leaving it, the device sleeping, or the app closing. Active time adds the time
+between page turns, but a gap longer than 3 minutes counts as 3 minutes. A
+sitting under 10 seconds is dropped. Words covered is the span from the first
+to the last word shown during the sitting (0 if no page was turned).
+
+**Data.** `{"op": "event", "data": {"type": "session", "article", "ts", "data":
+{"seconds", "pages", "words", "local_day": "YYYY-MM-DD", "started": "<RFC 3339
+UTC>", "block_from", "block_to"}}}`.
+
+**Applies to.** Every client.
+
+**Web today.** *Has*, with its own rules (a 1-second ticker counting time while
+the tab is visible and the last action was under 90 s ago; a session ends
+after 5 idle minutes). It sends the start time as `ts` and no `started` field.
+
+### READ-13 Page-turn refresh
+
+**Behaviour.** Plain text pages turn with the quiet waveform; pages with
+highlights or ink are cleaned without a flash; a full flash happens for images,
+after the chrome was up, or after enough ghosting has built up (a budget of 8;
+quiet turns cost 1, clean turns 3). Not tuned on the panel yet.
+
+**Applies to.** E-ink only. **Web today.** *N/A.*
+
+### READ-14 Turning the device
+
+**Behaviour.** The control centre's "Rotate" tile turns the screen a quarter
+turn per tap; "Auto" follows the accelerometer (off by default until it is
+calibrated). In landscape the text column is at most 1100 pixels wide and the
+rest goes to the margins; lists show eight rows. Ink and notes follow their
+words through the change (INK-01). The orientation is saved.
+
+**Applies to.** E-ink only (a web client follows the browser; the web already
+lays out two columns per page on a landscape iPad).
+
+**Web today.** *N/A.*
+
+---
+
+## 5. Highlights
+
+### HL-01 Making a highlight
+
+**Behaviour.** With the pen's side button held, a stroke that **starts on a
+word** selects: the words between the first and the current word are shown
+inverted as the pen moves, and on lifting the pen they are highlighted at once
+in the **last colour used** — no menu, no confirmation. (A stroke with the side
+button that starts *beside* the text is a margin push instead, INK-03.) A pen
+stroke without the button is ink, never a highlight (INK-01); a finger only
+taps.
+
+The intent: highlighting is one quick gesture with no decision in it; colour
+and notes come later, by tapping the highlight.
+
+**Data.** `{"op": "add", "highlight": {"id": "hl-<nanoseconds>", "article",
+"start", "end", "text": "<the words joined by single spaces>", "color":
+"<palette name>", "note": <only if merged, HL-02>, "created_at": "<RFC 3339,
+local time with offset>"}}`.
+
+**Applies to.** Touch equivalent needed. **Suggested web equivalent:** keep
+native text selection, but when the selection settles, highlight it
+immediately in the last colour used (remembered in the browser) and show the
+colour row only as a way to change it, with "Undo" in a toast; the colour
+choice then becomes the new "last used".
+
+**Web today.** *Partly.* Selecting text shows a colour picker; nothing is
+saved until a colour is chosen; there is no "last colour".
+
+### HL-02 Overlapping highlights become one
+
+**Behaviour.** A new highlight that overlaps or touches (is directly next to,
+word for word) any existing highlight in the same document is merged with it:
+the new range is extended to cover them all, the old ones are deleted, and the
+first note found among them is carried over to the merged highlight. This
+repeats until nothing more touches. Result: highlights never overlap.
+
+**Data.** One `delete` op per absorbed highlight, then one `add` for the
+merged one (a new id).
+
+**Applies to.** Every client.
+
+**Web today.** *Missing.* The web lets highlights overlap and draws the newest
+on top. See CONFLICT-04 for what an overlapping pair does on the Kobo.
+
+### HL-03 The palette
+
+**Behaviour.** Five colours, by name (the name is what is stored), with the
+Kobo's tints: `yellow` (255, 232, 110), `green` (170, 230, 150), `blue`
+(150, 205, 245), `pink` (248, 175, 205), `orange` (250, 195, 130). The default
+"last used" colour is yellow; choosing a colour in a note (NOTE-01) makes it
+the last used. The last-used colour is not saved across restarts.
+
+**Applies to.** Every client (each may tint for its own screen and theme).
+
+**Web today.** *Has* the same five names (with its own tints).
+
+### HL-04 How highlights are drawn
+
+**Behaviour.** Each highlight is one band of colour per line, behind the
+words, with no seams between words. A highlight with a note gets a small
+raised asterisk just after its last word and, when the paragraph's left margin
+is at least 90 pixels wide, a larger asterisk in the margin beside its first
+line. A highlight with a note but no colour is drawn as a thick underline
+instead of a band.
+
+**Applies to.** Every client.
+
+**Web today.** *Partly.* Bands are drawn (`<mark>`); no note asterisks; a
+highlight without a colour is drawn yellow.
+
+**Screens.** `reader-annotations.png` (the green highlight ending "it." carries
+a note).
+
+### HL-05 Tapping a highlight
+
+**Behaviour.** A tap anywhere on a highlight — finger or pen, with or without
+the side button — opens that highlight's **note view** (NOTE-01), which is also
+where its colour is changed and where it is removed. (An agent-note passage,
+AGENT-01, opens the agent's note instead, if no highlight of the owner's is
+there.)
+
+**Applies to.** Every client.
+
+**Web today.** *Partly.* A tap on a highlight opens the colour picker with
+"Remove"; there is no note.
+
+### HL-06 Removing a highlight
+
+**Behaviour.** Two ways: "remove highlight" in its note view (NOTE-01), or a
+tap with the pen's eraser end on any of its words. Removing a highlight removes
+its note.
+
+**Data.** `{"op": "delete", "highlight": {...the whole highlight...}}`.
+
+**Applies to.** Every client (the eraser is a touch equivalent: the web's
+"Remove" is enough).
+
+**Web today.** *Has* ("Remove" in the picker).
+
+### HL-07 Highlights from the other client
+
+**Behaviour.** At each sync the Kobo fetches annotations and adds any
+highlight whose id it does not already hold. It never changes or removes a
+highlight it already holds — so colour changes, notes and removals made on the
+web never reach the Kobo (this is a Kobo limitation, listed in CONFLICT-01).
+
+**Data.** `GET /api/kobo/annotations` (no `article` filter; the newest 500
+rows), rows of `kind: "highlight"`.
+
+**Applies to.** Every client.
+
+**Web today.** *Has* (the web fetches a document's annotations each time it
+opens it, so it sees the Kobo's highlights, colours, notes and removals).
+
+---
+
+## 6. Notes on highlights
+
+A highlight has at most one note. The note is a sequence of **blocks** — runs
+of text and patches of handwriting, in the order they were made — so typing,
+speaking and writing with the pen all add to the same note.
+
+### NOTE-01 The note view
+
+**Behaviour.** Opened by tapping a highlight (HL-05). A sheet covering the
+bottom 80 % of the screen, above which the page stays visible:
+
+- top: the highlighted text in quotation marks, small and grey, at most two
+  lines, with a black rule at its left; a "done" button at the right;
+- a row of five colour squares; the highlight's colour has a heavy border; a
+  tap recolours the highlight at once (and makes it the last-used colour,
+  HL-03); "remove highlight" at the right of that row (replaced by the
+  microphone's status while dictating, NOTE-07);
+- a hairline, then the note itself in the reader's body face;
+- at the bottom, a bar of buttons: at the left "return", "space", ".", "del"
+  (hidden while the keyboard is out, which has the same keys); at the right,
+  from the right edge inwards, "redo", "undo", "keys" (filled black while the
+  keyboard is out) and, only when dictation is available, "mic";
+- the keyboard (KEYS-01) docks under the bar when "keys" is tapped.
+
+An empty note reads "Nothing written yet." and below it "Speak (mic), type
+(keys), or just write here with the pen."
+
+The view closes with "done", with a tap above the sheet, or with Escape on an
+external keyboard; closing saves (NOTE-08).
+
+**Applies to.** Every client.
+
+**Web today.** *Missing.* There is no note on the web at all.
+
+**Screens.** `note-empty.png`, `note-text-ink-keys.png`.
+
+### NOTE-02 Writing text
+
+**Behaviour.** Text is only ever added at the end of the note (there is no
+cursor to place); a caret "_" shows after the last character when text comes
+last.
+
+- "return" starts a new paragraph; "space" adds a space; "del" takes back the
+  last character — or, if the note ends in handwriting, the last pen stroke.
+- "." removes a space just before it and adds ". " (so "word ." becomes
+  "word. ").
+- Automatic capitals: the first letter of the note, of a paragraph, and after
+  ". ", "! " or "? " is capitalised (but not after an abbreviation with no
+  space, such as "e.g").
+- A swiped or dictated word gets a space before it when the text does not
+  already end in a space or new line.
+- Text typed after handwriting starts a new text block below it.
+
+**Applies to.** Every client. On the web the system keyboard replaces the
+on-screen keys; auto-capitals and spacing can come from the system, but the
+end-only editing model and the block order must be kept (see NOTE-08).
+
+**Web today.** *Missing.*
+
+### NOTE-03 Handwriting in a note
+
+**Behaviour.** The pen writes anywhere in the note's body. If the note ends in
+handwriting, the stroke joins that patch (which grows upward if needed, without
+the view moving under the nib); otherwise a new patch starts below the last
+text. A finger does not draw. Strokes are drawn as they are made and the view
+never scrolls while the pen is writing.
+
+**Data.** An ink block: `{"t": "ink", "strokes": [[[x, y], ...], ...], "w":
+<width it was written at>, "h": <height>}`. Points are pixels relative to the
+patch's top-left corner; `w` is the body width at the time (1152 in portrait on
+the Kobo); `h` is the lowest point plus 16. To show a patch at another width,
+scale every coordinate (and `h`) by `display width / w`.
+
+**Applies to.** Touch equivalent needed. The intent: think on paper inside the
+note, mixed with words. **Suggested web equivalent:** Apple Pencil (and finger
+on a phone, behind a "draw" toggle) writes into an ink patch exactly as above.
+At the very least, the web **must display ink blocks read-only and preserve
+them unchanged** when it edits the note's text.
+
+**Web today.** *Missing.*
+
+### NOTE-04 Undo and redo
+
+**Behaviour.** "undo" goes back one change; "redo" goes forward again. A
+change is one stroke, one word, one space or return, one deletion, or one run
+of letters typed less than 3 seconds apart. A new change after an undo clears
+the redo history. At most 200 steps are kept; the history ends when the view
+closes.
+
+**Applies to.** Every client.
+
+**Web today.** *Missing.*
+
+### NOTE-05 Scrolling a long note
+
+**Behaviour.** When the note is taller than its space, small black bars at the
+right edge show that there is more above or below. A finger tap in the top half
+of the body scrolls back by almost a screen, in the bottom half forward. Adding
+text brings the end into view; writing with the pen never moves the view.
+Scrolling can go half a view past the end, which is how to get clear space to
+write in.
+
+**Applies to.** Every client (a web client scrolls naturally; keep "clear space
+below the end to write in").
+
+**Web today.** *Missing.*
+
+### NOTE-06 Erasing ink in a note
+
+**Behaviour.** The pen's eraser end removes every stroke that passes within 28
+pixels of it; an emptied patch disappears. This is one undoable change.
+
+**Applies to.** Touch equivalent needed (an eraser mode, or Apple Pencil's
+double tap).
+
+**Web today.** *Missing.*
+
+### NOTE-07 Dictation
+
+**Behaviour.** "mic" starts listening through a Bluetooth hands-free
+microphone; the status line shows, in turn, "Mic: turning Bluetooth on…",
+"Mic: looking for the microphone…", "Mic: connected, opening audio…",
+"Listening — tap mic to finish" (the button fills black), then "Transcribing…".
+While speaking, the server's rough transcript appears in grey under the note.
+The final words are added at the end (spaced and capitalised as in NOTE-02)
+and the note is saved at once. Errors: "Mic: heard nothing", "Mic: <error>",
+"Mic: connection lost, retrying…". A tap on "mic" while it is starting calls
+it off.
+
+**Not live on the device yet:** the helper it drives is still being built, so
+the button does not appear on the Kobo today (it does in the simulator).
+
+**Data.** `POST /api/kobo/voice/<session>/chunk?seq=<n>` (raw audio) and
+`POST /api/kobo/voice/<session>/finish`.
+
+**Applies to.** E-ink only in its Bluetooth form. **Suggested web
+equivalent:** the system keyboard's own dictation is enough.
+
+**Web today.** *N/A* (the system keyboard dictates).
+
+### NOTE-08 Saving a note, and its format
+
+**Behaviour.** When the view closes (and right after a dictation), the note is
+saved if it changed. A note with no text and no strokes is removed from the
+highlight (the highlight stays).
+
+**Data.** The highlight is sent whole with `{"op": "update", "highlight":
+{..., "note": Note}}` where
+
+```json
+{"type": "text" | "pen",
+ "text": "<every non-empty text block, trimmed, joined by a blank line>",
+ "strokes": [ ...every stroke of every ink block, concatenated... ],
+ "blocks": [ {"t": "text", "text": "Paragraph one\nParagraph two"},
+             {"t": "ink", "strokes": [[[x, y], ...]], "w": 1152, "h": 140},
+             {"t": "text", "text": "More text"} ]}
+```
+
+`type` is `pen` when there is no text at all, otherwise `text`. `blocks` is what
+the Kobo draws; `text` and `strokes` are kept for readers that want plain text
+(the server, agents). `strokes` loses each patch's position and is not enough
+to redraw the note. Notes made before blocks existed have no `blocks`: show
+`text` as one text block and `strokes` as one ink patch.
+
+Rules for any client that writes a note:
+
+1. Always write `blocks`, and derive `text`, `strokes` and `type` from it as
+   above. The Kobo draws `blocks` and ignores `text` when `blocks` is present,
+   so a client that edits only `text` has its edit silently ignored on the
+   Kobo.
+2. Never drop or alter an ink block you cannot edit.
+3. Send the whole highlight, starting from the newest copy the server has
+   (CONFLICT-02).
+
+A note (or a reply, AGENT-02) whose text begins with "?" or "@<agent>" is
+passed by the server to that agent as a question; nothing changes on the
+client.
+
+**Applies to.** Every client.
+
+**Web today.** *Missing* for writing. The web does preserve an existing note
+when it recolours a highlight, because it re-sends the stored object.
+
+---
+
+## 7. Notes from agents
+
+Agents (the server's curator, and the owner's own assistants) can write notes
+on a passage, a paragraph or a whole document. They are kept apart from the
+owner's highlights and drawn in a different hand.
+
+### AGENT-01 Marks in the text
+
+**Behaviour.** A passage an agent wrote about has a dashed underline under its
+words and a small filled diamond in the left margin beside its first line. A
+tap on the passage (where the owner has no highlight) opens the note
+(AGENT-02).
+
+**Data.** Annotations of `kind: "note"` whose `author` is not `"user"` and
+whose `parent_id` is empty; `data = {id, article, author, parent, start, end,
+para, text (the passage), note: {type: "text", text}, anchor: "exact" |
+"normalized" | "block" | "document", created_at}`. `start`, `end` and `para`
+are null for a note about the whole document.
+
+**Applies to.** Every client.
+
+**Web today.** *Missing.* The server already returns these rows; the web
+filters them out.
+
+**Screens.** `reader-page.png` (dashed underline and diamond).
+
+### AGENT-02 An agent's note and replies
+
+**Behaviour.** A sheet over the lower 60 % of the screen: "Note from <Agent>",
+buttons "reply" and "close"; the quoted passage (small, grey, two lines, with a
+rule at its left; omitted for a whole-document note); the note's text; then each
+reply, oldest first, under a hairline, headed by its author in small capitals
+("YOU" for the owner). "reply" opens a one-line keyboard titled "Reply to
+<Agent>" with sentence capitals; "DONE" sends the reply, which appears at once.
+A tap outside closes the sheet.
+
+**Data.** Replies are annotations with `parent_id` (the note's id). Writes
+`{"op": "reply", "data": {"id": "r<nanoseconds>", "parent": "<note id>",
+"text", "created_at"}}`.
+
+**Applies to.** Every client.
+
+**Web today.** *Missing.* The server already accepts `reply`.
+
+**Screens.** `reader-agent-note.png`.
+
+### AGENT-03 Notes from agents, listed
+
+**Behaviour.** "Notes from agents" in the document menu lists every top-level
+agent note on the document, oldest first: the note's text on one line, and
+"<Agent>  ·  p. <page>" or "<Agent>  ·  about the whole document". A tap jumps
+to the note's page (if it has one) and opens it.
+
+**Applies to.** Every client.
+
+**Web today.** *Missing.*
+
+---
+
+## 8. Today: the home feed
+
+The home screen is a feed of **cards** written by the owner's agents and the
+server's curator. The server decides which cards, in what order and how many
+(at most 8; at most 4 per agent); the client draws them in order and sends
+back what the owner does.
+
+### FEED-01 The feed screen
+
+**Behaviour.** The date as a large title ("Monday 2 January", local time), a
+heavy rule, then the cards in order, separated by hairlines. Cards that are
+dismissed are hidden at once. When the next card would not fit on the screen,
+drawing stops and a line says "+ <n> more — dismiss a card to see the next".
+With no cards: "Nothing from your agents right now." and "Cards they send
+appear here after a sync."
+
+**Data.** `feed[]` from `GET /api/kobo/sync`: `{id, agent, agent_name, key,
+kind, title, text, body, actions, response, expires_at}`. The Kobo keeps the
+owner's ticks, answers and dismissals locally until the next sync brings the
+server's view.
+
+**Applies to.** Every client (a scrolling client may show all the cards).
+
+**Web today.** *Missing.* The server already sends `feed` in the response the
+web already fetches.
+
+**Screens.** `home-feed.png`.
+
+### FEED-02 Every card: who, title, dismiss
+
+**Behaviour.** Each card starts with the agent's name in small grey capitals
+and, at the right, a "×" when the card's `actions` include `dismiss` or
+`done`; a tap on "×" hides the card. Then the title in bold, at most two lines.
+
+**Data.** Writes `{"op": "card-action", "data": {"card": "<id>", "action":
+"dismiss", "ts"}}` (the Kobo sends `dismiss` for the "×" even when the card
+offers only `done`).
+
+**Applies to.** Every client.
+
+**Web today.** *Missing.*
+
+### FEED-03 Brief, and any kind the client does not know
+
+**Behaviour.** `brief`: the body's `text` (or the card's `text` if that is
+empty), up to nine lines. Any kind the client does not recognise is drawn the
+same way.
+
+**Applies to.** Every client. **Web today.** *Missing.*
+
+### FEED-04 List
+
+**Behaviour.** `list`: one line per item. When `checkable`, a box at the left
+of each item, ticked when checked, the text grey when checked; a tap on the
+row (only if `actions` includes `check`) toggles it. When not checkable, a
+small square bullet.
+
+**Data.** `body = {items: [{id, text, checked}], checkable}`; the owner's own
+ticks are in `response.checks {<item id>: bool}` and win over `checked`.
+Writes `card-action` with `"action": "check"` or `"uncheck"`, `"item": "<id>"`,
+`"checked": true/false`.
+
+**Applies to.** Every client. **Web today.** *Missing.*
+
+### FEED-05 Agenda
+
+**Behaviour.** `agenda`: rows of time (bold, in a column as wide as the widest
+time), label (up to two lines) and an optional detail under the label (small,
+grey, one line).
+
+**Data.** `body = {date?, rows: [{time, label, detail?}]}`.
+
+**Applies to.** Every client. **Web today.** *Missing.*
+
+### FEED-06 Document and quote
+
+**Behaviour.** `document`: the agent's reason (up to four lines). `quote`: the
+quoted text in italics inside quotation marks (up to six lines) and an
+optional note under it (small, grey, two lines). Both then show "›  <title of
+the document>" when the document is in the library. A tap anywhere on the card
+opens the document (from the Reading home screen, so that coming back lands on
+"Everything", NAV-02) and sends `open`. If the document is not in the library
+yet: "That document isn't on this device yet — sync first". (The Kobo opens at
+the reading position, not at a quote's `annotation_id`.)
+
+**Data.** `body = {article_id, reason}` or `{article_id, text, annotation_id?,
+note?}`. Writes `card-action` with `"action": "open"`.
+
+**Applies to.** Every client. **Web today.** *Missing.*
+
+### FEED-07 Question
+
+**Behaviour.** `question`: the question (if it differs from the title, up to
+four lines), then one outlined button per choice, wrapping onto new rows, and
+"Write…" when `allow_text` is set or there are no choices. A choice answers at
+once; "Write…" opens a one-line keyboard titled with the card's title, and
+"DONE" with any text answers with that text. After answering, the buttons are
+replaced by "You answered: <choice or text>".
+
+**Data.** `body = {question, choices: [..], allow_text}`; the existing answer
+is `response.answer {choice, text, ts}`. Writes `card-action` with
+`"action": "answer"` and `"choice"` or `"text"`.
+
+**Applies to.** Every client. **Web today.** *Missing.*
+
+### FEED-08 Weather
+
+**Behaviour.** `weather`: a large drawn icon for the current condition, the
+temperature large ("14°", rounded), then "<condition with underscores as
+spaces>  ·  <place>" and a small line "<low> to <high>  ·  rain <n>%  ·  feels
+<t>" (feels-like only when it differs by 2° or more); the day's summary (two
+lines); a strip of the next hours (label, small icon, temperature) and a strip
+of the next days (day, icon, "<low> <high>"), each strip at least five columns
+wide; "as of <updated>" at the right. Icons are drawn for `clear`,
+`partly_cloudy`, `cloudy`, `fog`, `drizzle`, `rain`, `showers`, `storm`,
+`snow`, `wind`; anything else is a plain circle.
+
+**Data.** `body = {place?, unit, now: {temp, condition, feels_like?}, today?:
+{high, low, rain_chance?, summary?}, hours?: [{time, temp, condition,
+rain_chance?}], days?: [{day, high, low, condition, rain_chance?}], updated?}`.
+
+**Applies to.** Every client. **Web today.** *Missing.*
+
+**Screens.** `home-feed.png`.
+
+---
+
+## 9. Pen ink beside and on the text
+
+### INK-01 Writing on the page
+
+**Behaviour.** In a document the pen (without its side button) writes
+anywhere — in the margins and over the text. A stroke shorter than about 40
+pixels across is a tap, not ink. Each stroke is tied to the text so that it
+follows its words through any re-layout (font size, margins, rotation):
+
+- a flat, wide stroke over the text (less than 0.7 of a line tall, more than two
+  lines' height wide, centred within the text column) is an **underline or
+  strike-through**: every point follows the word under it, and the line breaks
+  into pieces if those words re-wrap;
+- any other stroke on the text (handwriting, a circle, a bracket) stays rigid,
+  tied to the word under its first point;
+- a stroke in a margin is tied to its line and to the paragraph's edge;
+- a stroke made within 2.5 seconds of the previous one and close beside it
+  takes the same anchor, so a written note moves as one piece.
+
+A note written in a wider margin than the current layout has (landscape to
+portrait, or a smaller margin step) pushes its paragraph in to make room
+(INK-03), up to six tab stops, never narrowing the text below 520 pixels; if it
+still does not fit, it slides onto the text.
+
+**Data.** `{"op": "add-margin", "data": MarginInk}`, with
+`MarginInk = {id: "mg-<nanoseconds>", article, page, para, anchor_word, lh,
+pts: [[word, kind, u, v, line], ...], created_at}`. In each point: `word` is a
+global word index; `kind` 0 = on the text, flowing (`u` = thousandths across
+that word), 1 = left margin (`u` = pixels left of the paragraph's left edge),
+2 = right margin (`u` = pixels right of its right edge), 3 = rigid on the text
+(`u` = pixels right of the word's left edge); `v` = thousandths of the line
+height below the top of the word's line; `line` = the y of that line when drawn
+(used to spot a re-wrap); pixel values are at line height `lh` and scale with
+the line height. Older strokes carry absolute `stroke: [[x, y], ...]` with
+`page`, or `anchored: true` and `anchor_word`.
+
+**Applies to.** Touch equivalent needed. The intent: write in the book's
+margins as on paper. **Suggested web equivalent:** with Apple Pencil, the same
+gestures; at minimum, the web should *show* the Kobo's margin ink read-only by
+implementing the point mapping above.
+
+**Web today.** *Missing.* The web neither shows nor writes ink. (The Kobo
+also never downloads ink: ink made on one Kobo stays on it.)
+
+**Screens.** `reader-annotations.png` (margin notes beside the second
+paragraph; a cross written over the third).
+
+### INK-02 The eraser end
+
+**Behaviour.** Turning the pen over and touching the page removes every saved
+stroke with a point within 30 pixels; a tap with the eraser on a highlighted
+word removes that highlight (HL-06).
+
+**Data.** `{"op": "delete-margin", "data": {"id", "article"}}`.
+
+**Applies to.** Touch equivalent needed (an eraser mode). **Web today.**
+*Missing.*
+
+### INK-03 Making room: pushing a paragraph's margin
+
+**Behaviour.** With the side button held, a sideways stroke that starts
+*beside* the text (at least 70 pixels across, more than twice as wide as tall)
+moves one edge of the nearest paragraph by one tab stop (84 pixels): a stroke
+starting in the left half of the screen works the left edge (rightwards pushes
+it in, leftwards pulls it back), in the right half the right edge (leftwards
+pushes in). At most six stops a side; a push that would leave less than 380
+pixels of text is refused. The freed side is marked with a thin grey line down
+the paragraph. The whole document re-flows, keeping the paragraph being read.
+
+**Data.** `{"op": "para-margin", "data": {"id": "shift-<article>-<para>",
+"article", "para", "left", "right", "created_at"}}` (left and right in tab
+stops; both 0 = back to normal). Not downloaded by any client.
+
+**Applies to.** Touch equivalent needed. The intent: make room beside a
+passage for notes. A web client only needs it if it supports writing ink.
+
+**Web today.** *Missing.* Simulator only on the Kobo too.
+
+**Screens.** `reader-annotations.png` (the second paragraph's right margin is
+pushed in, with the thin line).
+
+---
+
+## 10. Keyboards and text entry
+
+### KEYS-01 The on-screen keyboard
+
+**Behaviour.** One compact keyboard used everywhere: a strip of suggestions,
+three rows of letters (QWERTY), and a bottom row "aA" (shift for one letter),
+"123" (symbols; "more" switches to a second symbols page and "abc" returns),
+"mic" (when dictation is available), "space", ".", "del", and the enter key
+("return" in a note, "DONE" in a one-line entry). Every key answers at once.
+One-line entries (a reply, a question's answer, a Wi-Fi password) show a title,
+the field, and "cancel".
+
+**Applies to.** E-ink only. A web client uses the system keyboard.
+
+**Web today.** *N/A.*
+
+**Screens.** `note-text-ink-keys.png`.
+
+### KEYS-02 Swipe typing
+
+**Behaviour.** Dragging across the letters of a word types the word (matched
+by path shape against a list of common words); the best guess is inserted with
+a space after it, and up to three alternatives appear in the suggestion strip,
+where a tap swaps the word.
+
+**Applies to.** E-ink only (phones and iPads have their own). **Web today.**
+*N/A.*
+
+### KEYS-03 External keyboard
+
+**Behaviour.** A Bluetooth keyboard types into an open note or one-line entry
+(Enter saves a one-line entry or starts a paragraph in a note, Escape cancels
+or closes); otherwise its arrows, Page Up/Down, space and Enter turn pages
+(NAV-03). US layout only; not tested with a real keyboard.
+
+**Applies to.** Every client (a web client gets this from the browser).
+**Web today.** *Has* (keys turn pages; Escape closes).
+
+---
+
+## 11. Sync
+
+### SYNC-01 When the Kobo syncs
+
+**Behaviour.** 4 seconds after launch; 6 seconds after waking from sleep, if
+the last sync was at least 30 minutes ago or failed; after "Archive"; and on
+"Sync now" in the control centre, which then shows "Synced: <n> documents (<m>
+new), <k> changes sent" or "Sync failed — <reason>". Never continuously. Wi-Fi
+is raised for the sync and dropped about 90 seconds later.
+
+**Applies to.** The timing is e-ink only. Every client must push its ops
+promptly and fetch fresh state when it is opened or brought back to the front.
+
+**Web today.** *Partly.* The web pushes each op as it is made (and retries
+every 15 s), and reloads the library when the tab becomes visible — but not
+the open document's position (CONFLICT-05).
+
+### SYNC-02 The op queue
+
+**Behaviour.** Every change is written to a file in the device's queue first,
+then pushed in batches of 200 at the next sync. Files are deleted only when
+the server lists their id as stored; rejected ops are moved aside so one bad
+op cannot block the rest. A retry after a power cut is safe because the server
+ignores ids it has seen. Op ids are the file name: `<ms>-<op>-<id>`.
+
+**Applies to.** Every client. **Web today.** *Has* (an outbox in browser
+storage, the same rules).
+
+### SYNC-03 What the Kobo pulls
+
+**Behaviour.** The library index; the body of every document whose `hash`
+changed (and its figures, at 1000 px wide); `suggestions`, `curator`, `feed`,
+`settings`; then all annotations: new owner highlights (HL-07) and every agent
+note and reply (AGENT-01). Documents no longer listed are deleted from the
+device.
+
+**Applies to.** Every client. **Web today.** *Partly* — the web fetches the
+index and a document's annotations when it opens it; it ignores `suggestions`,
+`curator`, `feed` and agent notes.
+
+### SYNC-04 Positions from other clients
+
+**Behaviour.** The Kobo adopts a document's position from the index when its
+`ts` is newer than the one it holds. It does so only at a sync; a document that
+is open when the sync lands keeps its page until it is closed and reopened.
+
+**Applies to.** Every client. **Web today.** *Partly* (CONFLICT-05).
+
+---
+
+## 12. Device-only features (no web counterpart)
+
+These are listed so a web agent knows they were considered and deliberately
+left out. Each is **e-ink only**; *Web today* is *N/A* for all of them.
+
+- **DEV-01 Control centre** (NAV-05): rotation, Wi-Fi, Bluetooth, sleep,
+  switch to the stock Kobo software, brightness and warmth sliders, battery,
+  restart, power off.
+- **DEV-02 Wi-Fi networks panel and Wi-Fi policy**: scan, join (with a
+  password on the keyboard), forget, "keep on" for 4 hours; the radio is off
+  except for syncs.
+- **DEV-03 Bluetooth panel**: on/off, scan, pair, connect, forget; a test
+  sound. Pairing and audio are untested.
+- **DEV-04 Frontlight edge swipe**: dragging up or down within 64 pixels of
+  the left edge raises or lowers the light in steps of 5 %.
+- **DEV-05 Sleep screen**: while asleep the screen keeps the Today feed under a
+  black band reading "ASLEEP  ·  since <day date time>" and "power button or
+  cover to wake". The reading session ends when the device sleeps.
+  (`sleep-screen.png`)
+- **DEV-06 Light sleep and auto-sleep**: dozes after 4 seconds of quiet on any
+  screen with nothing open; sleeps after 10 idle minutes; never while charging.
+- **DEV-07 Rotation** (READ-14) and **DEV-08 page-turn refresh** (READ-13).
+- **DEV-09 Switching to the stock Kobo software** ("Kobo" tile).
+
+---
+
+## 13. Parity gap list
+
+Everything the web reader lacks or does differently, most important first for
+someone reading daily on an iPad. "Server" says whether the server already
+exposes what the web needs.
+
+| # | Gap | Features | Server |
+|---|---|---|---|
+| 1 | **The desk**: "Reading" with totals, curator note, OPEN (two most recent, by progress time), NEXT (suggestions with reasons first, then newest unread), and the doors. Make it the web's reading-list home. | LIST-01 … LIST-05, NAV-01 | Exposes it all (`articles`, `suggestions`, `curator.note`) |
+| 2 | **Notes on highlights**: the note view with text, block format, undo/redo, scrolling; showing existing Kobo notes including handwriting (read-only ink at minimum). | NOTE-01 … NOTE-06, NOTE-08, HL-05 | Exposes it (the note rides inside the highlight; `update` op). Web notes reach the Kobo only after the Kobo change in CONFLICT-01 |
+| 3 | **Position sync that does not fight**: refetch the open document's position when the tab returns to the front and jump if another client's is newer; push a `finish` event; open finished documents at the start. | READ-01, READ-11, SYNC-04 | Exposes it (`GET /api/kobo/articles/<id>` carries `progress`). See CONFLICT-05 |
+| 4 | **Highlights behaving alike**: instant highlight in the last colour, merge overlapping/touching highlights, a tap opens the note (colour and remove inside it), note asterisks, underline for a noted highlight without colour. | HL-01, HL-02, HL-04, HL-05 | Exposes it. Kobo change needed for web edits and removals to reach the Kobo (CONFLICT-01) |
+| 5 | **Groupings and the list**: Length (books apart), Type, Threads (curator order, topic fallback), Source; group screens; group lists with "To read / Reading / Finished / All"; in progress first by default; thread order inside a thread. | LIST-06 … LIST-12 | Exposes it (`doc_type`, `threads`, `topics`, `source`, `curator.threads`) |
+| 6 | **Agent notes** in the reader: marks, the note sheet with replies, the list in the document menu. | AGENT-01 … AGENT-03 | Exposes it (annotations of kind `note`; `reply` op) |
+| 7 | **Document menu** inside the reader: Mark as finished, Archive, Keep this, Notes from agents. | READ-05 | Exposes it |
+| 8 | **Review to drop**: Keep / Drop / Open. | LIST-13 | Exposes it (`curator.prune`; `keep` event, `archive` + `drop` event) |
+| 9 | **Agent-sent documents**: "from <Agent>, expires in …" in rows, the agent's note under the title, Keep. | LIST-14, READ-02 | Exposes it (`added_by`, `added_note`, `expires_at`) |
+| 10 | **Today feed** with all seven card kinds and their actions. | FEED-01 … FEED-08 | Exposes it (`feed` in `/api/kobo/sync`; `card-action` op) |
+| 11 | **Title block** on the first page. | READ-02 | Exposes it |
+| 12 | **Footer figure** cycling five modes, chapter tick, and the **chapter list** with read state and annotation counts. | READ-08, READ-09 | Exposes it |
+| 13 | **Row details**: "finished" figure and grey title, book spine, minutes from the server's `mins` rather than the measured pace (or both clients switch). | LIST-06, LIST-01 | Exposes it |
+| 14 | **Picture viewer**: tap a figure to see it large. | READ-10 | Exposes it |
+| 15 | **Showing Kobo pen ink** (read-only) and paragraph margin pushes. | INK-01, INK-03 | Exposes ink rows in `/api/kobo/annotations` (`kind: margin`, `layout`) |
+| 16 | **Writing ink with Apple Pencil**, eraser. | INK-01 … INK-03, NOTE-03, NOTE-06 | Exposes it (`add-margin`, `delete-margin`, `para-margin` ops) |
+| 17 | Text setting details: subtitle-under-heading rule, book chapter page breaks. | READ-03 | Not needed |
+
+No gap needs a server change. Two need **Kobo** changes for the data to flow
+both ways (CONFLICT-01, CONFLICT-08); until then the web must at least not
+destroy the Kobo's data (CONFLICT-02 to CONFLICT-04).
+
+### Web-only features (keep them; the Kobo lacks them)
+
+The web reader has these and the Kobo does not. They are not gaps, and a
+parity pass must not remove them: themes (Auto, Light, Sepia, Dark); a scroll
+reading mode; justified text with hyphenation; two columns per page on a
+landscape iPad; "Unread" and kind/length filter chips; sorting by newest,
+shortest or closest to finished; swipe-to-archive and "Undo" after archiving;
+figure captions; a "Beginning" entry in the contents; the reading statistics
+tab (`GET /api/kobo/stats`); minutes left from the measured reading pace; EPUB
+upload with "+" (`POST /api/kobo/upload`); installing to the home screen.
+
+---
+
+## 14. Where the two clients can corrupt or fight over data
+
+### CONFLICT-01 The Kobo never takes in changes to highlights it already has
+
+The Kobo adds highlights with new ids at each sync but never updates or
+removes one it holds (`Store.MergeHighlights`). So a colour change, a note or a
+removal made on the web stays on the web and the server; the Kobo keeps its old
+copy for ever, and if the owner then edits that highlight on the Kobo, the
+Kobo's stale copy (with the web's change undone) is pushed back over the
+server's. **Fix (Kobo):** adopt the server's copy when its `updated_at` is
+newer than the local change, and drop highlights the server no longer returns.
+Until then, a note written on the web will not appear on the Kobo.
+
+### CONFLICT-02 A whole-object update overwrites the other client's note
+
+`update` replaces the stored highlight entirely. The web keeps the copy it
+loaded when it opened the document; if the Kobo adds or edits that
+highlight's note afterwards and the web then recolours it, the web's older
+copy (without the note) replaces the Kobo's. **Rule for the web:** before
+sending `update`, refetch the document's annotations and change only the
+field the owner touched on the newest copy.
+
+### CONFLICT-03 The note format
+
+The Kobo draws `note.blocks` and ignores `note.text` when blocks exist
+(NOTE-08). A client that edits `text` alone is silently ignored on the Kobo; a
+client that rebuilds `blocks` from `text` destroys the handwriting. **Rule:**
+edit `blocks`, keep every ink block, and derive `text`, `strokes` and `type`
+from them.
+
+### CONFLICT-04 Merged, overlapping and deleted highlights
+
+The Kobo merges touching highlights by deleting the old ones and adding a new
+one (HL-02). The server's `update` is an upsert that also clears the deleted
+flag, so a client that still holds one of the old ids and recolours it
+**brings a deleted highlight back**, now overlapping the merged one. And
+because the web lets highlights overlap, two web highlights can cover the same
+words; on the Kobo a tap then opens whichever is stored first. **Rules for the
+web:** merge on creation exactly as HL-02 does; refetch before `update`
+(CONFLICT-02), and drop a highlight from view if the server no longer returns
+it.
+
+### CONFLICT-05 Positions written by both clients
+
+The server keeps the position with the newest client timestamp. Each client,
+though, keeps its own idea of the position while a document is open and
+writes it again on the next page turn with a fresh timestamp. Read on the
+Kobo, then pick up the iPad with the same document still open in the tab: the
+web shows its old page, and the first page turn sends that old place as the
+newest, undoing the Kobo's reading. The Kobo does the same to the web's
+position while a document stays open on it across a sync (SYNC-04). **Rule for
+the web:** when the tab becomes visible with a document open, fetch
+`GET /api/kobo/articles/<id>` (or `/api/kobo/sync`) and, if the server's
+`progress.ts` is newer than the last position this tab sent or loaded, move to
+it before accepting the next turn. **Kobo:** the same check after a sync
+would close the other half.
+
+### CONFLICT-06 "Finished" cannot be undone
+
+Both clients keep `finished` once set and send it with every later position;
+neither can un-finish a document. The Kobo also ignores its stored position
+for a finished document and opens it at the start, while the web opens it at
+the stored block. Agree on one behaviour (the Kobo's is the spec).
+
+### CONFLICT-07 Reading layout written by both
+
+The Kobo sends its whole settings object (all five keys) at its next sync
+after a local change, timestamped when the change was made; the server accepts
+it only if that timestamp is at least as new as the stored one. A change made
+on the web in between therefore wins, and the Kobo's offline change is quietly
+dropped — consistent, but surprising. The web sends only the keys it changed.
+
+### CONFLICT-08 Restoring a document the Kobo archived
+
+The Kobo marks a document archived in its own store and then never shows it
+again, whatever the server says. If the web restores it ("Undo", which sends
+`archive` with `archived: false`), it comes back on the web but stays hidden on
+that Kobo. Archiving on the web, by contrast, reaches the Kobo correctly.
+**Fix (Kobo):** clear the local archived flag when the server lists the
+document again.
+
+### CONFLICT-09 The Kobo sees only the newest 500 annotations
+
+The Kobo fetches annotations without a document filter, which the server caps
+at the 500 most recently updated rows (of every kind, ink included). Older web
+highlights and agent notes may never reach the Kobo. **Fix (Kobo or server):**
+fetch per changed document, or page the listing.
+
+### CONFLICT-10 Word numbering
+
+Both clients and the server must count words the same way (FND-03). The web
+does; the server's own `split()` (used to compute `words` and to place agent
+notes) treats a few control characters as spaces that Go does not, which can
+shift indices in rare documents.
+
+---
+
+## 15. Screens
+
+All from the simulator (`-tags sim`), with its sample articles and sample
+feed; regenerated by `docs/screens/update.sh`; 632 px wide (half size).
+
+| File | Shows | Features |
+|---|---|---|
+| `home-feed.png` | Today: weather, brief and agenda cards, "+ 4 more" | NAV-01, FEED-01 … FEED-08 |
+| `queue-desk.png` | Reading desk: totals, empty OPEN, NEXT, the doors | LIST-01 … LIST-05 |
+| `queue-groups-length.png` | By length, two groups | LIST-07, LIST-11 |
+| `queue-threads-uncatalogued.png` | Threads before the curator has run | LIST-09, LIST-11 |
+| `queue-group-list.png` | The "Under 10 min" list with its filter line and breadcrumb | LIST-12, NAV-04 |
+| `queue-everything.png` | "Everything", To read | LIST-06, LIST-12 |
+| `reader-page.png` | First page: title block, agent-note marks, footer figure | READ-02, READ-08, AGENT-01 |
+| `reader-doc-menu.png` | Chrome up, document menu open | READ-04, READ-05 |
+| `reader-layout.png` | Reading layout sheet | READ-07 |
+| `reader-agent-note.png` | An agent's note with reply and close | AGENT-02 |
+| `reader-annotations.png` | Noted highlight, side-button highlight, pushed margin, margin and on-text ink | HL-04, INK-01, INK-03 |
+| `note-empty.png` | An empty note view | NOTE-01 |
+| `note-text-ink-keys.png` | A note mixing text and handwriting, keyboard out after a swiped word | NOTE-01 … NOTE-03, KEYS-01, KEYS-02 |
+| `sleep-screen.png` | The sleep screen | DEV-05 |
+
+Not available from the simulator today: Review to drop (no proposals in the
+sample data), the chapter list (the sample articles have no headings), the
+desk with documents in progress (the scenario finishes the one it opens), and
+the control centre and Wi-Fi panel (left out because they show network
+details).
