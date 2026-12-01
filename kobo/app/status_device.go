@@ -154,6 +154,10 @@ func SetWifi(on bool) {
 		// Bringing the radio up has hung before (the chip not answering): it
 		// must not leave the control stuck on "working" for good.
 		log.Printf("wifi: bringing up…")
+		if _, err := os.Stat("/dev/wmtWifi"); err == nil {
+			wifiWarmUp() // the usual case: the chip is only powered down
+			return
+		}
 		out, ok := shOutTimeout("/bin/sh "+wifiScript+" 2>&1 | tail -n 2", 75*time.Second)
 		if !ok {
 			log.Printf("wifi: up TIMED OUT after 75s — gave up (%s)", strings.TrimSpace(out))
@@ -164,6 +168,67 @@ func SetWifi(on bool) {
 	}
 	log.Printf("wifi: down (control center)")
 	shOut("ifconfig " + wlan + " down; [ -e /dev/wmtWifi ] && echo 0 > /dev/wmtWifi")
+}
+
+// wifiWarmUp raises a radio whose driver is loaded but whose chip was
+// powered down (after a sync, or for sleep). The supplicant and dhcpcd are
+// usually still running from before, and that is the trap: after the chip
+// has lost power — a deep sleep does it — they can sit on stale state and
+// never look for a network again. So: ask the running supplicant to
+// reconnect; if that has not joined anything in a few seconds, power-cycle
+// the chip and start both daemons afresh. Each step is logged with how long
+// it took.
+func wifiWarmUp() {
+	t0 := time.Now()
+	waitUp := func(d time.Duration) bool {
+		for end := time.Now().Add(d); time.Now().Before(end); time.Sleep(500 * time.Millisecond) {
+			if WifiUp() {
+				return true
+			}
+		}
+		return WifiUp()
+	}
+	power := func() {
+		shOutTimeout("echo 1 > /dev/wmtWifi", 15*time.Second)
+		for i := 0; i < 20; i++ {
+			if _, err := os.Stat("/sys/class/net/" + wlan); err == nil {
+				break
+			}
+			time.Sleep(500 * time.Millisecond)
+		}
+		time.Sleep(time.Second)
+		shOut("mkdir -p /tmp/reubenos && touch /tmp/reubenos/wifi-ours; ifconfig " + wlan + " up")
+	}
+	start := func() {
+		shOutTimeout("pkill -0 wpa_supplicant 2>/dev/null || wpa_supplicant -D nl80211,wext -s -i "+wlan+
+			" -c /etc/wpa_supplicant/wpa_supplicant.conf -C /var/run/wpa_supplicant -B", 15*time.Second)
+		shOutTimeout("pkill -0 dhcpcd 2>/dev/null || dhcpcd "+wlan+" || udhcpc -S -i "+wlan+" -t15 -T10 -A3 -b -q", 20*time.Second)
+	}
+	done := func(how string) {
+		log.Printf("wifi: up (%s) after %s", how, time.Since(t0).Round(100*time.Millisecond))
+		go shOutTimeout("ntpd -n -q -p pool.ntp.org >/dev/null 2>&1 && hwclock -w -u", 25*time.Second) // nobody else sets the clock
+	}
+
+	power()
+	start()
+	wpa("enable_network", "all")
+	wpa("reconnect")
+	wpa("scan")
+	if waitUp(12 * time.Second) {
+		done("reconnect")
+		return
+	}
+	log.Printf("wifi: not joined after %s (supplicant state %q) — restarting the radio and its daemons",
+		time.Since(t0).Round(100*time.Millisecond), wpaStatus()["wpa_state"])
+	shOut("killall wpa_supplicant dhcpcd udhcpc 2>/dev/null; sleep 1; ifconfig " + wlan + " down; echo 0 > /dev/wmtWifi; sleep 2")
+	power()
+	start()
+	if waitUp(25 * time.Second) {
+		done("restart")
+		return
+	}
+	log.Printf("wifi: still not joined after %s (supplicant state %q): no known network in range?",
+		time.Since(t0).Round(100*time.Millisecond), wpaStatus()["wpa_state"])
 }
 
 func SystemReboot() {
