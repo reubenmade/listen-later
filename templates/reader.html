@@ -1975,7 +1975,7 @@ function openNote(id) {
     noteMark(single ? 'type' : e.inputType.startsWith('delete') ? 'del' : 'word');
   });
   // writing at the end: scroll only as far as brings the last line into view, never past it
-  const showEnd = () => { const need = ta.offsetTop + ta.offsetHeight - body.clientHeight + (NV && NV.kb ? 96 : 28);   // the keyboard's own bar floats over the foot of the sheet if (body.scrollTop < need) body.scrollTop = need; };
+  const showEnd = () => { const need = ta.offsetTop + ta.offsetHeight - body.clientHeight + (NV && NV.kb ? 96 : 28);   /* the keyboard's own bar floats over the foot of the sheet */ if (body.scrollTop < need) body.scrollTop = need; };
   ta.addEventListener('input', () => { grow(); syncUndo(); if (ta.selectionStart === ta.value.length) showEnd(); });
   ta.addEventListener('keydown', e => {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeNote(); }
