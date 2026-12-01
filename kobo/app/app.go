@@ -86,9 +86,10 @@ type App struct {
 	Async chan func()
 	// Left-edge brightness swipe in progress (see Dispatch).
 	edge struct {
-		armed, active bool
-		y0, level0    int
-		down          Touch
+		armed, active  bool
+		near           bool // down beside the strip: may yet turn into a swipe
+		y0, x0, level0 int
+		down           Touch
 	}
 	// Sync state (see sync.go).
 	syncing     bool
@@ -106,6 +107,9 @@ type App struct {
 	// Background is called when the user stops looking: before suspend and
 	// before exit. Reading sessions close here.
 	Background func()
+	// selecting reports that the top screen is in the middle of a finger
+	// selection (the edge swipe must not steal it).
+	selecting func() bool
 	// OnSleep suspends the device (set by the device backend; nil in the sim).
 	OnSleep func()
 }
@@ -233,6 +237,10 @@ func (a *App) DispatchKey(e KeyEvent) {
 // edgeW is the strip along the left edge that belongs to the frontlight.
 const edgeW = 64
 
+// edgeNear: a finger that comes down this close to the left edge and then
+// moves vertically also works the frontlight (see edgeSwipe).
+const edgeNear = 200
+
 // edgeSwipe: drag up or down along the left edge to raise or lower the
 // frontlight. There is no ambient light sensor, so the light has to be
 // reachable without being able to see the screen — walk into a dark room,
@@ -243,8 +251,18 @@ func (a *App) edgeSwipe(t Touch) bool {
 	e := &a.edge
 	switch t.Kind {
 	case TouchDown:
-		e.armed, e.active = false, false
-		if a.modal != nil || t.X >= edgeW || t.Y < StatusBarH+statusTapSlop {
+		e.armed, e.active, e.near = false, false, false
+		if a.modal != nil || t.Y < StatusBarH+statusTapSlop {
+			return false
+		}
+		if t.X >= edgeW {
+			// Beside the strip, a finger's touch still goes to the screen (it
+			// may be a tap, or a hold on a word) — but if it then travels
+			// straight up or down it was meant for the light: a thumb does
+			// not land inside five millimetres every time.
+			if lvl, ok := FrontlightPercent(); ok && !t.Pen && t.X < edgeNear {
+				e.near, e.y0, e.x0, e.level0 = true, t.Y, t.X, lvl
+			}
 			return false
 		}
 		lvl, ok := FrontlightPercent()
@@ -254,6 +272,20 @@ func (a *App) edgeSwipe(t Touch) bool {
 		e.armed, e.y0, e.level0, e.down = true, t.Y, lvl, t
 		return true
 	case TouchMove:
+		if e.near {
+			dx, dy := abs(t.X-e.x0), abs(t.Y-e.y0)
+			switch {
+			case a.selecting != nil && a.selecting(): // a held finger is dragging out a highlight
+				e.near = false
+			case dx > 50 && dx*2 > dy: // going sideways: a page swipe
+				e.near = false
+			case dy >= 60 && dy > dx*5/2:
+				e.near, e.armed, e.active = false, true, true
+			}
+			if !e.armed {
+				return false
+			}
+		}
 		if !e.armed {
 			return false
 		}
@@ -267,6 +299,7 @@ func (a *App) edgeSwipe(t Touch) bool {
 		}
 		return true
 	case TouchUp:
+		e.near = false
 		if !e.armed {
 			return false
 		}

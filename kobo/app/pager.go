@@ -137,6 +137,7 @@ func (p *Pager) attach(a *App) {
 	p.attached = true
 	p.store = a.Store
 	a.Background = func() { p.endSession(a) }
+	a.selecting = func() bool { t := p.top(); return t.Kind == LvlArticle && t.Art.btnMode != btnNone }
 	a.OnLayoutChange = func() { p.relayout(a) }
 	a.OpenDoc = func() string {
 		if t := p.top(); t.Kind == LvlArticle {

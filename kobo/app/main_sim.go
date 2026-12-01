@@ -387,6 +387,26 @@ func main() {
 			m.close(a)
 		}
 	}
+	// a finger that lands beside the edge strip and runs straight up is the
+	// frontlight swipe: it takes the touch over and nothing else happens
+	{
+		n0, pg0 := len(store.Highlights), pg.top().Idx
+		a.Dispatch(Touch{Kind: TouchDown, X: 130, Y: 1300})
+		took := false
+		for y := 1280; y >= 1000; y -= 20 {
+			a.Dispatch(Touch{Kind: TouchMove, X: 134, Y: y})
+			took = took || a.edge.active
+		}
+		a.Dispatch(Touch{Kind: TouchUp, X: 134, Y: 1000})
+		if !took || a.edge.active || len(store.Highlights) != n0 || pg.top().Idx != pg0 {
+			log.Printf("sim: FAIL a vertical drag near the left edge was not taken as the light swipe (took=%v)", took)
+		}
+		drag(900, 900, 300, 910, 4) // on to the next page...
+		drag(150, 900, 700, 910, 4) // ...and sideways from beside the edge still turns back
+		if pg.top().Idx != pg0 {
+			log.Printf("sim: FAIL a sideways swipe from near the left edge did not turn the page")
+		}
+	}
 	scribble(1075, 560, 110, 50)
 	scribble(1075, 700, 110, 40)
 	d.Snap("article-margin-ink")

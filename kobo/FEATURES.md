@@ -1702,7 +1702,13 @@ left out. Each is **e-ink only**; *Web today* is *N/A* for all of them.
 - **DEV-03 Bluetooth panel**: on/off, scan, pair, connect, forget; a test
   sound. Pairing and audio are untested.
 - **DEV-04 Frontlight edge swipe**: dragging up or down within 64 pixels of
-  the left edge raises or lowers the light in steps of 5 %.
+  the left edge raises or lowers the light in steps of 5 %. Since 2026-12-01 a
+  finger (not the pen) that comes down further in, up to 200 pixels from the
+  edge, also works the light once it has travelled 60 pixels vertically and
+  at least two and a half times as far as sideways; until then the touch
+  belongs to the screen, so a tap, a sideways page swipe and a hold on a word
+  (HL-01) there behave as anywhere else, and a hold that has already started a
+  selection is never taken over.
 - **DEV-05 Sleep screen**: while asleep the screen keeps the Today feed under a
   black band reading "ASLEEP  ·  since <day date time>" and "power button or
   cover to wake" (after a morning sync, DEV-11, the feed is the new one and
