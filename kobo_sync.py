@@ -124,6 +124,14 @@ def init_app(app, db):
             device TEXT
         )
     ''')
+    # App builds for the device to pull (see firmware() below). One row per
+    # app: publishing replaces it.
+    cur.execute('''
+        CREATE TABLE IF NOT EXISTS kobo_firmware (
+            app TEXT PRIMARY KEY, build TEXT, seq INTEGER, sha256 TEXT, sig TEXT,
+            size INTEGER, notes TEXT, ts TEXT, data BLOB
+        )
+    ''')
     cur.execute('''
         CREATE TABLE IF NOT EXISTS kobo_settings (
             key TEXT PRIMARY KEY,
@@ -733,6 +741,60 @@ def scratchpad():
     many pen strokes it holds besides (those are not transcribed)."""
     import pkm.device
     return jsonify(pkm.device.scratchpad())
+
+
+_FW_APP = re.compile(r'^[a-z0-9_-]{1,40}$')
+
+
+@bp.route('/api/kobo/firmware', methods=['GET', 'POST'])
+@require_device
+def firmware():
+    """The newest build of a device app. GET ?app= describes it; POST
+    publishes one (multipart: file = the gzipped binary; fields app, build,
+    seq, sha256, sig, notes). The server only stores and serves: the device
+    trusts a build because of its signature (sig, made with a key that is
+    not here), never because it came from this server."""
+    if request.method == 'POST':
+        f = request.files.get('file')
+        app_name = request.form.get('app', '')
+        if not f or not _FW_APP.match(app_name):
+            return jsonify({'error': 'file and app required'}), 400
+        data = f.read()
+        try:
+            seq = int(request.form.get('seq', ''))
+        except ValueError:
+            return jsonify({'error': 'seq must be an integer'}), 400
+        build, sha, sig = (request.form.get(k, '')[:200] for k in ('build', 'sha256', 'sig'))
+        if not data or not build or not re.fullmatch(r'[0-9a-f]{64}', sha) or not re.fullmatch(r'[0-9a-f]{128}', sig):
+            return jsonify({'error': 'build, sha256 (hex) and sig (hex) required'}), 400
+        conn = _db.get_connection()
+        conn.execute('INSERT OR REPLACE INTO kobo_firmware (app, build, seq, sha256, sig, size, notes, ts, data) '
+                     'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                     (app_name, build, seq, sha, sig, len(data), request.form.get('notes', '')[:500],
+                      datetime.utcnow().isoformat() + 'Z', data))
+        conn.commit()
+        conn.close()
+        logger.info(f'kobo: firmware {app_name} build {build} published ({len(data)} bytes)')
+    else:
+        app_name = request.args.get('app', '')
+    conn = _db.get_connection()
+    r = conn.execute('SELECT app, build, seq, sha256, sig, size, notes, ts FROM kobo_firmware WHERE app = ?',
+                     (app_name,)).fetchone()
+    conn.close()
+    if not r:
+        return jsonify({'app': app_name, 'build': None})
+    return jsonify(dict(r))
+
+
+@bp.route('/api/kobo/firmware/<app_name>.gz', methods=['GET'])
+@require_device
+def firmware_file(app_name):
+    conn = _db.get_connection()
+    r = conn.execute('SELECT data FROM kobo_firmware WHERE app = ?', (app_name,)).fetchone()
+    conn.close()
+    if not r:
+        return jsonify({'error': 'no build'}), 404
+    return Response(bytes(r['data']), mimetype='application/gzip')
 
 
 @bp.route('/api/kobo/stats', methods=['GET'])

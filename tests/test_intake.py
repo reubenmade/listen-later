@@ -79,3 +79,17 @@ def test_scratchpad_from_the_device(app_module, client, device_headers, agent):
     got = tools.call(p, 'scratchpad_get', {})
     assert got['text'] == 'fix the wake' and got['handwriting'] == 1 and got['updated_at'] == '2026-12-01T10:00:00Z'
     assert client.get('/api/kobo/scratchpad', headers=device_headers).get_json()['text'] == 'fix the wake'
+
+
+def test_firmware_is_stored_and_served(client, device_headers):
+    import io
+    assert client.get('/api/kobo/firmware?app=listenlater', headers=device_headers).get_json()['build'] is None
+    form = {'app': 'listenlater', 'build': 'abc1234', 'seq': '100', 'sha256': 'a' * 64, 'sig': 'b' * 128,
+            'file': (io.BytesIO(b'gzbytes'), 'listenlater.gz')}
+    r = client.post('/api/kobo/firmware', data=form, headers=device_headers, content_type='multipart/form-data')
+    assert r.status_code == 200 and r.get_json()['build'] == 'abc1234' and r.get_json()['seq'] == 100
+    assert client.get('/api/kobo/firmware/listenlater.gz', headers=device_headers).data == b'gzbytes'
+    assert client.get('/api/kobo/firmware?app=listenlater').status_code in (401, 403)
+    bad = dict(form, sig='zz', file=(io.BytesIO(b'x'), 'x.gz'))
+    assert client.post('/api/kobo/firmware', data=bad, headers=device_headers,
+                       content_type='multipart/form-data').status_code == 400
