@@ -344,7 +344,7 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 		// Light first: it answers in milliseconds, the panel takes most of a
 		// second. With the light off there is nothing to restore, so it comes
 		// on low for the length of the repaint — proof the press was felt.
-		if first.hadLight && first.slept {
+		if first.hadLight { // also when the kernel never took the suspend: the ritual put it out
 			if first.light > 0 {
 				SetFrontlight(first.light)
 			} else {
