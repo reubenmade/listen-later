@@ -12,7 +12,7 @@ from functools import wraps
 from flask import Blueprint, g, jsonify, request
 
 from . import annotations, audit, cards, collections, documents, events, feedback, organise, principals, reading, tools
-from .store import PkmError, Unauthorized
+from .store import NotFound, PkmError, Unauthorized
 from .web import error_response, principal_for
 
 logger = logging.getLogger(__name__)
@@ -120,7 +120,30 @@ def propose(p, article_id):
 @bp.route('/annotations', methods=['GET'])
 @authed
 def annotations_list(p):
-    return annotations.list_(p, q('article'), q('author'), q('since'), q('limit', 100))
+    return annotations.list_(p, q('article'), q('author'), q('since'), q('limit', 100), q('context', 'short'))
+
+
+@bp.route('/annotations/<annotation_id>', methods=['GET'])
+@authed
+def annotation_get(p, annotation_id):
+    d = annotations.get_(p, annotation_id, q('context', 'page'), with_image=True)
+    d['image'] = f'{request.path}/image.png' if d.pop('_image', None) else None
+    return d
+
+
+@bp.route('/annotations/<annotation_id>/image.png', methods=['GET'])
+def annotation_image(annotation_id):
+    p = principal_for('rest', allow_oauth=False)
+    if p is None:
+        return error_response(Unauthorized('a valid bearer token is required'))
+    try:
+        png = annotations.get_(p, annotation_id, 'none', with_image=True).get('_image')
+    except PkmError as e:
+        return error_response(e)
+    if not png:
+        return error_response(NotFound('that annotation has no ink that can be drawn'))
+    from flask import Response
+    return Response(png, mimetype='image/png', headers={'Cache-Control': 'private, max-age=300'})
 
 
 @bp.route('/annotations/<annotation_id>/replies', methods=['POST'])

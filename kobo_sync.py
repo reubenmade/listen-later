@@ -494,6 +494,8 @@ def sync():
     instapaper_sync.maybe_sync_async()  # background, at most every 20 min, only once enabled
     import enrich
     enrich.maybe_run_async()  # background: catalogue a few new documents per sync
+    from pkm import ink
+    ink.maybe_run_async()  # background: read handwriting that has no reading yet
     import curator
     curator.maybe_run_async()  # background: threads, what to read next, what to drop
     threads_of, curation = curator.for_sync()
@@ -579,6 +581,40 @@ def article_image(article_id, n):
     resp = Response(out.getvalue(), mimetype='image/jpeg')
     resp.headers['Cache-Control'] = 'private, max-age=604800'
     return resp
+
+
+@bp.route('/api/kobo/ink', methods=['GET'])
+@require_device
+def ink_list():
+    """The owner's handwriting as agents see it: each unit of ink and each
+    handwritten note, with what the server read in it."""
+    from pkm import annotations, principals
+    rows = annotations.list_(principals.owner('web'), request.args.get('article'), 'user', None, 500, 'none')['annotations']
+    return jsonify({'ink': [r for r in rows if r['kind'] == 'margin' or r.get('note_ink')]})
+
+
+@bp.route('/api/kobo/ink/read', methods=['POST'])
+@require_device
+def ink_read():
+    """Read pending ink now (it otherwise happens in the background on a sync)."""
+    from pkm import ink
+    if not ink.configured():
+        return jsonify({'error': 'no model key on the server'}), 503
+    return jsonify({'read': ink.run_pending(limit=min(int(request.args.get('limit', 6)), 20))})
+
+
+@bp.route('/api/kobo/ink/<annotation_id>.png', methods=['GET'])
+@require_device
+def ink_image(annotation_id):
+    from pkm import annotations, principals
+    from pkm.store import PkmError
+    try:
+        png = annotations.get_(principals.owner('web'), annotation_id, 'none', with_image=True).get('_image')
+    except PkmError as e:
+        return jsonify({'error': str(e)}), 404
+    if not png:
+        return jsonify({'error': 'no ink that can be drawn'}), 404
+    return Response(png, mimetype='image/png')
 
 
 @bp.route('/api/kobo/upload', methods=['POST'])

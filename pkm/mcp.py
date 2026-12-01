@@ -186,8 +186,13 @@ def _call(principal, params):
     except Exception:
         logger.exception(f'mcp: tool {name} failed')
         return _tool_error('internal error while running the tool')
+    image = out.pop('_image', None) if isinstance(out, dict) else None    # a picture travels as its own block
     text = json.dumps(out, ensure_ascii=False, default=str)
-    return {'content': [{'type': 'text', 'text': text}], 'structuredContent': out, 'isError': False}
+    content = [{'type': 'text', 'text': text}]
+    if image:
+        import base64
+        content.append({'type': 'image', 'data': base64.b64encode(image).decode(), 'mimeType': 'image/png'})
+    return {'content': content, 'structuredContent': out, 'isError': False}
 
 
 def _tool_error(message):

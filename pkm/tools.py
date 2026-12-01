@@ -171,11 +171,26 @@ TOOLS = [
                'clear_expiry': B}, ['id']), _update, title='Update a document'),
     Tool('annotations_list', 'read', 'The owner\'s highlights, notes and ink, and agents\' notes, newest first. '
          'Filter by document, by author ("user" for the owner, or an agent id) or by time (since, ISO 8601). Each '
-         'has text (the passage), note, block and start/end word indices, author and parent_id (for replies). Ink '
-         'entries have no text.',
-         _obj({'article_id': S, 'author': S, 'since': S, 'limit': {'type': 'integer', 'minimum': 1, 'maximum': 500}}),
-         lambda p, a: annotations.list_(p, a.get('article_id'), a.get('author'), a.get('since'), a.get('limit', 100)),
+         'has text (the passage), note, block and start/end word indices, author and parent_id (for replies), and '
+         '`context`: the source text around it ({heading, before, passage, after}; "short" = the rest of its '
+         'paragraph, "page" = about a page, "none" to leave it out). Handwriting is read for you: an ink entry '
+         '(kind "margin", all the pen strokes on one stretch of text) has `marks` (what the strokes are on) and '
+         '`reading` ({transcript, marks, meaning, legible, confidence}) once the server has read it '
+         '(`reading_status` says pending, read, stale, failed or unreadable); a highlight whose note was written '
+         'by hand has `note_reading` the same way. A reading is a model\'s interpretation of handwriting: treat a '
+         'low-confidence one as a guess. Use annotation_get for the picture.',
+         _obj({'article_id': S, 'author': S, 'since': S, 'limit': {'type': 'integer', 'minimum': 1, 'maximum': 500},
+               'context': {'type': 'string', 'enum': ['none', 'short', 'page']}}),
+         lambda p, a: annotations.list_(p, a.get('article_id'), a.get('author'), a.get('since'), a.get('limit', 100),
+                                        a.get('context') or 'short'),
          read_only=True, title='List annotations'),
+    Tool('annotation_get', 'read', 'One annotation with about a page of the source text around it and its replies. '
+         'For ink (pass the id from annotations_list) and for a handwritten note it also returns the picture of the '
+         'page with the owner\'s pen strokes on it (printed text grey, pen dark blue), so you can look for yourself '
+         'when a reading is uncertain; image: false leaves the picture out.',
+         _obj({'id': S, 'context': {'type': 'string', 'enum': ['none', 'short', 'page']}, 'image': B}, ['id']),
+         lambda p, a: annotations.get_(p, a['id'], a.get('context') or 'page', a.get('image', True)),
+         read_only=True, title='Get an annotation'),
     Tool('note_add', 'notes:write', 'Write a note in the margin of a document. Anchor it by quoting the exact words '
          'it is about (a sentence or phrase, as it appears in document_text); `block` disambiguates when the words '
          'appear more than once, or anchors to a whole paragraph when you give no quote. With neither, the note is '

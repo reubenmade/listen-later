@@ -36,17 +36,73 @@ def _out(r):
             'ink': r['kind'] in ('margin', 'ponder')}
 
 
-def list_(principal, article_id=None, author=None, since=None, limit=100):
-    """Annotations, newest first. author: 'user', an agent id, or None for all."""
+def _unit_out(u):
+    """All the ink on one stretch of text, as one entry (id = its first stroke)."""
+    return {'id': u['id'], 'kind': 'margin', 'article': u['article'], 'author': 'user', 'parent_id': None,
+            'created_at': u['created_at'], 'updated_at': u['updated_at'], 'deleted': False, 'text': None, 'note': None,
+            'color': None, 'start': None, 'end': None, 'block': u['lo'], 'last_block': u['hi'], 'anchor': None,
+            'ink': True, 'strokes': len(u['rows'])}
+
+
+def _dress(entries, units, notes, stored, size):
+    """Add what needs the document's text: the source text around each
+    annotation, and for ink what it says. Call outside any transaction."""
+    from . import context, documents, ink
+    blocks = {}
+
+    def of(aid):
+        if aid not in blocks:
+            try:
+                blocks[aid] = documents.blocks_of(aid)
+            except Exception:
+                blocks[aid] = None
+        return blocks[aid]
+
+    for d in entries:
+        b = of(d['article']) if d.get('article') else None
+        u = units.get(d['id']) if d['kind'] == 'margin' else None
+        if u:
+            d['marks'] = ink.marks(u, b) if b and u['readable'] else []
+            d['reading'], d['reading_status'] = ink.reading_view(stored.get('ink:' + u['id']), u['hash'], u['readable'])
+        note = notes.get(d['id'])
+        if note is not None:                   # a highlight whose note has handwriting in it
+            d['note_ink'] = True
+            d['note_reading'], d['note_reading_status'] = ink.reading_view(stored.get('note:' + d['id']), ink.note_hash(note))
+        if size != 'none' and b:
+            if d.get('start') is not None and d.get('end') is not None:
+                d['context'] = context.around(b, start=d['start'], end=d['end'], size=size)
+            elif d.get('block') is not None:
+                d['context'] = context.around(b, block=d['block'], last_block=d.get('last_block'), size=size)
+    return entries
+
+
+def _note_ink(rows):
+    from . import ink
+    out = {}
+    for r in rows:
+        if r['kind'] == 'highlight':
+            note = (store.loads(r['data'], {}) or {}).get('note')
+            if ink.note_ink(note):
+                out[r['id']] = note
+    return out
+
+
+def list_(principal, article_id=None, author=None, since=None, limit=100, context='short'):
+    """Annotations, newest first. author: 'user', an agent id, or None for all.
+    context: how much of the source text comes with each (none, short, page)."""
+    from . import context as ctx, ink
     principal.need('read')
     try:
         limit = max(1, min(int(limit or 100), 500))
     except (TypeError, ValueError):
         raise Invalid('limit must be an integer')
-    where, args = ["deleted = 0", "kind != 'layout'"], []
+    if context not in ctx.SIZES:
+        raise Invalid(f'context must be one of {", ".join(ctx.SIZES)}')
+    where, args = ["deleted = 0", "kind NOT IN ('layout', 'margin')"], []
     if article_id:
         where.append('article_id = ?')
         args.append(article_id)
+    owner_too = author in (None, '', 'user', 'owner', 'me')
     if author in ('user', 'owner', 'me'):
         where.append("(author IS NULL OR author = 'user')")
     elif author:
@@ -58,17 +114,54 @@ def list_(principal, article_id=None, author=None, since=None, limit=100):
     with store.read() as cur:
         rows = cur.execute(f'''SELECT * FROM kobo_annotations WHERE {' AND '.join(where)}
                                ORDER BY updated_at DESC LIMIT ?''', args + [limit]).fetchall()
-        titles = {}
-        ids = {r['article_id'] for r in rows}
-        for r in cur.execute('SELECT id, title FROM articles').fetchall():
-            if r['id'] in ids:
-                titles[r['id']] = r['title']
-    out = []
-    for r in rows:
-        d = _out(r)
-        d['title'] = titles.get(r['article_id'])
-        out.append(d)
+        # the pen's strokes are stored one by one; an agent gets the ink on one
+        # stretch of text as one entry, with what it says
+        us = [u for u in (ink.load_units(cur, article_id) if owner_too else [])
+              if not since or (u['updated_at'] or '') >= since]
+        stored = ink.readings(cur)
+        titles = {r['id']: r['title'] for r in cur.execute('SELECT id, title FROM articles').fetchall()}
+    out = [_out(r) for r in rows] + [_unit_out(u) for u in us]
+    out.sort(key=lambda d: d['updated_at'] or '', reverse=True)
+    out = out[:limit]
+    for d in out:
+        d['title'] = titles.get(d['article'])
+    _dress(out, {u['id']: u for u in us}, _note_ink(rows), stored, context)
     return {'annotations': out}
+
+
+def get_(principal, annotation_id, context='page', with_image=False):
+    """One annotation with about a page of the source text around it. For ink
+    (any of its strokes' ids will do) also what it says and, with_image, the
+    picture the reading was made from under '_image' (PNG bytes)."""
+    from . import context as ctx, documents, ink
+    principal.need('read')
+    if context not in ctx.SIZES:
+        raise Invalid(f'context must be one of {", ".join(ctx.SIZES)}')
+    with store.read() as cur:
+        r = cur.execute('SELECT * FROM kobo_annotations WHERE id = ? AND deleted = 0', (annotation_id,)).fetchone()
+        if not r or r['kind'] == 'layout':
+            raise NotFound(f'no annotation {annotation_id!r}')
+        u = ink.find_unit(cur, annotation_id) if r['kind'] == 'margin' else None
+        stored = ink.readings(cur)
+        t = cur.execute('SELECT title FROM articles WHERE id = ?', (r['article_id'],)).fetchone()
+        replies = [_out(x) for x in cur.execute(
+            'SELECT * FROM kobo_annotations WHERE parent_id = ? AND deleted = 0 ORDER BY created_at',
+            (u['id'] if u else annotation_id,)).fetchall()]
+    d = _unit_out(u) if u else _out(r)
+    d['title'] = t['title'] if t else None
+    _dress([d], {u['id']: u} if u else {}, _note_ink([r]), stored, context)
+    d['replies'] = replies
+    if with_image:
+        png = None
+        try:
+            if u:
+                png = ink.render(u, documents.blocks_of(u['article']))
+            elif d.get('note_ink'):
+                png = ink.render_note((store.loads(r['data'], {}) or {}).get('note'))
+        except NotFound:
+            pass
+        d['_image'] = png
+    return d
 
 
 def _insert(cur, principal, article_id, data, parent_id=None):

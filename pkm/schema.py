@@ -177,6 +177,8 @@ def migrate(db):
         _ensure_base(cur)
         for sql in TABLES:
             cur.execute(sql)
+        from . import ink
+        cur.execute(ink.TABLE)
         for table, col in COLUMNS:
             try:
                 cur.execute(f'ALTER TABLE {table} ADD COLUMN {col}')
