@@ -50,8 +50,8 @@ func showFootnote(a *App, s *Article, w *pageWord) {
 	} else {
 		fs.rect = image.Rect(0, a.H-h, a.W, a.H)
 	}
-	if a.OnGotoBlock != nil {
-		fs.jump = a.OnGotoBlock
+	if a.OnGotoNote != nil {
+		fs.jump = a.OnGotoNote
 	}
 	a.ShowModal(fs)
 }

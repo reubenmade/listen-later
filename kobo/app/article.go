@@ -85,6 +85,8 @@ type Article struct {
 	// a finger down on a word and not yet moved: when, and where (see Tick)
 	holdAt time.Time
 	holdPt image.Point
+	retBtn   image.Rectangle // "back to p. N", when away at a note
+	backRefs map[int][2]int  // note paragraph -> (paragraph, word) that refers to it
 	// the highlight stroke in progress began as a finger hold (not the pen's
 	// side button), and whether it has left the word it started on
 	fingerSel bool
@@ -771,8 +773,63 @@ func (s *Article) footLabel(mode int) string {
 	return fmt.Sprintf("%d / %d", s.cur+1, n)
 }
 
+// pageForWord: the page holding a word; the block's page when the word is
+// not laid out anywhere (a stale number).
+func (s *Article) pageForWord(word, block int) int {
+	for i := range s.pages {
+		if lo, hi := s.wordSpan(i); word >= lo && word <= hi && hi >= lo {
+			return i
+		}
+	}
+	return s.pageForBlock(block)
+}
+
+// paraFirstWord: the global number of a paragraph's first word (-1 if it
+// has none laid out).
+func (s *Article) paraFirstWord(para int) int {
+	for _, pg := range s.pages {
+		for _, w := range pg.words {
+			if w.Para == para {
+				return w.Idx
+			}
+			if w.Para > para {
+				return -1
+			}
+		}
+	}
+	return -1
+}
+
+// noteSource: paragraph para is a note that the text refers to; returns the
+// paragraph and word (within it) of the reference.
+func (s *Article) noteSource(para int) (int, int, bool) {
+	if s.backRefs == nil {
+		s.backRefs = map[int][2]int{}
+		for src, refs := range s.def.Refs {
+			for _, r := range refs {
+				if _, dup := s.backRefs[r[3]]; !dup {
+					s.backRefs[r[3]] = [2]int{src, r[0]}
+				}
+			}
+		}
+	}
+	v, ok := s.backRefs[para]
+	return v[0], v[1], ok
+}
+
 func (s *Article) drawFoot(a *App) {
 	c := a.D.Canvas()
+	// away from the text, at a note: the way back, on every page until taken
+	s.retBtn = image.Rectangle{}
+	if a.ReturnPage != nil {
+		if pg := a.ReturnPage(); pg > 0 {
+			lbl := fmt.Sprintf("back to p. %d", pg)
+			w := Measure(Small, lbl) + 44
+			s.retBtn = image.Rect(s.m, a.H-74, s.m+w, a.H-14)
+			FillRect(c, s.retBtn, 0)
+			DrawStringTop(c, Small, lbl, s.retBtn.Min.X+22, s.retBtn.Min.Y+(s.retBtn.Dy()-Small.Line)/2, 255)
+		}
+	}
 	n := len(s.pages)
 	mode := footMode
 	if len(s.chapters) < 2 && mode < 2 {
@@ -782,6 +839,9 @@ func (s *Article) drawFoot(a *App) {
 	lw := MeasureTracked(Small, label, 2)
 	y := a.H - 34
 	x0, x1 := s.m, a.W-s.m-lw-28
+	if !s.retBtn.Empty() {
+		x0 = s.retBtn.Max.X + 24 // the progress line starts after the button
+	}
 	s.footX = x1
 	FillRect(c, image.Rect(x0, y, x1, y+2), 190)
 	at := func(pg int) int {
@@ -1493,6 +1553,10 @@ func (s *Article) Touch(a *App, t Touch) {
 			s.inkDirty = image.Rectangle{}
 			a.Render(RefreshAuto)
 		}
+		if !s.retBtn.Empty() && pt.In(s.retBtn.Inset(-14)) && a.OnReturn != nil {
+			a.OnReturn()
+			return
+		}
 		if pt.Y >= s.bottom+8 { // the footer
 			s.footTap(a, pt)
 			return
@@ -1511,6 +1575,19 @@ func (s *Article) Touch(a *App, t Touch) {
 			if h, ok := s.highlightAt(a, w.Idx); ok {
 				s.openNote(a, h)
 				return
+			}
+			// a note's own number, at the back: to where the text refers to it
+			if src, sw, ok := s.noteSource(w.Para); ok && a.OnGotoBlock != nil {
+				if w.Idx == s.paraFirstWord(w.Para) {
+					if a.ReturnPage != nil && a.ReturnPage() > 0 && a.OnReturn != nil {
+						if s.pageForWord(s.paraFirstWord(src)+sw, src)+1 == a.ReturnPage() {
+							a.OnReturn() // the very page that was left: that ends the excursion
+							return
+						}
+					}
+					a.OnGotoBlock(src)
+					return
+				}
 			}
 			if w.RefLen > 0 { // a word carrying a note number: show the note
 				showFootnote(a, s, w)

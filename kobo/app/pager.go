@@ -1,9 +1,12 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"image"
 	"log"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -43,6 +46,8 @@ var BtnSwap bool
 
 type Pager struct {
 	levels []Level
+	ret       *returnPoint // see returnPoint
+	retLoaded bool
 	dash   *Dashboard
 	arts   map[string]*Article // cached views: highlights/pagination persist
 	last   map[string]int      // remembered sibling index per level identity
@@ -159,6 +164,16 @@ func (p *Pager) attach(a *App) {
 	}
 	a.OnDocMenu = func() { p.docMenu(a) }
 	a.OnGotoBlock = func(block int) { p.jump(a, block) }
+	a.OnGotoNote = func(block int) { p.goToNote(a, block) }
+	a.OnReturn = func() { p.goBack(a) }
+	a.ReturnPage = func() int {
+		if t := p.top(); t.Kind == LvlArticle {
+			if r, pg := p.retFor(a, t.Art); r != nil && pg != t.Art.cur {
+				return pg + 1
+			}
+		}
+		return 0
+	}
 	a.OnGoto = func(page int) {
 		t := p.top()
 		if t.Kind != LvlArticle {
@@ -212,6 +227,75 @@ func (p *Pager) open(a *App, art ArticleDef) {
 }
 
 // jump moves to the page holding a block (contents list).
+// returnPoint is where the reader left the text to look something up at the
+// back of the book (a note). While one is set the reader shows a "back to
+// p. N" button on every page, the document menu offers the same, and the
+// reading position is not moved by wandering about in the notes. It is kept
+// on the card, so sleep or a restart does not lose the way back.
+type returnPoint struct {
+	Art   string `json:"article"`
+	Block int    `json:"block"`
+	Word  int    `json:"word"` // the first word of the page that was left
+}
+
+func (p *Pager) retPath(a *App) string { return filepath.Join(a.Store.dir, "return.json") }
+
+func (p *Pager) setReturn(a *App, r *returnPoint) {
+	p.ret = r
+	if r == nil {
+		os.Remove(p.retPath(a))
+		return
+	}
+	if data, err := json.Marshal(r); err == nil {
+		writeFileAtomic(p.retPath(a), data)
+	}
+}
+
+// retFor is the return point for the open document, with the page it is on
+// now (pages move when the layout changes).
+func (p *Pager) retFor(a *App, art *Article) (*returnPoint, int) {
+	if !p.retLoaded {
+		p.retLoaded = true
+		var r returnPoint
+		if data, err := os.ReadFile(p.retPath(a)); err == nil && json.Unmarshal(data, &r) == nil && r.Art != "" {
+			p.ret = &r
+		}
+	}
+	if p.ret == nil || art == nil || p.ret.Art != art.def.ID {
+		return nil, 0
+	}
+	return p.ret, art.pageForWord(p.ret.Word, p.ret.Block)
+}
+
+// goToNote leaves the text for a block at the back, remembering the way back.
+func (p *Pager) goToNote(a *App, block int) {
+	t := p.top()
+	if t.Kind != LvlArticle {
+		return
+	}
+	if r, _ := p.retFor(a, t.Art); r == nil { // a second hop from the notes keeps the first way back
+		lo, _ := t.Art.wordSpan(t.Art.cur)
+		p.setReturn(a, &returnPoint{Art: t.Art.def.ID, Block: t.Art.blockAt(t.Art.cur), Word: lo})
+	}
+	p.jump(a, block)
+}
+
+// goBack returns to where the text was left.
+func (p *Pager) goBack(a *App) {
+	t := p.top()
+	if t.Kind != LvlArticle {
+		return
+	}
+	r, pg := p.retFor(a, t.Art)
+	if r == nil {
+		return
+	}
+	p.setReturn(a, nil)
+	t.Idx = pg
+	p.turned(a, t)
+	a.Render(RefreshFull)
+}
+
 func (p *Pager) jump(a *App, block int) {
 	t := p.top()
 	if t.Kind != LvlArticle {
@@ -261,6 +345,15 @@ func (p *Pager) turned(a *App, t *Level) {
 	if p.sess != nil {
 		p.sess.tick(t.Idx, true)
 	}
+	// Away at the back looking at a note: the place in the text is where the
+	// reading is, not here. Arriving back on that page by any route ends the
+	// excursion.
+	if r, pg := p.retFor(a, t.Art); r != nil {
+		if t.Idx != pg {
+			return
+		}
+		p.setReturn(a, nil)
+	}
 	done := t.Idx == n-1 && n > 1
 	a.Store.SetProgress(t.Art.def.ID, t.Art.blockAt(t.Idx), t.Art.pct(t.Idx), done)
 	if done {
@@ -281,6 +374,12 @@ func (p *Pager) docMenu(a *App) {
 			p.ascend(a)
 		}},
 		{Label: "Reading layout", Sub: "font · size · spacing · margins", OnTap: func() { a.ShowModal(NewLayoutPanel(a)) }},
+	}
+	if r, pg := p.retFor(a, t.Art); r != nil {
+		items = append([]sheetItem{{Label: fmt.Sprintf("Back to p. %d", pg+1), Sub: "where you left the text for the notes", OnTap: func() {
+			a.modal = nil
+			p.goBack(a)
+		}}}, items...)
 	}
 	if len(def.TOC) > 0 {
 		items = append(items, sheetItem{Label: "Contents", Sub: fmt.Sprintf("%d sections", len(def.TOC)), OnTap: func() {

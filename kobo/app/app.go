@@ -77,6 +77,12 @@ type App struct {
 	OnGoto   func(page int) // jump the open document to a page
 	// OnGotoBlock jumps the open document to the page holding a block.
 	OnGotoBlock func(block int)
+	// OnGotoNote jumps to a note at the back, remembering the page it left;
+	// ReturnPage is that page's number while away from it (0 = not away);
+	// OnReturn goes back to it.
+	OnGotoNote func(block int)
+	ReturnPage func() int
+	OnReturn   func()
 	Touches  chan Touch
 	Keys     chan KeyEvent // physical button press/release events
 	Store    *Store

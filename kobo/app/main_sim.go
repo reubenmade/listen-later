@@ -155,7 +155,53 @@ func main() {
 			log.Printf("sim: FAIL tapping a note number did not show its note (found=%v)", found)
 		}
 		d.Snap("footnote")
-		a.CloseModal()
+		// to the notes and back: the button is on every page there, the place
+		// in the text is not moved, and the note's own number leads back too
+		if fs, ok := a.modal.(*FootSheet); ok && fs.jump != nil {
+			home := art.cur
+			before := store.Progress[art.def.ID]
+			var b0 int
+			if before != nil {
+				b0 = before.Block
+			}
+			for _, b := range fs.btns {
+				if b.Label == "go to notes" {
+					tap(mid(b.R))
+				}
+			}
+			if art.cur == home || art.retBtn.Empty() {
+				log.Printf("sim: FAIL going to the notes left no way back (page %d -> %d)", home, art.cur)
+			}
+			if p := store.Progress[art.def.ID]; p != nil && p.Block != b0 {
+				log.Printf("sim: FAIL visiting a note moved the reading position (%d -> %d)", b0, p.Block)
+			}
+			d.Snap("footnote-at-notes")
+			away := art.cur
+			tap(mid(art.retBtn))
+			if art.cur != home || !art.retBtn.Empty() {
+				log.Printf("sim: FAIL the back button did not return to the page (%d, want %d)", art.cur, home)
+			}
+			// again, this time back by tapping the note's own number
+			pg.goToNote(a, len(art.def.Paras)-1)
+			if art.cur != away {
+				log.Printf("sim: FAIL second visit landed on page %d, not %d", art.cur, away)
+			}
+			for i := range art.pages[art.cur].words {
+				if w := &art.pages[art.cur].words[i]; w.Para == len(art.def.Paras)-1 {
+					// (straight to the page: at the very top of the screen a tap
+					// belongs to the reader's chrome)
+					x, y := mid(w.R)
+					art.Touch(a, Touch{Kind: TouchDown, X: x, Y: y})
+					art.Touch(a, Touch{Kind: TouchUp, X: x, Y: y})
+					break
+				}
+			}
+			if art.cur != home || pg.ret != nil {
+				log.Printf("sim: FAIL the note's number did not lead back (page %d, want %d)", art.cur, home)
+			}
+		} else {
+			a.CloseModal()
+		}
 	}
 	// the reader hides its chrome: a tap on the top edge brings the status
 	// bar and running head up, a second tap on the running head opens the
