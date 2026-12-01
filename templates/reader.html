@@ -1955,7 +1955,7 @@ function openNote(id) {
   const body = h('div', { class: 'nbody' });
   body.style.fontFamily = FONTS[S.font];
   for (const b of fixed) body.append(b.t === 'ink' ? inkSvg(b) : h('div', { class: 'ntext', text: b.text || '' }));
-  const ta = h('textarea', { rows: 1, autocapitalize: 'sentences', autocomplete: 'off', spellcheck: 'true', 'aria-label': 'Note',
+  const ta = h('textarea', { rows: 1, autocapitalize: 'sentences', autocorrect: 'on', spellcheck: 'true', 'aria-label': 'Note',
     placeholder: blocks.length ? '' : 'Nothing written yet.' });
   ta.value = tail;
   body.append(ta);
@@ -1974,7 +1974,9 @@ function openNote(id) {
     const single = e.inputType === 'insertText' && e.data && e.data.length === 1 && e.data !== ' ';
     noteMark(single ? 'type' : e.inputType.startsWith('delete') ? 'del' : 'word');
   });
-  ta.addEventListener('input', () => { grow(); syncUndo(); if (ta.selectionStart === ta.value.length) body.scrollTop = body.scrollHeight; });
+  // writing at the end: scroll only as far as brings the last line into view, never past it
+  const showEnd = () => { const need = ta.offsetTop + ta.offsetHeight - body.clientHeight + (NV && NV.kb ? 96 : 28);   // the keyboard's own bar floats over the foot of the sheet if (body.scrollTop < need) body.scrollTop = need; };
+  ta.addEventListener('input', () => { grow(); syncUndo(); if (ta.selectionStart === ta.value.length) showEnd(); });
   ta.addEventListener('keydown', e => {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeNote(); }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? noteStep(NV.redo, NV.undo) : noteStep(NV.undo, NV.redo); }
@@ -2034,6 +2036,7 @@ function fitKeyboard() {                 // keep the note above the on-screen ke
   if (!vv || box.hidden) return;
   const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
   box.style.bottom = kb + 'px';
+  if (NV) NV.kb = kb > 0;
   box.style.height = kb ? Math.max(220, vv.height * 0.92) + 'px' : '';
 }
 if (window.visualViewport) { visualViewport.addEventListener('resize', fitKeyboard); visualViewport.addEventListener('scroll', fitKeyboard); }
