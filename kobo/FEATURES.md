@@ -1632,6 +1632,16 @@ left out. Each is **e-ink only**; *Web today* is *N/A* for all of them.
 - **DEV-07 Rotation** (READ-14) and **DEV-08 page-turn refresh** (READ-13).
 - **DEV-09 Switching to the stock Kobo software** ("Kobo" tile).
 
+- **DEV-12 Updates over the air** (added 2026-12-01): after a successful sync
+  the device asks the server (`GET /api/kobo/firmware?app=listenlater`) for a
+  newer build of itself; if there is one it downloads it, checks its SHA-256
+  and its Ed25519 signature (made on the owner's computer by `dev publish`;
+  the server only stores the file), refuses anything not newer than the last
+  build installed this way, and stages it. The control centre then shows
+  "install build <id>" on the build line; a tap restarts into it in under a
+  second, and it is also picked up by any other restart. A build that dies
+  within 5 seconds of being swapped in is rolled back by the supervisor.
+
 ---
 
 ## 13. Parity gap list
