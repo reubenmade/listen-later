@@ -112,6 +112,10 @@ Today is {today}.
 ## Documents they chose to keep when you last proposed dropping them (do not propose these again)
 {kept}
 
+## Suggestions they passed over (you put these in "next" for days and they read other things instead: \
+leave them out of "next" this time, and take the hint about what they are not in the mood for)
+{passed}
+
 ## The library ({n} unarchived documents)
 Each line: number | title | type | minutes to read | saved N days ago | progress | opens | \
 days since last touched | highlights | topics | summary
@@ -204,6 +208,63 @@ def _days(n):
     return '?' if n is None else str(int(n))
 
 
+PASS_AFTER_DAYS = 3    # offered this long, and this many times, without being opened: they are passing on it
+PASS_AFTER_RUNS = 3
+PASS_FOR_DAYS = 14     # ...and it stays out of "next" this long
+
+
+def _passed_over(docs, now=None):
+    """Suggestions the reader has left alone. `offered` remembers, per
+    document, when the current run of suggesting it began and how many passes
+    have offered it. One that has been offered for days and still not touched
+    — while other things were read — is marked passed and kept out of "next"
+    for a fortnight. Opening it at any point clears the slate. Returns the ids
+    that are out for now."""
+    now = now or datetime.utcnow()
+    offered = _get('offered') or {}
+    by_id = {d['id']: d for d in docs}
+    out, changed = set(), False
+    for aid, o in list(offered.items()):
+        d = by_id.get(aid)
+        try:
+            first = datetime.fromisoformat(o['first'][:19])
+            passed = datetime.fromisoformat(o['passed'][:19]) if o.get('passed') else None
+        except (KeyError, TypeError, ValueError):
+            d = None
+        if d is None or d['engagement']['finished']:
+            del offered[aid]
+            changed = True
+            continue
+        since = d['engagement']['days_since_last_activity']
+        touched = since is not None and since < (now - first).days
+        if touched or (passed and (now - passed).days >= PASS_FOR_DAYS):
+            del offered[aid]
+            changed = True
+        elif passed:
+            out.add(aid)
+        elif (now - first).days >= PASS_AFTER_DAYS and o.get('runs', 0) >= PASS_AFTER_RUNS:
+            o['passed'] = now.isoformat()
+            out.add(aid)
+            changed = True
+    if changed:
+        _set('offered', offered)
+    return out
+
+
+def _note_offered(next_ids, now=None):
+    """Record this pass's suggestions: a longer streak for the ones offered
+    again, a fresh start for new ones, and the streak ends for any left out."""
+    now = (now or datetime.utcnow()).isoformat()
+    offered = _get('offered') or {}
+    for aid in list(offered):
+        if aid not in next_ids and not offered[aid].get('passed'):
+            del offered[aid]
+    for aid in next_ids:
+        o = offered.setdefault(aid, {'first': now, 'runs': 0})
+        o['runs'] = o.get('runs', 0) + 1
+    _set('offered', offered)
+
+
 def _build_input(lib):
     docs = [d for d in lib['documents'] if not d['archived']][:MAX_DOCS]
     today = datetime.utcnow()
@@ -234,8 +295,10 @@ def _build_input(lib):
     threads = '\n'.join(f"{t['name']}: " + ', '.join(str(index[m]) for m in t['members'] if m in index)
                         for t in old) or 'None yet: this is the first run.'
     kept = ', '.join(str(index[k]) for k in _kept_ids() if k in index) or 'None.'
+    passed = ', '.join(str(index[k]) for k in sorted(_passed_over(docs), key=lambda k: index.get(k, 0))
+                       if k in index) or 'None.'
     prompt = PROMPT.format(today=today.strftime('%A %d %B %Y'), reading=reading, highlights=highlights,
-                           threads=threads, kept=kept, n=len(docs), docs='\n'.join(lines))
+                           threads=threads, kept=kept, passed=passed, n=len(docs), docs='\n'.join(lines))
     return docs, prompt
 
 
@@ -310,7 +373,9 @@ def _store(docs, out, model, usage, fp):
         return res[:limit]
 
     kept = _kept_ids()
-    nxt = picks('next', 7, lambda d: not d['engagement']['finished'])
+    passed = _passed_over(docs)
+    nxt = picks('next', 7, lambda d: not d['engagement']['finished'] and d['id'] not in passed)
+    _note_offered([n['id'] for n in nxt])
     prune = picks('prune', 8, lambda d: d['id'] not in kept and not d['engagement']['highlights']
                   and not (0 < d['engagement']['progress'] < 1 and not d['engagement']['finished']))
 

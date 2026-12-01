@@ -61,3 +61,38 @@ def test_disconnected_curator_does_not_call_the_model(app_module, monkeypatch):
         assert curator.run(force=True)['ran'] is False
     finally:
         principals.restore(principals.owner(), 'curator')
+
+
+def test_curator_takes_the_hint(app_module, client, device_headers, monkeypatch):
+    """A suggestion offered for days and never opened drops out of "next"."""
+    from datetime import datetime, timedelta
+    import curator
+    import enrich
+    prompts = []
+
+    def fake_ask(prompt):
+        prompts.append(prompt)
+        return ({'note': 'n', 'next': [{'doc': 2, 'reason': 'a'}, {'doc': 1, 'reason': 'b'}], 'prune': [],
+                 'threads': [{'name': 'T', 'summary': 's', 'documents': [1, 2]}]}, 'm', {})
+    monkeypatch.setattr(enrich, 'configured', lambda: True)
+    monkeypatch.setattr(curator, '_ask', fake_ask)
+
+    def suggested():
+        return [s['id'] for s in client.get('/api/kobo/sync', headers=device_headers).get_json()['suggestions']]
+
+    curator._set('offered', {})
+    assert curator.run(force=True)['ran'] and FOXES in suggested()
+    offered = curator._get('offered')
+    assert offered[FOXES]['runs'] == 1 and offered[BOOK]['runs'] == 1
+    # the same two, offered again and again since four days ago; neither opened since
+    long_ago = (datetime.utcnow() - timedelta(days=4)).isoformat()
+    curator._set('offered', {FOXES: {'first': long_ago, 'runs': 3}, BOOK: {'first': long_ago, 'runs': 1}})
+    assert curator.run(force=True)['ran']
+    assert FOXES not in suggested() and BOOK in suggested()           # three offers and days: out; one offer: stays
+    assert 'passed over' in prompts[-1] and curator._get('offered')[FOXES].get('passed')
+    # it stays out on the next pass, and comes back into play after the fortnight
+    assert curator.run(force=True)['ran'] and FOXES not in suggested()
+    o = curator._get('offered')
+    o[FOXES]['passed'] = (datetime.utcnow() - timedelta(days=15)).isoformat()
+    curator._set('offered', o)
+    assert curator.run(force=True)['ran'] and FOXES in suggested()
