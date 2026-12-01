@@ -112,9 +112,8 @@ Today is {today}.
 ## Documents they chose to keep when you last proposed dropping them (do not propose these again)
 {kept}
 
-## Suggestions they passed over (you put these in "next" for days and they read other things instead: \
-leave them out of "next" this time, and take the hint about what they are not in the mood for)
-{passed}
+## Suggestions they have been leaving alone (you put these in "next" and they read other things instead)
+{ignored}
 
 ## The library ({n} unarchived documents)
 Each line: number | title | type | minutes to read | saved N days ago | progress | opens | \
@@ -132,7 +131,14 @@ densest last. Prefer the names from your last run where they still fit.
 next: Up to seven documents to read now, best first. Start from what they are already \
 doing: something in progress that is close to finished, the next piece in a thread they \
 have been reading or highlighting in, a short piece that fits a gap. Mix lengths. Do not \
-suggest anything finished. Each reason is at most twelve words and says something \
+suggest anything finished. A document they have been leaving alone starts at a \
+disadvantage that grows with the days and the number of times it was offered: other \
+documents of similar merit go ahead of it, and after several days ignored it usually \
+drops off this list so something else can surface. It is a disadvantage, not a ban: keep \
+it (lower down) when the case for it is strong, such as the next piece in a thread they \
+are in the middle of, or something tied to what they highlighted this week. Read the \
+pattern too: several ignored pieces of one kind say what they are not in the mood for. \
+Each reason is at most twelve words and says something \
 specific ("40 minutes left; you highlighted it six times"), never praise.
 
 prune: Up to eight documents you would drop, or none. Good candidates: saved long ago and \
@@ -208,60 +214,50 @@ def _days(n):
     return '?' if n is None else str(int(n))
 
 
-PASS_AFTER_DAYS = 3    # offered this long, and this many times, without being opened: they are passing on it
-PASS_AFTER_RUNS = 3
-PASS_FOR_DAYS = 14     # ...and it stays out of "next" this long
+FORGET_AFTER_DAYS = 21  # an ignored suggestion's record fades this long after it was last offered
 
 
-def _passed_over(docs, now=None):
-    """Suggestions the reader has left alone. `offered` remembers, per
-    document, when the current run of suggesting it began and how many passes
-    have offered it. One that has been offered for days and still not touched
-    — while other things were read — is marked passed and kept out of "next"
-    for a fortnight. Opening it at any point clears the slate. Returns the ids
-    that are out for now."""
+def _ignored(docs, now=None):
+    """Suggestions the reader has left alone, for the model to weigh:
+    [(article id, days since first offered, times offered)]. `offered`
+    remembers, per document, when it was first put in "next", how often, and
+    when last. Opening the document at any point clears its record (it is
+    judged fresh again), as does finishing it; a record also fades once the
+    document has not been offered for a few weeks. Nothing here blocks a
+    document: it is a count against it that a strong enough reason can beat."""
     now = now or datetime.utcnow()
     offered = _get('offered') or {}
     by_id = {d['id']: d for d in docs}
-    out, changed = set(), False
+    out, changed = [], False
     for aid, o in list(offered.items()):
         d = by_id.get(aid)
         try:
             first = datetime.fromisoformat(o['first'][:19])
-            passed = datetime.fromisoformat(o['passed'][:19]) if o.get('passed') else None
+            last = datetime.fromisoformat((o.get('last') or o['first'])[:19])
         except (KeyError, TypeError, ValueError):
             d = None
-        if d is None or d['engagement']['finished']:
-            del offered[aid]
-            changed = True
-            continue
-        since = d['engagement']['days_since_last_activity']
+        since = d['engagement']['days_since_last_activity'] if d else None
         touched = since is not None and since < (now - first).days
-        if touched or (passed and (now - passed).days >= PASS_FOR_DAYS):
+        if d is None or d['engagement']['finished'] or touched or (now - last).days >= FORGET_AFTER_DAYS:
             del offered[aid]
             changed = True
-        elif passed:
-            out.add(aid)
-        elif (now - first).days >= PASS_AFTER_DAYS and o.get('runs', 0) >= PASS_AFTER_RUNS:
-            o['passed'] = now.isoformat()
-            out.add(aid)
-            changed = True
+        elif (now - first).days >= 1 and o.get('runs', 0) >= 2:
+            out.append((aid, (now - first).days, o['runs']))
     if changed:
         _set('offered', offered)
     return out
 
 
 def _note_offered(next_ids, now=None):
-    """Record this pass's suggestions: a longer streak for the ones offered
-    again, a fresh start for new ones, and the streak ends for any left out."""
+    """Record this pass's suggestions. A document left out this time keeps
+    its record: being skipped once must not wipe the count against it."""
     now = (now or datetime.utcnow()).isoformat()
     offered = _get('offered') or {}
-    for aid in list(offered):
-        if aid not in next_ids and not offered[aid].get('passed'):
-            del offered[aid]
     for aid in next_ids:
         o = offered.setdefault(aid, {'first': now, 'runs': 0})
         o['runs'] = o.get('runs', 0) + 1
+        o['last'] = now
+        o.pop('passed', None)
     _set('offered', offered)
 
 
@@ -295,10 +291,10 @@ def _build_input(lib):
     threads = '\n'.join(f"{t['name']}: " + ', '.join(str(index[m]) for m in t['members'] if m in index)
                         for t in old) or 'None yet: this is the first run.'
     kept = ', '.join(str(index[k]) for k in _kept_ids() if k in index) or 'None.'
-    passed = ', '.join(str(index[k]) for k in sorted(_passed_over(docs), key=lambda k: index.get(k, 0))
-                       if k in index) or 'None.'
+    ignored = '\n'.join(f"[{index[aid]}] in \"next\" {runs} times over {days} days, not opened since"
+                        for aid, days, runs in sorted(_ignored(docs), key=lambda t: -t[1]) if aid in index) or 'None.'
     prompt = PROMPT.format(today=today.strftime('%A %d %B %Y'), reading=reading, highlights=highlights,
-                           threads=threads, kept=kept, passed=passed, n=len(docs), docs='\n'.join(lines))
+                           threads=threads, kept=kept, ignored=ignored, n=len(docs), docs='\n'.join(lines))
     return docs, prompt
 
 
@@ -373,8 +369,7 @@ def _store(docs, out, model, usage, fp):
         return res[:limit]
 
     kept = _kept_ids()
-    passed = _passed_over(docs)
-    nxt = picks('next', 7, lambda d: not d['engagement']['finished'] and d['id'] not in passed)
+    nxt = picks('next', 7, lambda d: not d['engagement']['finished'])
     _note_offered([n['id'] for n in nxt])
     prune = picks('prune', 8, lambda d: d['id'] not in kept and not d['engagement']['highlights']
                   and not (0 < d['engagement']['progress'] < 1 and not d['engagement']['finished']))

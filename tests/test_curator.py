@@ -63,16 +63,17 @@ def test_disconnected_curator_does_not_call_the_model(app_module, monkeypatch):
         principals.restore(principals.owner(), 'curator')
 
 
-def test_curator_takes_the_hint(app_module, client, device_headers, monkeypatch):
-    """A suggestion offered for days and never opened drops out of "next"."""
+def test_curator_is_told_what_was_ignored(app_module, client, device_headers, monkeypatch):
+    """A suggestion left alone is reported to the model as a count against it,
+    never blocked; opening it, or weeks without being offered, clears it."""
     from datetime import datetime, timedelta
     import curator
     import enrich
-    prompts = []
+    prompts, answer = [], {'next': [{'doc': 2, 'reason': 'a'}, {'doc': 1, 'reason': 'b'}]}
 
     def fake_ask(prompt):
         prompts.append(prompt)
-        return ({'note': 'n', 'next': [{'doc': 2, 'reason': 'a'}, {'doc': 1, 'reason': 'b'}], 'prune': [],
+        return ({'note': 'n', 'next': answer['next'], 'prune': [],
                  'threads': [{'name': 'T', 'summary': 's', 'documents': [1, 2]}]}, 'm', {})
     monkeypatch.setattr(enrich, 'configured', lambda: True)
     monkeypatch.setattr(curator, '_ask', fake_ask)
@@ -82,17 +83,18 @@ def test_curator_takes_the_hint(app_module, client, device_headers, monkeypatch)
 
     curator._set('offered', {})
     assert curator.run(force=True)['ran'] and FOXES in suggested()
-    offered = curator._get('offered')
-    assert offered[FOXES]['runs'] == 1 and offered[BOOK]['runs'] == 1
-    # the same two, offered again and again since four days ago; neither opened since
-    long_ago = (datetime.utcnow() - timedelta(days=4)).isoformat()
-    curator._set('offered', {FOXES: {'first': long_ago, 'runs': 3}, BOOK: {'first': long_ago, 'runs': 1}})
+    assert curator._get('offered')[FOXES]['runs'] == 1
+    assert 'leaving alone' in prompts[-1] and 'not opened since' not in prompts[-1]    # nothing to report yet
+    days_ago = (datetime.utcnow() - timedelta(days=4)).isoformat()
+    curator._set('offered', {FOXES: {'first': days_ago, 'last': days_ago, 'runs': 3}})
     assert curator.run(force=True)['ran']
-    assert FOXES not in suggested() and BOOK in suggested()           # three offers and days: out; one offer: stays
-    assert 'passed over' in prompts[-1] and curator._get('offered')[FOXES].get('passed')
-    # it stays out on the next pass, and comes back into play after the fortnight
+    assert '[1] in "next" 3 times over 4 days, not opened since' in prompts[-1]
+    assert FOXES in suggested()                      # the model still chose it: nothing blocks it
+    assert curator._get('offered')[FOXES]['runs'] == 4
+    answer['next'] = [{'doc': 2, 'reason': 'a'}]     # the model leaves it out: the count against it stays
     assert curator.run(force=True)['ran'] and FOXES not in suggested()
-    o = curator._get('offered')
-    o[FOXES]['passed'] = (datetime.utcnow() - timedelta(days=15)).isoformat()
+    assert curator._get('offered')[FOXES]['runs'] == 4
+    o = curator._get('offered')                      # ...and fades when it has not been offered for weeks
+    o[FOXES]['last'] = (datetime.utcnow() - timedelta(days=22)).isoformat()
     curator._set('offered', o)
-    assert curator.run(force=True)['ran'] and FOXES in suggested()
+    assert curator.run(force=True)['ran'] and FOXES not in curator._get('offered')
