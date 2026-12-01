@@ -304,7 +304,7 @@ def _duplicate(cur, source_url=None, text_hash=None):
 
 
 def add(principal, url=None, text=None, markdown=None, file_base64=None, filename=None, title=None, author=None,
-        kind=None, note=None, expires_at=None, ttl=None, meta=None):
+        kind=None, note=None, expires_at=None, ttl=None, meta=None, media_gate=False):
     """Add a document. Exactly one of url, text, markdown or file_base64."""
     principal.need('documents:write')
     given = [k for k, v in (('url', url), ('text', text), ('markdown', markdown), ('file_base64', file_base64)) if v]
@@ -339,7 +339,7 @@ def add(principal, url=None, text=None, markdown=None, file_base64=None, filenam
                 dup = _duplicate(cur, source_url=url)
             if dup:
                 return _duplicate_result(dup)
-            final, ctype, data = ingest.safe_get(url)
+            final, ctype, data = ingest.safe_get(url, refuse_media=True) if media_gate else ingest.safe_get(url)
             what = ingest.guess_kind(final, ctype, data)
         else:
             import base64
@@ -365,6 +365,8 @@ def add(principal, url=None, text=None, markdown=None, file_base64=None, filenam
             title, author, book = title or t, author or a, True
         else:
             t, html = ingest.extract_page(data, url)
+            if media_gate and ingest.looks_like_media(data, html):
+                raise ingest.NotText(f'{url} is a page around audio or video')
             title = title or t or url
     kind = kind or ('book' if book else 'article')
 

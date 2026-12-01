@@ -340,18 +340,49 @@ def save_url():
         if not url.startswith(('http://', 'https://')):
             return jsonify({'success': False, 'error': 'Invalid URL'}), 400
 
-        item_id = db.add_item(url)
-        logger.info(f"Added item {item_id}: {url}")
-
-        return jsonify({
-            'success': True,
-            'item_id': item_id,
-            'message': 'URL added to queue'
-        })
+        # audio goes to the podcast queue, anything to read goes to the reading
+        # list; "as": "audio" | "text" overrides the decision
+        import intake
+        from pkm.store import PkmError
+        try:
+            out = intake.add_link(db, url, data.get('as'))
+        except PkmError as e:
+            return jsonify({'success': False, 'error': str(e)}), 400
+        logger.info(f"Saved {url} -> {out['went']}")
+        if out['went'] == 'audio':
+            return jsonify({'success': True, 'went': 'audio', 'item_id': out['item_id'], 'message': 'URL added to queue'})
+        if out['went'] == 'instapaper':
+            return jsonify({'success': True, 'went': 'instapaper', 'message': 'Sent to Instapaper; it will reach your reading list on the next sync'})
+        dup = out.get('duplicate_of')
+        return jsonify({'success': True, 'went': 'reading', 'id': dup or out.get('id'), 'title': out.get('title'),
+                        'message': ('Already in your reading list: ' if dup else 'Added to your reading list: ')
+                                   + (out.get('title') or url)})
 
     except Exception as e:
         logger.error(f"Error saving URL: {e}")
         return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@app.route('/api/add', methods=['POST'])
+@login_required
+def add_anything():
+    """The web reader's Add sheet: JSON {"url", "as"?} or a multipart "file"
+    (EPUB or PDF)."""
+    import intake
+    from pkm.store import PkmError
+    try:
+        f = request.files.get('file')
+        if f:
+            out = intake.add_file(f.read(), f.filename)
+        else:
+            data = request.get_json(silent=True) or {}
+            out = intake.add_link(db, data.get('url'), data.get('as'))
+    except PkmError as e:
+        return jsonify({'error': str(e)}), 400
+    except Exception as e:
+        logger.error(f"Error adding: {e}")
+        return jsonify({'error': 'that could not be added'}), 500
+    return jsonify(out)
 
 
 @app.route('/api/items/<int:item_id>', methods=['DELETE'])
@@ -608,6 +639,15 @@ def delete_video(video_id):
         return jsonify({'success': False, 'error': str(e)}), 500
 
 
+def _reader_stamp():
+    """A short hash of the web reader's page, so a deploy can be confirmed."""
+    import hashlib
+    try:
+        return hashlib.sha1((Path(app.root_path) / 'templates' / 'reader.html').read_bytes()).hexdigest()[:10]
+    except OSError:
+        return None
+
+
 @app.route('/health')
 def health():
     """Health check endpoint"""
@@ -625,6 +665,7 @@ def health():
 
         return jsonify({
             'status': 'healthy',
+            'reader': _reader_stamp(),
             'audio_dir': str(audio_dir),
             'base_url': Config.BASE_URL
         })

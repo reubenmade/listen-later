@@ -23,6 +23,10 @@ from .store import Invalid
 
 logger = logging.getLogger(__name__)
 
+class NotText(Invalid):
+    """The link leads to sound or video, not to something to read."""
+
+
 MAX_FETCH = 30 * 1024 * 1024
 MAX_TEXT = 2_000_000  # characters of text/Markdown in one document
 
@@ -150,7 +154,7 @@ def _public_host(host):
             raise Invalid(f'{host} is not a public address')
 
 
-def safe_get(url, max_bytes=MAX_FETCH, timeout=20, accept=None):
+def safe_get(url, max_bytes=MAX_FETCH, timeout=20, accept=None, refuse_media=False):
     """GET a public https/http URL, following up to 5 redirects, each hop
     re-checked. Returns (final_url, content_type, bytes)."""
     import requests
@@ -173,6 +177,9 @@ def safe_get(url, max_bytes=MAX_FETCH, timeout=20, accept=None):
         if r.status_code >= 400:
             r.close()
             raise Invalid(f'fetching {url} failed: HTTP {r.status_code}')
+        if refuse_media and (r.headers.get('Content-Type') or '').lower().startswith(('audio/', 'video/')):
+            r.close()
+            raise NotText(f'{url} is audio or video')
         data = b''
         for chunk in r.iter_content(65536):
             data += chunk
@@ -204,6 +211,21 @@ def extract_page(raw, url):
     best = max(candidates, key=lambda n: len(n.get_text(' ', strip=True)), default=soup)
     html = sanitize_article_html(f'<html><body>{best}</body></html>')
     return title[:300], html
+
+
+def looks_like_media(raw, html):
+    """True for a page that is a player with a caption: it declares sound or
+    video and has little to read. Such a link belongs in the audio queue."""
+    from bs4 import BeautifulSoup
+    soup = BeautifulSoup(raw, 'lxml')
+    og = soup.find('meta', attrs={'property': 'og:type'})
+    kind = (og.get('content') or '').lower() if og else ''
+    declared = (kind.startswith(('video', 'music')) or soup.find('audio') is not None
+                or soup.find('meta', attrs={'property': re.compile(r'^og:(video|audio)')}) is not None)
+    if not declared:
+        return False
+    words = len(BeautifulSoup(html, 'lxml').get_text(' ', strip=True).split())
+    return words < 400
 
 
 def guess_kind(url, content_type, data):

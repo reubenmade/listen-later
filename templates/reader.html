@@ -309,9 +309,8 @@ mark.hl.noted::after { content: "*"; display: inline-block; width: 0; line-heigh
 @media (min-width: 700px) { .sheet.note { left: 50%; right: auto; bottom: 0; transform: translateX(-50%); width: min(760px, 94vw); height: 80%; max-height: none; border-radius: 18px 18px 0 0; } }
 .nq { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0 10px; }
 .nq .q { flex: 1; min-width: 0; border-left: 3px solid var(--ink); padding-left: 10px; font-size: 14px; color: var(--ink3); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.nq button, .nbar button { flex: none; min-height: 40px; padding: 0 16px; border: 1.5px solid var(--ink); border-radius: 10px; font-size: 15px; }
+.nq button { flex: none; min-height: 40px; padding: 0 16px; border: 1.5px solid var(--ink); border-radius: 10px; font-size: 15px; }
 .nq button { font-weight: 600; }
-.nbar button:disabled { opacity: .3; }
 .ncol { display: flex; align-items: center; gap: 12px; padding: 2px 0 12px; border-bottom: 1px solid var(--line); }
 .ncol .sq { width: 38px; height: 38px; border-radius: 8px; border: 1px solid rgba(0,0,0,.18); }
 .ncol .sq.on { outline: 3px solid var(--ink); outline-offset: 2px; }
@@ -323,7 +322,6 @@ mark.hl.noted::after { content: "*"; display: inline-block; width: 0; line-heigh
 .nbody textarea { display: block; width: 100%; border: 0; outline: 0; resize: none; background: transparent; font: inherit; color: inherit; padding: 0; margin: 0; min-height: 3em; overflow: hidden;
   -webkit-user-select: text; user-select: text; }
 .nbody .nhint { font: 14px/1.4 var(--ui); color: var(--ink3); margin-top: .4em; }
-.nbar { display: flex; justify-content: flex-end; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
 .c-yellow { background: #FFDE46; } .c-green { background: #78D678; } .c-blue { background: #6EB4FF; } .c-pink { background: #FF8CC3; } .c-orange { background: #FFA546; }
 
 /* sheets (settings, toc) */
@@ -348,6 +346,10 @@ mark.hl.noted::after { content: "*"; display: inline-block; width: 0; line-heigh
 .toc button:first-of-type { border-top: 0; }
 .toc button.on { color: var(--accent); font-weight: 600; }
 /* READ-05 the document menu: titled sheet, one row per action, a grey note at the right */
+.addrow { display: flex; gap: 8px; margin: 4px 0 12px; }
+.addrow input { flex: 1; min-width: 0; min-height: 44px; padding: 0 12px; border: 1.5px solid var(--line); border-radius: 10px; background: transparent; color: var(--ink); font: 16px var(--ui); -webkit-user-select: text; user-select: text; }
+.addrow input:focus { outline: 0; border-color: var(--ink); }
+.addfile { width: 100%; min-height: 44px; }
 .shead { display: flex; align-items: center; gap: 10px; padding: 8px 0 10px; }
 .shead b { flex: 1; min-width: 0; font: 600 16px var(--ui); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .shead button { min-height: 36px; padding: 0 14px; border: 1.5px solid var(--ink); border-radius: 10px; font-size: 15px; }
@@ -382,7 +384,7 @@ mark.hl.noted::after { content: "*"; display: inline-block; width: 0; line-heigh
     <div class="top"><h1>Statistics</h1></div>
     <div class="scroll"><div class="stats" id="statsBody"></div></div>
   </div>
-  <input type="file" id="fileEpub" accept=".epub,application/epub+zip" hidden>
+  <input type="file" id="fileAdd" accept=".epub,.pdf,application/epub+zip,application/pdf" hidden>
   <nav class="tabs">
     <button id="tabToday"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Today</button>
     <button id="tabReading"><svg class="i" viewBox="0 0 24 24"><path d="M4 5h6a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H4zM20 5h-6a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h6z"/></svg>Reading</button>
@@ -433,6 +435,7 @@ mark.hl.noted::after { content: "*"; display: inline-block; width: 0; line-heigh
 </div>
 <div class="sheet toc" id="sheetToc" hidden></div>
 <div class="sheet" id="sheetMenu" hidden></div>
+<div class="sheet" id="sheetAdd" hidden></div>
 <div class="sheet note" id="sheetNote" hidden></div>
 <div class="sheet agent" id="sheetAgent" hidden></div>
 <div class="toast" id="toast" hidden></div>
@@ -703,7 +706,7 @@ function renderDesk() {
     (st === 'reading' ? open : unread).push(d);
   }
   open.sort((a, b) => String(b.progress.ts || '').localeCompare(String(a.progress.ts || '')));   // most recently read first
-  const add = h('button', { class: 'iconbtn', 'aria-label': 'Add a book (EPUB)', title: 'Add a book (EPUB)', onclick: () => $('fileEpub').click() });
+  const add = h('button', { class: 'iconbtn', 'aria-label': 'Add a link or a file', title: 'Add', onclick: openAdd });
   add.innerHTML = '<svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>';
   pg.append(qhead('Reading', LOADED ? `${toRead} to read · ${fmtDur(mins)}` : '', false));
   if (CUR.note) pg.append(h('div', { class: 'cnote', text: CUR.note }));
@@ -1941,7 +1944,7 @@ function openNote(id) {
   const tailIsText = blocks.length && blocks[blocks.length - 1].t === 'text';
   const fixed = tailIsText ? blocks.slice(0, -1) : blocks;
   const tail = tailIsText ? blocks[blocks.length - 1].text : '';
-  NV = { r, id, fixed, origBlocks: JSON.stringify(blocks), origTail: tail, undo: [], redo: [], last: '', lastAt: 0 };
+  NV = { r, id, fixed, origBlocks: JSON.stringify(blocks), origTail: tail };
   const box = $('sheetNote'); box.textContent = '';
   const done = h('button', { text: 'done', onclick: () => closeNote() });
   box.append(h('div', { class: 'nq' }, h('div', { class: 'q', text: `“${hl.text}”` }), done));
@@ -1962,44 +1965,28 @@ function openNote(id) {
   const hint = blocks.length ? null : h('div', { class: 'nhint', text: 'Type, or speak with the keyboard’s microphone. With Apple Pencil, Scribble writes into the note.' });
   if (hint) body.append(hint);
   box.append(body);
-  const undo = h('button', { text: 'undo', onclick: () => noteStep(NV.undo, NV.redo) });
-  const redo = h('button', { text: 'redo', onclick: () => noteStep(NV.redo, NV.undo) });
-  box.append(h('div', { class: 'nbar' }, undo, redo));
-  Object.assign(NV, { ta, body, undoBtn: undo, redoBtn: redo, hint });
-  const grow = () => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; if (NV && NV.hint) NV.hint.hidden = !!ta.value; };
-  NV.grow = grow;
-  // NOTE-04: one step per run of letters under 3 s apart, per word, space, return or deletion
-  ta.addEventListener('beforeinput', e => {
-    if (e.inputType === 'historyUndo' || e.inputType === 'historyRedo') { e.preventDefault(); noteStep(e.inputType === 'historyUndo' ? NV.undo : NV.redo, e.inputType === 'historyUndo' ? NV.redo : NV.undo); return; }
-    const single = e.inputType === 'insertText' && e.data && e.data.length === 1 && e.data !== ' ';
-    noteMark(single ? 'type' : e.inputType.startsWith('delete') ? 'del' : 'word');
-  });
+  Object.assign(NV, { ta, body, hint });
+  /* The field is left as plain as it can be so the system keyboard behaves as
+     it does anywhere else (double-space full stop, suggestions, its own undo):
+     no beforeinput handler, nothing written back to the field, and its height
+     only touched when a line is added or text is taken away. */
+  let lastLen = ta.value.length;
+  const grow = () => {
+    if (ta.value.length < lastLen) ta.style.height = 'auto';
+    lastLen = ta.value.length;
+    if (ta.scrollHeight > ta.clientHeight) ta.style.height = ta.scrollHeight + 'px';
+    if (NV && NV.hint) NV.hint.hidden = !!ta.value;
+  };
   // writing at the end: scroll only as far as brings the last line into view, never past it
-  const showEnd = () => { const need = ta.offsetTop + ta.offsetHeight - body.clientHeight + (NV && NV.kb ? 96 : 28);   /* the keyboard's own bar floats over the foot of the sheet */ if (body.scrollTop < need) body.scrollTop = need; };
-  ta.addEventListener('input', () => { grow(); syncUndo(); if (ta.selectionStart === ta.value.length) showEnd(); });
-  ta.addEventListener('keydown', e => {
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeNote(); }
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? noteStep(NV.redo, NV.undo) : noteStep(NV.undo, NV.redo); }
-  });
+  const showEnd = () => { const need = ta.offsetTop + ta.offsetHeight - body.clientHeight + (NV && NV.kb ? 96 : 28); if (body.scrollTop < need) body.scrollTop = need; };
+  ta.addEventListener('input', () => { grow(); if (ta.selectionStart === ta.value.length) showEnd(); });
+  ta.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeNote(); } });
   $('backdrop').hidden = false; box.hidden = false;      // not openSheet: that would close (and save) this note
   fitKeyboard();
-  grow(); syncUndo();
+  grow();
   body.scrollTop = Math.max(0, ta.offsetTop + ta.offsetHeight - body.clientHeight + 48);   // the end in view, the start where it fits
   if (!blocks.length) ta.focus();
 }
-function noteMark(kind) {
-  const run = kind === 'type' && NV.last === 'type' && Date.now() - NV.lastAt < 3000;
-  NV.last = kind; NV.lastAt = Date.now();
-  if (run) return;
-  NV.undo.push(NV.ta.value); if (NV.undo.length > 200) NV.undo.shift();
-  NV.redo = [];
-}
-function noteStep(from, to) {
-  if (!NV || !from.length) return;
-  to.push(NV.ta.value); NV.ta.value = from.pop(); NV.last = '';
-  NV.grow(); syncUndo();
-}
-function syncUndo() { if (NV) { NV.undoBtn.disabled = !NV.undo.length; NV.redoBtn.disabled = !NV.redo.length; } }
 function closeNote() {
   const v = NV; NV = null;
   $('sheetNote').hidden = true; $('backdrop').hidden = true;
@@ -2033,8 +2020,10 @@ function saveNote(v) {                   // NOTE-08: only if it changed; whole h
 }
 function fitKeyboard() {                 // keep the note above the on-screen keyboard
   const vv = window.visualViewport, box = $('sheetNote');
-  if (!vv || box.hidden) return;
+  if (!vv) return;
   const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+  $('sheetAdd').style.bottom = kb + 'px';
+  if (box.hidden) return;
   box.style.bottom = kb + 'px';
   if (NV) NV.kb = kb > 0;
   box.style.height = kb ? Math.max(220, vv.height * 0.92) + 'px' : '';
@@ -2200,7 +2189,7 @@ function closePicture() { $('picView').hidden = true; $('picImg').src = ''; }
 function openSheet(el) { closeSheets(); $('backdrop').hidden = false; el.hidden = false; }
 function closeSheets() {
   if (NV) closeNote();                  // closing the note view saves it (NOTE-01)
-  $('backdrop').hidden = true; for (const id of ['sheetAa', 'sheetToc', 'sheetMenu', 'sheetNote', 'sheetAgent']) $(id).hidden = true;
+  $('backdrop').hidden = true; for (const id of ['sheetAa', 'sheetToc', 'sheetMenu', 'sheetAdd', 'sheetNote', 'sheetAgent']) $(id).hidden = true;
 }
 
 /* READ-05 the document menu: the Kobo's rows, in its order */
@@ -2574,18 +2563,43 @@ function weatherEl(b) {
   return box;
 }
 
-/* add a book: the raw .epub bytes are the request body */
-$('fileEpub').addEventListener('change', async e => {
+/* Add: a link (the server decides whether it is something to read or to
+   listen to) or a file (EPUB or PDF). */
+function openAdd() {
+  const box = $('sheetAdd'); box.textContent = '';
+  sheetHead(box, 'Add');
+  const inp = h('input', { type: 'url', inputmode: 'url', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', placeholder: 'Paste a link', 'aria-label': 'Link' });
+  const goBtn = h('button', { class: 'btn fill', text: 'Add' });
+  const send = async () => {
+    let url = inp.value.trim(); if (!url) return inp.focus();
+    if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+    goBtn.disabled = true; goBtn.textContent = 'Adding…';
+    try { added(await api('/api/add', { method: 'POST', headers: JSON_H, body: JSON.stringify({ url }) })); }
+    catch (err) { goBtn.disabled = false; goBtn.textContent = 'Add'; toast('Not added: ' + err.message, null, null, 7000); }
+  };
+  goBtn.onclick = send; inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); send(); } });
+  box.append(h('div', { class: 'addrow' }, inp, goBtn),
+    h('button', { class: 'btn addfile', text: 'Choose a file (EPUB or PDF)', onclick: () => $('fileAdd').click() }),
+    h('div', { class: 'note', text: 'Articles go to your reading list. Video and podcast links go to Listen Later as audio.' }));
+  openSheet(box);
+}
+async function added(j) {
+  closeSheets();
+  if (j.went === 'audio') return toast('Sent to Listen Later as audio.', null, null, 5000);
+  if (j.went === 'instapaper') return toast('That page could not be read here, so it was sent to Instapaper. It arrives on the next sync.', null, null, 8000);
+  if (j.duplicate_of) toast(`Already in your reading list: “${j.title || 'that one'}”`);
+  else if (j.status === 'pending') toast(`Converting “${j.title || 'the PDF'}”. It appears in the list when it is ready.`, null, null, 7000);
+  else toast(`Added “${j.title}”` + (j.words ? ` (${j.words.toLocaleString()} words)` : ''));
+  P.status = 'todo'; P.kind = ''; P.len = ''; P.order = 'new'; savePrefs();
+  await loadLibrary();
+  SCROLL['#/reading/list'] = 0; go('#/reading/list');
+}
+$('fileAdd').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = '';
   if (!f) return;
-  toast(`Importing “${f.name}”…`, null, null, 60000);
-  try {
-    const j = await api('/api/kobo/upload', { method: 'POST', headers: { 'Content-Type': 'application/epub+zip' }, body: f });
-    toast(`Added “${j.title}” (${(j.words || 0).toLocaleString()} words)`);
-    P.status = 'todo'; P.kind = ''; P.len = ''; P.order = 'new'; savePrefs();
-    await loadLibrary();
-    SCROLL['#/reading/list'] = 0; go('#/reading/list');
-  } catch (err) { toast('Import failed: ' + err.message, null, null, 7000); }
+  closeSheets(); toast(`Importing “${f.name}”…`, null, null, 60000);
+  try { const fd = new FormData(); fd.append('file', f, f.name); await added(await api('/api/add', { method: 'POST', body: fd })); }
+  catch (err) { toast('Import failed: ' + err.message, null, null, 7000); }
 });
 
 /* router (NAV-01, NAV-02): every level is a URL, so the browser's back
