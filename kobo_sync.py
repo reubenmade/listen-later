@@ -629,9 +629,20 @@ def agent_feedback():
 @require_device
 def annotations():
     article_id = request.args.get('article')
+    # ?kinds=highlight,note: every live row of those kinds, uncapped, marked
+    # "complete" so a client can treat a row it holds but does not see here as
+    # removed (the capped listing cannot tell removed from beyond the cap).
+    kinds_arg = request.args.get('kinds')
+    kinds = [k.strip() for k in (kinds_arg or '').split(',') if k.strip()]
     conn = _db.get_connection()
     cur = conn.cursor()
-    if article_id:
+    if kinds_arg is not None:
+        marks = ','.join('?' * len(kinds)) or "''"
+        where, args = f'deleted = 0 AND kind IN ({marks})', list(kinds)
+        if article_id:
+            where, args = where + ' AND article_id = ?', args + [article_id]
+        cur.execute(f'SELECT * FROM kobo_annotations WHERE {where} ORDER BY updated_at DESC', args)
+    elif article_id:
         cur.execute('SELECT * FROM kobo_annotations WHERE article_id = ? AND deleted = 0 ORDER BY created_at', (article_id,))
     else:
         cur.execute('SELECT * FROM kobo_annotations WHERE deleted = 0 ORDER BY updated_at DESC LIMIT 500')
@@ -641,6 +652,8 @@ def annotations():
             'updated_at': r['updated_at'], 'data': json.loads(r['data']),
             'author': r['author'] or 'user', 'parent_id': r['parent_id']} for r in cur.fetchall()]
     conn.close()
+    if kinds_arg is not None:
+        return jsonify({'annotations': out, 'complete': True})
     return jsonify({'annotations': out})
 
 
