@@ -384,7 +384,7 @@ mark.hl.noted::after { content: "*"; display: inline-block; width: 0; line-heigh
     <div class="top"><h1>Statistics</h1></div>
     <div class="scroll"><div class="stats" id="statsBody"></div></div>
   </div>
-  <input type="file" id="fileAdd" accept=".epub,.pdf,application/epub+zip,application/pdf" hidden>
+  <input type="file" id="fileAdd" accept=".epub,.pdf,.mobi,.azw,.azw3,.prc,.fb2,.docx,.odt,.rtf,.html,.htm,.md,.txt,application/epub+zip,application/pdf" hidden>
   <nav class="tabs">
     <button id="tabToday"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Today</button>
     <button id="tabReading"><svg class="i" viewBox="0 0 24 24"><path d="M4 5h6a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H4zM20 5h-6a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h6z"/></svg>Reading</button>
@@ -2564,7 +2564,7 @@ function weatherEl(b) {
 }
 
 /* Add: a link (the server decides whether it is something to read or to
-   listen to) or a file (EPUB or PDF). */
+   listen to) or a file (a book or document: EPUB, PDF, Kindle, Word and more). */
 function openAdd() {
   const box = $('sheetAdd'); box.textContent = '';
   sheetHead(box, 'Add');
@@ -2579,7 +2579,7 @@ function openAdd() {
   };
   goBtn.onclick = send; inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); send(); } });
   box.append(h('div', { class: 'addrow' }, inp, goBtn),
-    h('button', { class: 'btn addfile', text: 'Choose a file (EPUB or PDF)', onclick: () => $('fileAdd').click() }),
+    h('button', { class: 'btn addfile', text: 'Choose a file (EPUB, PDF, Kindle, Word…)', onclick: () => $('fileAdd').click() }),
     h('div', { class: 'note', text: 'Articles go to your reading list. Video and podcast links go to Listen Later as audio.' }));
   openSheet(box);
 }

@@ -341,6 +341,9 @@ def add(principal, url=None, text=None, markdown=None, file_base64=None, filenam
                 return _duplicate_result(dup)
             final, ctype, data = ingest.safe_get(url, refuse_media=True) if media_gate else ingest.safe_get(url)
             what = ingest.guess_kind(final, ctype, data)
+            import formats
+            if what == 'html' and formats.kind_of(data, final.split('?')[0]) in ('mobi', 'fb2', 'docx', 'odt', 'rtf'):
+                what, filename = 'file', final.split('?')[0]     # a link straight to a book or document file
         else:
             import base64
             try:
@@ -349,9 +352,10 @@ def add(principal, url=None, text=None, markdown=None, file_base64=None, filenam
                 raise Invalid('file_base64 is not base64')
             if not data:
                 raise Invalid('the file is empty')
-            what = ingest.guess_kind(filename or '', '', data)
-            if what == 'html':
-                raise Invalid('a file must be a PDF or an EPUB (send text or markdown for anything else)')
+            import formats
+            what = formats.kind_of(data, filename or '')
+            if what not in ('pdf', 'epub'):
+                what = 'file'                                    # every other kind: formats.py reads it or says why not
         if what == 'pdf':
             pdf_bytes = data
             title = title or (os.path.splitext(os.path.basename(filename or ''))[0].replace('_', ' ').replace('-', ' ')
@@ -363,6 +367,13 @@ def add(principal, url=None, text=None, markdown=None, file_base64=None, filenam
             except Exception as e:
                 raise Invalid(f'not a readable EPUB: {e}')
             title, author, book = title or t, author or a, True
+        elif what == 'file':
+            try:
+                out = formats.to_html(data, filename or '')
+            except formats.Unreadable as e:
+                raise Invalid(str(e))
+            html, book = out['html'], out['book']
+            title, author = title or out['title'], author or out['author']
         else:
             t, html = ingest.extract_page(data, url)
             if media_gate and ingest.looks_like_media(data, html):

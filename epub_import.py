@@ -137,26 +137,7 @@ def epub_to_html(data):
                 img.replace_with(new)
             else:
                 img.decompose()
-        # Links inside the book (a note's number to its note, and back) are
-        # kept, as attributes that survive the chapters being joined into one
-        # document: data-anchor="<file>#<id>" on every place a link can land,
-        # data-ref="<file>#<id>" on every link to one. kobo_sync.html_to_blocks
-        # turns them into block.refs. The text is exactly what it would be
-        # with the links removed. Links out of the book are dropped.
-        for el in body.find_all(id=True):
-            el['data-anchor'] = path + '#' + el['id']
-        for a in body.find_all('a'):
-            if a.get('name') and not a.get('data-anchor'):
-                a['data-anchor'] = path + '#' + a['name']
-            href = (a.get('href') or '').strip()
-            keep = {'data-anchor': a['data-anchor']} if a.get('data-anchor') else {}
-            if '#' in href and not re.match(r'^[a-z][a-z0-9+.\-]*:', href, re.I):
-                target = resolve(path, href) if href.split('#')[0] else path
-                keep['data-ref'] = target + '#' + unquote(href.split('#', 1)[1])
-            if keep:
-                a.attrs = keep
-            else:
-                a.unwrap()
+        keep_links(body, path, lambda href: resolve(path, href))
         label = labels.get(path)
         if label and not body.find(['h1', 'h2', 'h3']):
             heading = doc.new_tag('h2')
@@ -171,3 +152,28 @@ def epub_to_html(data):
     html = '<html><head><meta charset="utf-8"><title>%s</title></head><body>%s</body></html>' % (
         title.replace('<', '&lt;'), '\n'.join(parts))
     return title, author, html
+
+
+def keep_links(body, path, resolve=None):
+    """Keep a document's internal links through conversion. A note's number
+    links to its note (and back); those links are kept as attributes that
+    survive chapters being joined into one document: data-anchor="<file>#<id>"
+    on every place a link can land, data-ref="<file>#<id>" on every link to
+    one. kobo_sync.html_to_blocks turns them into block.refs. The text is
+    exactly what it would be with the links removed. Links out of the
+    document are dropped (unwrapped). `resolve` maps a relative href to the
+    path of the file it names (None: everything is this one file)."""
+    for el in body.find_all(id=True):
+        el['data-anchor'] = path + '#' + el['id']
+    for a in body.find_all('a'):
+        if a.get('name') and not a.get('data-anchor'):
+            a['data-anchor'] = path + '#' + a['name']
+        href = (a.get('href') or '').strip()
+        keep = {'data-anchor': a['data-anchor']} if a.get('data-anchor') else {}
+        if '#' in href and not re.match(r'^[a-z][a-z0-9+.\-]*:', href, re.I):
+            target = resolve(href) if (resolve and href.split('#')[0]) else path
+            keep['data-ref'] = (target or path) + '#' + unquote(href.split('#', 1)[1])
+        if keep:
+            a.attrs = keep
+        else:
+            a.unwrap()

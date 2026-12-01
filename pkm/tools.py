@@ -159,7 +159,8 @@ TOOLS = [
          read_only=True, title='Read a document'),
     Tool('document_add', 'documents:write', 'Send the owner something to read. Give exactly one of: url (a web page, '
          'PDF or EPUB link), markdown, text (plain paragraphs separated by blank lines), or file_base64 + filename '
-         '(a PDF or EPUB). PDFs convert in the background (status "pending", then "ready"). If it is already in the '
+         '(a book or document file: EPUB, PDF, Kindle MOBI/AZW3, FB2, Word .docx, OpenDocument .odt, RTF, HTML, '
+         'Markdown or plain text; a copy-protected file is refused with the reason). PDFs convert in the background (status "pending", then "ready"). If it is already in the '
          'library nothing is added and duplicate_of names the existing id. `note` is shown with it: say why you are '
          'sending it. Add ttl or expires_at only for things that go stale: it is archived at expiry unless the '
          'owner engages with it first.',

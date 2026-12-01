@@ -63,8 +63,11 @@ def test_add_endpoint(app_module, client, monkeypatch):
     r = client.post('/api/add', json={'url': 'https://tides.example/thrice'})
     assert r.status_code == 200 and r.get_json()['went'] == 'reading'
     assert client.post('/api/add', json={'url': 'ftp://x'}).status_code == 400
-    r = client.post('/api/add', data={'file': (io.BytesIO(b'hello'), 'notes.txt')}, content_type='multipart/form-data')
+    r = client.post('/api/add', data={'file': (io.BytesIO(b'\x00\x01\x02'), 'thing.bin')}, content_type='multipart/form-data')
     assert r.status_code == 400
+    r = client.post('/api/add', data={'file': (io.BytesIO(b'A note to self, long enough to keep.\n\nSecond paragraph.'), 'notes.txt')},
+                    content_type='multipart/form-data')
+    assert r.status_code == 200 and r.get_json()['went'] == 'reading'      # plain text is a document too
 
 
 def test_scratchpad_from_the_device(app_module, client, device_headers, agent):

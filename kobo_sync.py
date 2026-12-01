@@ -713,18 +713,31 @@ def ink_image(annotation_id):
 @bp.route('/api/kobo/upload', methods=['POST'])
 @require_device
 def upload():
-    """Add a book. Body = the raw .epub bytes (or multipart field "file").
-    ?replace=<id> re-imports over an existing book instead of adding one."""
+    """Add a book. Body = the raw file (or multipart field "file"; ?name= or
+    the field's filename helps tell what it is): EPUB, or anything formats.py
+    reads (Kindle MOBI/AZW3, FB2, Word, OpenDocument, RTF, HTML, Markdown,
+    text). ?replace=<id> re-imports over an existing book instead of adding one."""
     import epub_import
+    import formats
     f = request.files.get('file')
     data = f.read() if f else request.get_data()
+    name = (f.filename if f else '') or request.args.get('name', '')
     if not data:
         return jsonify({'error': 'empty upload'}), 400
     try:
-        title, author, html = epub_import.epub_to_html(data)
+        kind = formats.kind_of(data, name)
+        if kind == 'pdf':
+            return jsonify({'error': 'send a PDF through the Add sheet or the agent API, where it is converted'}), 400
+        if kind == 'epub' or kind is None:
+            title, author, html = epub_import.epub_to_html(data)
+        else:
+            out = formats.to_html(data, name)
+            title, author, html = out['title'], out['author'], out['html']
+    except formats.Unreadable as e:
+        return jsonify({'error': str(e)}), 400
     except Exception as e:
-        logger.error(f'kobo: epub import failed: {e}')
-        return jsonify({'error': f'not a readable EPUB: {e}'}), 400
+        logger.error(f'kobo: book import failed: {e}')
+        return jsonify({'error': f'not a readable book file: {e}'}), 400
     replace = request.args.get('replace')
     if replace and _row(replace):
         # Re-import over an existing book (a better conversion): same id, so

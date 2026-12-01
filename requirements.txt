@@ -13,3 +13,6 @@ faster-whisper>=1.0.0
 PyMuPDF>=1.24.0
 anthropic>=2.14.0
 tzdata
+mobi>=0.3.3
+mammoth>=1.6.0
+striprtf>=0.0.26

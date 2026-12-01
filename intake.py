@@ -50,7 +50,7 @@ def add_link(db, url, want=None):
 
 
 def add_file(data, filename):
-    """An EPUB or a PDF, into the reading list."""
+    """A book or document file (anything formats.py reads), into the reading list."""
     if not data:
         raise ingest.Invalid('the file is empty')
     d = documents.add(principals.owner('web'), file_base64=base64.b64encode(data).decode(), filename=filename or '')

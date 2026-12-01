@@ -41,4 +41,4 @@ def test_exactly_one_source(app_module, agent):
     with pytest.raises(Invalid):
         documents.add(p, text='a', markdown='b')
     with pytest.raises(Invalid):
-        documents.add(p, file_base64='aGVsbG8=', filename='x.txt')
+        documents.add(p, file_base64='AAECAwQ=', filename='x.bin')     # not a kind of document anything reads
