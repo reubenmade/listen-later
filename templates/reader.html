@@ -1772,7 +1772,7 @@ function removeHighlight(id) {
 /* the colour row that appears after a highlight is made: change it, or undo */
 let pickerT = 0;
 function showPicker(hl, fresh) {
-  const p = $('picker'); p.textContent = '';
+  const p = $('picker'); p.textContent = ''; p.classList.remove('forsel');
   for (const c of HL_COLORS) {
     const b = h('button', { class: 'dot' + (hl.color === c ? ' on' : ''), 'aria-label': 'Highlight ' + c, title: c }, h('i', { class: 'c-' + c }));
     pickerAction(b, () => { hidePicker(); recolour(hl.id, c); });
@@ -1797,11 +1797,13 @@ function pickerAction(btn, fn) {
   btn.addEventListener('touchend', run);
   btn.addEventListener('click', run);
 }
-function hidePicker() { clearTimeout(pickerT); $('picker').hidden = true; }
+function hidePicker() { clearTimeout(pickerT); $('picker').hidden = true; $('picker').classList.remove('forsel'); }
 
-/* Finger (and mouse): native selection; once it has settled and nothing is
-   touching the screen, it becomes a highlight in the last colour used. */
-let touching = 0, selT = 0, lastSel = 0;
+/* Finger (and mouse): the selection stays the system's own, so iOS offers
+   Copy, Look Up and Translate on it. Once it has settled, a "Highlight"
+   button appears at the foot of the page; the words are remembered because a
+   tap on the button can clear the selection before the button hears of it. */
+let touching = 0, selT = 0, lastSel = 0, selWords = null;
 document.addEventListener('touchstart', e => { touching = e.touches.length; }, { passive: true, capture: true });
 document.addEventListener('touchend', e => { touching = e.touches.length; armSel(); }, { passive: true, capture: true });
 document.addEventListener('touchcancel', e => { touching = e.touches.length; }, { passive: true, capture: true });
@@ -1816,17 +1818,31 @@ function selectionWords() {
   if (a == null || z == null || z < a) return null;
   return [clamp(a, 0, R.doc.total - 1), clamp(z, 0, R.doc.total - 1)];
 }
-function armSel() { clearTimeout(selT); selT = setTimeout(commitSel, 900); }
-function commitSel() {
+function armSel() { clearTimeout(selT); selT = setTimeout(offerSel, 250); }
+function offerSel() {
   if (pen || touching || !$('sheetNote').hidden) return;
-  const w = selectionWords(); if (!w) return;
-  window.getSelection().removeAllRanges(); lastSel = Date.now();
-  createHighlight(w[0], w[1]);
+  const w = selectionWords();
+  if (!w) {                                              // the selection has gone: take the button away
+    if (selWords) { selWords = null; lastSel = Date.now(); if ($('picker').classList.contains('forsel')) hidePicker(); }
+    return;
+  }
+  selWords = w;
+  const p = $('picker'); p.textContent = ''; p.classList.add('forsel');
+  const b = h('button', { class: 'del', text: 'Highlight' });
+  pickerAction(b, () => {
+    const w = selWords; selWords = null; hidePicker(); if (!w) return;
+    window.getSelection().removeAllRanges(); lastSel = Date.now();
+    createHighlight(w[0], w[1]);
+  });
+  p.append(b); clearTimeout(pickerT); p.hidden = false;
 }
 document.addEventListener('selectionchange', () => {
   if (!R || pen) return;
   const sel = window.getSelection();
-  if (sel && !sel.isCollapsed && sel.rangeCount && flow.contains(sel.getRangeAt(0).commonAncestorContainer)) { lastSel = Date.now(); hidePicker(); armSel(); }
+  if (sel && !sel.isCollapsed && sel.rangeCount && flow.contains(sel.getRangeAt(0).commonAncestorContainer)) {
+    lastSel = Date.now(); if (!$('picker').classList.contains('forsel')) hidePicker();
+  }
+  armSel();
 });
 
 /* Apple Pencil (pointer type "pen"): a stroke that starts on a word highlights
