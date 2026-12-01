@@ -631,11 +631,12 @@ func (p *Pager) Key(a *App, e KeyEvent) {
 		p.down[e.Code] = wallNow()
 		return
 	}
-	held := time.Duration(0)
-	if at, ok := p.down[e.Code]; ok {
-		held = time.Since(at)
-		delete(p.down, e.Code)
+	at, ok := p.down[e.Code]
+	if !ok {
+		return // the hold already acted (Tick), or the press was never seen
 	}
+	held := time.Since(at)
+	delete(p.down, e.Code)
 	if held >= longPress {
 		p.ascend(a)
 		return
@@ -647,8 +648,18 @@ func (p *Pager) Key(a *App, e KeyEvent) {
 	}
 }
 
-// Tick: time passing with nothing touched (a finger held on a word).
+// Tick: time passing with nothing touched (a finger held on a word, a page
+// button held down).
 func (p *Pager) Tick(a *App) {
+	// A page button held long enough goes up a level then and there — not
+	// when it is let go, which made the hold feel like nothing had happened.
+	for code, at := range p.down {
+		if time.Since(at) >= longPress {
+			delete(p.down, code) // its release now does nothing
+			p.ascend(a)
+			return
+		}
+	}
 	if t := p.top(); t.Kind == LvlArticle {
 		t.Art.Tick(a)
 	}

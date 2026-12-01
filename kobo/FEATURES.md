@@ -170,7 +170,9 @@ opens on Today.
 document. A tap on a row goes one level in. Coming back out one level, by any
 of these:
 
-- holding either page button for at least 550 ms and releasing it;
+- holding either page button for 550 ms: it goes up at that moment, while
+  the button is still down (since 2026-12-02; before, on release), and the
+  release then does nothing;
 - tapping the boxed back chevron at the left of a list's title (on every
   grouping, list and "Review to drop" screen);
 - pressing "back" (the previous-page button, or a finger swipe to the right)

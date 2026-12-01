@@ -92,10 +92,18 @@ func main() {
 		a.DispatchKey(KeyEvent{Code: code, Press: true})
 		a.DispatchKey(KeyEvent{Code: code, Press: false})
 	}
-	hold := func(code int) { // long press = ascend
+	hold := func(code int) { // long press = ascend, while the button is still down
+		depth := len(pg.levels)
 		a.DispatchKey(KeyEvent{Code: code, Press: true})
 		time.Sleep(longPress + 80*time.Millisecond)
+		a.Tick()
+		if len(pg.levels) != max(depth-1, 1) {
+			log.Printf("sim: FAIL a held page button did not go up before it was released (depth %d -> %d)", depth, len(pg.levels))
+		}
 		a.DispatchKey(KeyEvent{Code: code, Press: false})
+		if len(pg.levels) != max(depth-1, 1) {
+			log.Printf("sim: FAIL releasing a held page button acted a second time")
+		}
 	}
 	const prevBtn, nextBtn = 193, 194
 
