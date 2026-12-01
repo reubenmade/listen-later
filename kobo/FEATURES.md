@@ -1288,7 +1288,10 @@ offers only `done`).
 empty), up to nine lines. Any kind the client does not recognise is drawn the
 same way.
 
-**Applies to.** Every client. **Web today.** *Has.*
+**Applies to.** Every client. **Web today.** *Has, shorter.* Four lines, then
+"More" (a tap on the text or the word opens the rest in place; "Less" closes
+it), because a phone screen is far shorter than the Kobo's page. A card title
+that only repeats the date in the page heading is not drawn.
 
 ### FEED-04 List
 
