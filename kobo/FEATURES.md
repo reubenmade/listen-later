@@ -865,7 +865,7 @@ lays out two columns per page on a landscape iPad).
 
 ---
 
-## 5. Highlights
+## 5. Highlights, and looking words up
 
 ### HL-01 Making a highlight
 
@@ -885,6 +885,15 @@ tap; a hold that turned into a selection never turns the page. A hold-and-lift
 on a word inside an existing highlight opens its note (HL-05). The note is then
 typed or swiped on the keyboard (NOTE-02), so highlighting and noting need no
 pen.
+
+**One exception (changed 2026-12-01):** a finger hold lifted on the **same
+single word** it started on — it never dragged onto another word — on a word
+that is **not already highlighted** opens the lookup card for that word
+(LOOK-01) instead of highlighting it; the card's "Highlight" button then makes
+exactly the highlight the hold would have made (same colour rule, same
+merging). A finger drag over two or more words still highlights at once, and
+the pen's side-button stroke is unchanged in every case (a side-button tap on
+one word still highlights that word).
 
 The intent: highlighting is one quick gesture with no decision in it; colour
 and notes come later, by tapping the highlight.
@@ -1004,6 +1013,103 @@ rows of every kind without `complete`, and then nothing is removed.
 it, when the tab returns, and before every change to a highlight; a highlight
 the server no longer returns leaves the view.
 
+### LOOK-01 Looking a word up: the dictionary card
+
+*Added 2026-12-01.*
+
+**Behaviour.** A finger held on one word and lifted there (HL-01's exception)
+opens the **lookup card**: a sheet half the screen tall, at the bottom, or at
+the top when the word is in the lower half of the screen, so the word — kept
+inverted while the card is open — stays visible. The card shows:
+
+- the headword large (the dictionary's form: "inspect" for "inspecting",
+  "run" for "ran"), with "close" at the right;
+- under it, small and grey, "Dictionary", or "Dictionary · for “<the word as
+  on the page>”" when the headword differs from it;
+- the definitions: each part of speech in bold ("noun", "verb", …), its senses
+  numbered with the commonest first, each sense's examples in italics under
+  it, and "also: <synonyms>" in italics; wrapped lines hang under the number;
+- along the bottom "Highlight" (black), "Wikipedia" (LOOK-02) and, only when
+  the definitions run past one card, "prev" / "next" with "<page> / <pages>"
+  beside them (a page arrow with nowhere to go is greyed). Pages are whole:
+  a sense is not split across two unless it is taller than a page. Nothing
+  scrolls.
+
+When the dictionaries have nothing the body reads "No entry for “<word>”."
+(and "No dictionary on this device yet (it goes in the app’s dict folder)."
+when there is none at all); "Wikipedia" is still offered. "Highlight"
+highlights the word (HL-01) and closes the card; "close", or a tap outside the
+card, closes it and leaves the page as it was.
+
+The lookup strips quotes, brackets, punctuation and a possessive ("’s") from
+the word, then tries, in every dictionary, the headword exactly, then
+ignoring case, then as a listed variant (irregular forms: "ran", "children",
+"geese"), then simple English de-inflections of the last word (plural -s,
+-es, -ies; -ed, -ied; -ing; -er, -est; a doubled consonant or dropped e
+undone). Phrases the dictionary lists ("black hole") are found whole.
+
+**Dictionaries.** Every unencrypted dictionary in Kobo's "dicthtml" format in
+`.adds/listenlater/dict/` on the device. The one that ships is generated from
+WordNet 3.1 by `app/tools/mkdict` (147,478 headwords, 8.2 MB; not committed,
+pushed by `app/deploy.files`); WordNet's licence is in
+`app/tools/mkdict/WORDNET-LICENSE` and inside the zip. The stock Kobo
+dictionaries are encrypted and are skipped, never read.
+
+**Data.** None: nothing is sent or stored. The highlight from "Highlight" is
+HL-01's `add`.
+
+**Applies to.** Touch equivalent needed. **Suggested web equivalent:** the
+system's own Look Up on the selection (iOS and macOS have one).
+
+**Web today.** *Partly*, by the system: a finger selection keeps iOS's Copy /
+Look Up / Translate menu (HL-01).
+
+**Screens.** `reader-lookup.png`.
+
+### LOOK-02 Wikipedia from the lookup card
+
+*Added 2026-12-01.*
+
+**Behaviour.** "Wikipedia" on the lookup card switches its body to
+Wikipedia's summary of the word or phrase; the button becomes "Dictionary",
+which switches back (each view keeps its own page). While it loads the body
+reads "Looking on Wikipedia… (Wi-Fi takes a few seconds)" — the radio is
+normally off (DEV-02), so it is raised for the fetch and the Wi-Fi policy
+drops it again afterwards. Then: the article's title in bold, its one-line
+description in italics, and the lead extract, paged with "prev" / "next" like
+the definitions. Failures are one plain line: "Wikipedia has no article for
+“<word>”." or "Couldn’t reach Wikipedia: <reason>" (tapping "Wikipedia" again
+after the latter retries).
+
+**Data.** `GET https://en.wikipedia.org/w/rest.php/v1/search/page?q=<word>&limit=1`
+to resolve a title (`pages[0].key`), then
+`GET https://en.wikipedia.org/api/rest_v1/page/summary/<key>` (`title`,
+`description`, `extract`), with the User-Agent `reubenOS-reader/1.0`. Nothing
+is stored or sent to the listen-later server.
+
+**Applies to.** Touch equivalent needed (the web has the system's Look Up,
+which includes Wikipedia on iOS).
+
+**Web today.** *Partly*, by the system's Look Up.
+
+**Screens.** `reader-lookup-wikipedia.png`.
+
+### LOOK-03 Looking up a highlight from its note
+
+*Added 2026-12-01.*
+
+**Behaviour.** The note view (NOTE-01) of a highlight of one to five words
+has "look up" in its colour row, just after the colour squares. It opens the
+lookup card (LOOK-01) for the highlighted words, without "Highlight"; closing
+the card goes back to the note, as it was (the note is saved first).
+
+**Applies to.** Touch equivalent needed (as LOOK-01).
+
+**Web today.** *Missing* (the web's system Look Up works on a selection, not
+from the note view).
+
+**Screens.** `note-lookup.png`.
+
 ---
 
 ## 6. Notes on highlights
@@ -1022,7 +1128,8 @@ bottom 80 % of the screen, above which the page stays visible:
 - a row of five colour squares; the highlight's colour has a heavy border; a
   tap recolours the highlight at once (and makes it the last-used colour,
   HL-03); "remove highlight" at the right of that row (replaced by the
-  microphone's status while dictating, NOTE-07);
+  microphone's status while dictating, NOTE-07); for a highlight of one to
+  five words, "look up" just after the squares (LOOK-03);
 - a hairline, then the note itself in the reader's body face;
 - at the bottom, a bar of buttons: at the left "return", "space", ".", "del"
   (hidden while the keyboard is out, which has the same keys); at the right,
@@ -1657,6 +1764,7 @@ What the web reader still lacks or does differently, most important first.
 | 5 | Text setting details: subtitle-under-heading rule, book chapter page breaks. | READ-03 | Not needed |
 | 6 | **The scratchpad** is not shown or editable on the web. | DEV-10 | Exposes it read-only (`GET /api/kobo/scratchpad`); no way to write it from another client yet |
 | 7 | The list's "Oldest" and "Longest" orders. | LIST-12 | Not needed |
+| 8 | **Looking a word up** (dictionary card, Wikipedia, "look up" in a note): the web leaves it to the system's own Look Up on a selection (iOS, macOS), which covers the dictionary and Wikipedia; only the note view's "look up" has no equivalent. Kobo tier: build only if asked. | LOOK-01 … LOOK-03 | Not needed |
 
 ### Brought level on 2026-12-01
 
@@ -1822,6 +1930,9 @@ feed; regenerated by `docs/screens/update.sh`; 632 px wide (half size).
 | `reader-finger-highlight.png` | A highlight made by holding a finger on a word and dragging | HL-01 |
 | `scratchpad.png` | The scratchpad with the keyboard out | DEV-10 |
 | `keys-half-width.png` | The keyboard at half width, with its side and size controls | KEYS-01 |
+| `reader-lookup.png` | A finger hold on one word: the lookup card above it, the word inverted (the simulator's own small dictionary) | LOOK-01, HL-01 |
+| `reader-lookup-wikipedia.png` | The same card showing Wikipedia (a canned answer in the simulator) | LOOK-02 |
+| `note-lookup.png` | A one-word highlight's note view with "look up" | LOOK-03, NOTE-01 |
 
 Not available from the simulator today: Review to drop (no proposals in the
 sample data), the chapter list (the sample articles have no headings), the

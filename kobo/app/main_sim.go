@@ -28,6 +28,12 @@ func main() {
 	// device's data/ dir, or one filled by the sync test) instead of the mocks.
 	LoadReaderSettings(out + "/data")
 	LoadFooter(out + "/data")
+	// the lookup card's dictionary (<app>/dict) and a canned Wikipedia
+	os.RemoveAll(out + "/dict")
+	if err := simDictionary(out + "/dict/dicthtml-sim.zip"); err != nil {
+		log.Printf("sim: FAIL writing the sim dictionary: %v", err)
+	}
+	wikiFetch = simWikipedia
 	if lib := os.Getenv("KOBO_LIBRARY"); lib != "" {
 		LoadLibrary(lib, store)
 	}
@@ -262,6 +268,123 @@ func main() {
 			d.Snap("article-finger-highlight")
 		} else {
 			log.Printf("sim: FAIL no words found for the finger highlight")
+		}
+	}
+	// a finger held on one word and lifted there: the dictionary card, not a
+	// highlight; Wikipedia from the card; then "Highlight" makes the highlight
+	{
+		art := pg.top().Art
+		var w *pageWord
+		for i := range art.pages[art.cur].words {
+			if cleanQuery(art.pages[art.cur].words[i].S) == "inspecting" {
+				w = &art.pages[art.cur].words[i]
+			}
+		}
+		btn := func(m *LookupCard, label string) *Button {
+			for _, b := range m.btns {
+				if b.Label == label {
+					return b
+				}
+			}
+			log.Printf("sim: FAIL the lookup card has no %q button", label)
+			return &Button{}
+		}
+		if w == nil {
+			log.Printf("sim: FAIL no word to look up on the page")
+		} else {
+			n0 := len(store.Highlights)
+			x, y := mid(w.R)
+			a.Dispatch(Touch{Kind: TouchDown, X: x, Y: y})
+			time.Sleep(fingerHold + 40*time.Millisecond)
+			a.Tick()
+			a.Dispatch(Touch{Kind: TouchMove, X: x + 3, Y: y + 2}) // a tremble, not a drag
+			a.Dispatch(Touch{Kind: TouchUp, X: x + 3, Y: y + 2})
+			m, ok := a.modal.(*LookupCard)
+			switch {
+			case !ok:
+				log.Printf("sim: FAIL a hold on one word did not open the lookup card (modal %T)", a.modal)
+			case len(store.Highlights) != n0:
+				log.Printf("sim: FAIL a hold on one word made a highlight")
+			case len(m.entries) == 0 || m.entries[0].Head != "inspect":
+				log.Printf("sim: FAIL lookup of %q found %v", w.S, m.entries)
+			case art.selAnchor != w.Idx:
+				log.Printf("sim: FAIL the word is not kept selected under the card")
+			}
+			d.Snap("lookup-card")
+			if ok {
+				b := btn(m, "Wikipedia")
+				tap(mid(b.R))
+				if m.wiki == nil || !m.wiki.loading {
+					log.Printf("sim: FAIL Wikipedia did not start loading")
+				}
+				d.Snap("lookup-wiki-loading")
+				for i := 0; i < 200 && m.wiki != nil && m.wiki.loading; i++ {
+					time.Sleep(5 * time.Millisecond)
+					a.DrainAsync()
+				}
+				if m.wiki == nil || m.wiki.sum.Title != "Inspection" {
+					log.Printf("sim: FAIL Wikipedia summary not shown (%+v)", m.wiki)
+				}
+				d.Snap("lookup-wikipedia")
+				b = btn(m, "Highlight")
+				tap(mid(b.R))
+				hs := store.Highlights
+				if a.modal != nil || len(hs) != n0+1 || hs[len(hs)-1].Start != w.Idx || hs[len(hs)-1].End != w.Idx ||
+					hs[len(hs)-1].Color != hlPalette[lastHlColor].Name || art.selAnchor != -1 {
+					log.Printf("sim: FAIL Highlight on the card: modal %T, %d new highlights", a.modal, len(hs)-n0)
+				}
+				d.Snap("lookup-highlighted")
+			}
+			// the note view of that one-word highlight offers "look up" too
+			a.Dispatch(Touch{Kind: TouchDown, X: x, Y: y, Button: true, Pen: true})
+			a.Dispatch(Touch{Kind: TouchUp, X: x, Y: y, Button: true, Pen: true})
+			if nv, ok := a.modal.(*NoteView); ok {
+				var lu *Button
+				for _, b := range nv.btns {
+					if b.OnTap != nil && b.Label == "" && b.R.Min.X < a.W/2 && b.R.Min.Y > nv.rect.Min.Y+60 {
+						lu = b
+					}
+				}
+				d.Snap("note-lookup-control")
+				if lu == nil {
+					log.Printf("sim: FAIL the note view has no look up control")
+				} else {
+					tap(mid(lu.R))
+					m, ok := a.modal.(*LookupCard)
+					if !ok || m.highlight || len(m.entries) == 0 {
+						log.Printf("sim: FAIL look up from the note view (modal %T)", a.modal)
+					} else {
+						d.Snap("note-lookup")
+						tap(mid(btn(m, "close").R))
+						if a.modal != Modal(nv) {
+							log.Printf("sim: FAIL closing the card did not go back to the note (modal %T)", a.modal)
+						}
+					}
+				}
+				nv.close(a)
+			} else {
+				log.Printf("sim: FAIL side-button tap on the new highlight opened %T", a.modal)
+			}
+			// a long entry pages; a word the dictionary lacks says so
+			m = newLookupCard(a, "running")
+			a.ShowModal(m)
+			if m.pages < 2 {
+				log.Printf("sim: FAIL a long entry did not page (%d pages)", m.pages)
+			} else {
+				tap(mid(btn(m, "next").R))
+				if m.page[0] != 1 {
+					log.Printf("sim: FAIL next did not turn the card's page")
+				}
+				d.Snap("lookup-page-2")
+			}
+			m.close(a)
+			m = newLookupCard(a, "zyzzyva")
+			a.ShowModal(m)
+			if len(m.entries) != 0 {
+				log.Printf("sim: FAIL a made-up word was found")
+			}
+			d.Snap("lookup-none")
+			m.close(a)
 		}
 	}
 	scribble(1075, 560, 110, 50)

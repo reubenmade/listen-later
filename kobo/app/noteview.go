@@ -403,6 +403,19 @@ func (n *NoteView) drawHead(a *App, y int) int {
 	if n.mic.status != "" {
 		DrawStringTop(c, Small, fitText(Small, n.mic.status, a.W-noteM-x-20), x+10, y+8, 0)
 	} else {
+		// a word or a short phrase can be looked up (lookup.go); closing the
+		// card comes back here
+		if lookupable(n.h.Text) {
+			lu := "look up"
+			lx := x + 16
+			DrawStringTop(c, Small, lu, lx+18, y+8, 0)
+			n.btns = append(n.btns, &Button{R: image.Rect(lx, y-4, lx+Measure(Small, lu)+36, y+50), OnTap: func() {
+				n.save(a) // the note is safe whatever happens on the card
+				m := newLookupCard(a, n.h.Text)
+				m.onClose = func() { a.ShowModal(n) }
+				a.ShowModal(m)
+			}})
+		}
 		DrawStringTop(c, Small, rm, a.W-noteM-rw-18, y+8, 0)
 		n.btns = append(n.btns, &Button{R: image.Rect(a.W-noteM-rw-36, y-4, a.W-noteM, y+50), OnTap: func() {
 			n.mic.end()
