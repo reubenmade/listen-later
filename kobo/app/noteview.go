@@ -3,6 +3,8 @@ package main
 import (
 	"encoding/json"
 	"image"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -20,6 +22,7 @@ import (
 type NoteView struct {
 	art    *Article
 	h      Highlight
+	pad    bool // the scratchpad: the same editor, belonging to no highlight
 	blocks []NoteBlock
 	orig   string // the blocks as opened, to tell whether anything changed
 
@@ -44,6 +47,31 @@ type NoteView struct {
 	stroke [][2]int    // the stroke being drawn (screen coordinates)
 	dirty  image.Rectangle
 	flush  time.Time
+}
+
+// The scratchpad: one note of the device's own, reached from the control
+// center — somewhere to put a thought that is not about a passage. It is the
+// note editor with nothing above it. Kept in <data>/scratchpad.json and sent
+// to the server whole each time it changes, where agents can read its text.
+type scratchFile struct {
+	Blocks []NoteBlock `json:"blocks"`
+	Text   string      `json:"text"`
+	TS     string      `json:"ts"`
+}
+
+func scratchPath(s *Store) string { return filepath.Join(s.dir, "scratchpad.json") }
+
+func openScratchpad(a *App) {
+	n := &NoteView{pad: true, inkTop: map[int]int{}, follow: true}
+	var f scratchFile
+	if data, err := os.ReadFile(scratchPath(a.Store)); err == nil {
+		json.Unmarshal(data, &f)
+	}
+	n.blocks = f.Blocks
+	n.orig = n.encode()
+	n.rect = image.Rect(0, StatusBarH, a.W, a.H)
+	n.showKeys(a, true)
+	a.ShowModal(n)
 }
 
 func (s *Article) openNote(a *App, h Highlight) {
@@ -183,6 +211,15 @@ func (n *NoteView) save(a *App) {
 			strokes = append(strokes, b.Strokes...)
 		}
 	}
+	if n.pad {
+		f := scratchFile{Blocks: n.blocks, Text: strings.Join(texts, "\n\n"), TS: time.Now().UTC().Format(time.RFC3339)}
+		if data, err := json.Marshal(f); err == nil {
+			writeFileAtomic(scratchPath(a.Store), data)
+		}
+		a.Store.enqueueAny("scratchpad", "pad", f)
+		n.orig = n.encode()
+		return
+	}
 	// Text and Strokes are kept as well as Blocks: the server, the web
 	// reader and agents read the plain text.
 	switch {
@@ -255,43 +292,20 @@ func (n *NoteView) Render(a *App) {
 	HLine(c, 0, a.W, r.Min.Y, 5, 0)
 	y := r.Min.Y + 18
 
-	// what the note is about
-	quote := strings.Join(strings.Fields(n.h.Text), " ")
-	top := y
-	y = WrapDrawMax(c, Small, "“"+quote+"”", noteM+18, y, a.W-2*noteM-18-190, 60, 2)
-	FillRect(c, image.Rect(noteM, top+4, noteM+4, y-2), 0)
-	n.btns = []*Button{{R: image.Rect(a.W-noteM-160, r.Min.Y+14, a.W-noteM, r.Min.Y+78), Label: "done", Bold: true,
-		OnTap: func() { n.close(a) }}}
-	y = max(y, r.Min.Y+84) + 10
-
-	// the highlight itself: colour, remove — and, between them, the mic's word
-	n.swatches = n.swatches[:0]
-	x := noteM
-	for _, p := range hlPalette {
-		box := image.Rect(x, y, x+46, y+46)
-		FillRGB(c, box, p.C)
-		w := 1
-		if p.Name == n.h.Color {
-			w = 4
+	if n.pad {
+		DrawStringTop(c, H2, "Scratchpad", noteM, y+6, 0)
+		if n.mic.status != "" {
+			x := noteM + Measure(H2, "Scratchpad") + 30
+			DrawStringTop(c, Small, fitText(Small, n.mic.status, a.W-noteM-190-x), x, y+12, 0)
 		}
-		StrokeRect(c, box, w, 0)
-		n.swatches = append(n.swatches, box)
-		x += 46 + 14
-	}
-	rm := "remove highlight"
-	rw := Measure(Small, rm)
-	if n.mic.status != "" {
-		DrawStringTop(c, Small, fitText(Small, n.mic.status, a.W-noteM-x-20), x+10, y+8, 0)
+		n.btns = []*Button{{R: image.Rect(a.W-noteM-160, r.Min.Y+14, a.W-noteM, r.Min.Y+78), Label: "done", Bold: true,
+			OnTap: func() { n.close(a) }}}
+		n.swatches = n.swatches[:0]
+		y = r.Min.Y + 92
+		HLine(c, noteM, a.W-noteM, y, 1, 150)
 	} else {
-		DrawStringTop(c, Small, rm, a.W-noteM-rw-18, y+8, 0)
-		n.btns = append(n.btns, &Button{R: image.Rect(a.W-noteM-rw-36, y-4, a.W-noteM, y+50), OnTap: func() {
-			n.mic.end()
-			a.Store.Delete(n.h.ID)
-			a.CloseModal()
-		}})
+		y = n.drawHead(a, y)
 	}
-	y += 46 + 16
-	HLine(c, noteM, a.W-noteM, y, 1, 150)
 
 	// the bar under the text, then the keys if they are out
 	bottom := r.Max.Y
@@ -354,6 +368,51 @@ func (n *NoteView) Render(a *App) {
 	if n.keys != nil {
 		n.keys.Render(a)
 	}
+}
+
+// drawHead draws what a highlight's note sits under — the passage, the
+// highlight's colours, "remove" — and returns the y of the rule below them.
+func (n *NoteView) drawHead(a *App, y int) int {
+	c := a.D.Canvas()
+	r := n.rect
+	// what the note is about
+	quote := strings.Join(strings.Fields(n.h.Text), " ")
+	top := y
+	y = WrapDrawMax(c, Small, "“"+quote+"”", noteM+18, y, a.W-2*noteM-18-190, 60, 2)
+	FillRect(c, image.Rect(noteM, top+4, noteM+4, y-2), 0)
+	n.btns = []*Button{{R: image.Rect(a.W-noteM-160, r.Min.Y+14, a.W-noteM, r.Min.Y+78), Label: "done", Bold: true,
+		OnTap: func() { n.close(a) }}}
+	y = max(y, r.Min.Y+84) + 10
+
+	// the highlight itself: colour, remove — and, between them, the mic's word
+	n.swatches = n.swatches[:0]
+	x := noteM
+	for _, p := range hlPalette {
+		box := image.Rect(x, y, x+46, y+46)
+		FillRGB(c, box, p.C)
+		w := 1
+		if p.Name == n.h.Color {
+			w = 4
+		}
+		StrokeRect(c, box, w, 0)
+		n.swatches = append(n.swatches, box)
+		x += 46 + 14
+	}
+	rm := "remove highlight"
+	rw := Measure(Small, rm)
+	if n.mic.status != "" {
+		DrawStringTop(c, Small, fitText(Small, n.mic.status, a.W-noteM-x-20), x+10, y+8, 0)
+	} else {
+		DrawStringTop(c, Small, rm, a.W-noteM-rw-18, y+8, 0)
+		n.btns = append(n.btns, &Button{R: image.Rect(a.W-noteM-rw-36, y-4, a.W-noteM, y+50), OnTap: func() {
+			n.mic.end()
+			a.Store.Delete(n.h.ID)
+			a.CloseModal()
+		}})
+	}
+	y += 46 + 16
+	HLine(c, noteM, a.W-noteM, y, 1, 150)
+	return y
 }
 
 // addWords appends dictated text, spaced and capitalised to fit what is there.

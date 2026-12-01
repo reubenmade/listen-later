@@ -69,7 +69,7 @@ type slider struct {
 
 func NewControlCenter(a *App) *ControlCenter {
 	cc := &ControlCenter{info: ReadSysInfo()}
-	cc.rect = image.Rect(0, 0, a.W, 1120)
+	cc.rect = image.Rect(0, 0, a.W, 1164)
 	if v, ok := FrontlightPercent(); ok {
 		cc.bright.val = v
 	}
@@ -142,6 +142,9 @@ func (cc *ControlCenter) Render(a *App) {
 		{label: "Sleep", sub: "now",
 			icon:  func(c *image.RGBA, cx, cy int, g uint8) { drawMoonIcon(c, cx, cy, 26, g) },
 			onTap: func() { a.CloseModal(); a.RequestSleep() }},
+		{label: "Note", sub: "scratchpad",
+			icon:  func(c *image.RGBA, cx, cy int, g uint8) { drawNoteIcon(c, cx, cy, 26, g) },
+			onTap: func() { a.modal = nil; a.Render(RefreshAuto); openScratchpad(a) }},
 		{label: "Kobo", sub: "to Nickel",
 			icon:  func(c *image.RGBA, cx, cy int, g uint8) { drawBookIcon(c, cx, cy, 30, g) },
 			onTap: func() { a.Quit = true }},
@@ -158,7 +161,13 @@ func (cc *ControlCenter) Render(a *App) {
 		FillRect(c, t.r, bg)
 		StrokeRect(c, t.r, 3, 0)
 		t.icon(c, t.r.Min.X+tw/2, t.r.Min.Y+58, fg)
-		DrawStringTop(c, Bold, t.label, t.r.Min.X+(tw-Measure(Bold, t.label))/2, t.r.Min.Y+104, fg)
+		lf := Bold // seven tiles across: the longest label needs a lighter face
+		for _, f := range []Face{Body, Small} {
+			if Measure(lf, t.label) > tw-14 {
+				lf = f
+			}
+		}
+		DrawStringTop(c, lf, t.label, t.r.Min.X+(tw-Measure(lf, t.label))/2, t.r.Min.Y+104+(Bold.Line-lf.Line)/2, fg)
 		sub := fitText(Small, t.sub, tw-24)
 		DrawStringTop(c, Small, sub, t.r.Min.X+(tw-Measure(Small, sub))/2, t.r.Min.Y+150, fg)
 	}
@@ -250,9 +259,38 @@ func (cc *ControlCenter) Render(a *App) {
 		last = a.LastSync.Format("Mon 15:04")
 	}
 	DrawStringTop(c, Small, "reubenOS  build "+in.Build+"  ·  last sync "+last, ccM, y+80, 0)
+	// the morning sync: asleep, the device wakes itself for it
+	wake := "Morning sync  off"
+	if !nextWake(now).IsZero() {
+		wake = "Morning sync  " + Dev.WakeAt + "  ·  wakes, syncs, sleeps again"
+	}
+	DrawStringTop(c, Small, wake, ccM, y+120, 0)
+	chg := "change"
+	cw := Measure(Small, chg)
+	DrawStringTop(c, Small, chg, a.W-ccM-cw-18, y+120, 0)
+	cc.btns = append(cc.btns, &Button{R: image.Rect(a.W-ccM-cw-36, y+108, a.W-ccM, y+162), OnTap: func() {
+		var items []sheetItem
+		for _, t := range wakeTimes {
+			t := t
+			label := t
+			if t == "" {
+				label = "Off"
+			}
+			sub := ""
+			if t == Dev.WakeAt {
+				sub = "now"
+			}
+			items = append(items, sheetItem{Label: label, Sub: sub, OnTap: func() {
+				Dev.WakeAt = t
+				saveDeviceSettings()
+				a.ShowModal(NewControlCenter(a))
+			}})
+		}
+		a.ShowModal(NewListSheet(a, "Wake to sync at", items))
+	}})
 
 	// power row
-	by := 960
+	by := 1004
 	bw := (a.W - 2*ccM - 3*gap) / 4
 	labels := []struct{ key, text string }{{"sync", "Sync now"}, {"layout", "Layout"}, {"restart", "Restart"}, {"off", "Power off"}}
 	for i, l := range labels {
@@ -286,7 +324,9 @@ func (cc *ControlCenter) Render(a *App) {
 		cc.btns = append(cc.btns, b)
 	}
 	for _, b := range cc.btns {
-		b.Draw(c)
+		if b.Label != "" {
+			b.Draw(c)
+		}
 	}
 }
 
@@ -435,6 +475,20 @@ func drawBookIcon(c *image.RGBA, cx, cy, s int, g uint8) {
 		y := r.Min.Y + r.Dy()*i/3
 		HLine(c, r.Min.X+10, cx-10, y, 3, g)
 		HLine(c, cx+10, r.Max.X-10, y, 3, g)
+	}
+}
+
+// drawNoteIcon: a sheet with a few lines written on it.
+func drawNoteIcon(c *image.RGBA, cx, cy, r int, g uint8) {
+	box := image.Rect(cx-r*8/10, cy-r, cx+r*8/10, cy+r)
+	StrokeRect(c, box, 3, g)
+	for i := 1; i <= 3; i++ {
+		y := box.Min.Y + box.Dy()*i/4
+		x1 := box.Max.X - 9
+		if i == 3 {
+			x1 = cx + 2
+		}
+		HLine(c, box.Min.X+9, x1, y, 3, g)
 	}
 }
 

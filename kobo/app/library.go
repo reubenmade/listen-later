@@ -257,6 +257,23 @@ func rebuildIndex(store *Store) {
 			})
 		}
 	}
+	// an order the reader asked for (the list's sort line) overrides both
+	switch Dev.ListSort {
+	case "old":
+		sort.Ints(order)
+		for i, j := 0, len(order)-1; i < j; i, j = i+1, j-1 {
+			order[i], order[j] = order[j], order[i]
+		}
+	case "short", "long":
+		sort.Ints(order) // newest first among equals
+		sort.SliceStable(order, func(i, j int) bool {
+			mi, mj := articles[order[i]].Mins, articles[order[j]].Mins
+			if Dev.ListSort == "long" {
+				return mi > mj
+			}
+			return mi < mj
+		})
+	}
 	indexPages = nil
 	for i := 0; i < len(order); i += indexPerPage {
 		pg := IndexCategory{Label: "Saved"}

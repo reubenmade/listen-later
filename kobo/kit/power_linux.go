@@ -22,10 +22,23 @@ import (
 // main goroutine for tens of seconds). drain() flushes queued input during
 // retries so nothing replays as phantom taps on wake.
 //
-// It returns whether Wi-Fi was up and still needs reviving: the caller does
-// that AFTER repainting (wifiUp takes seconds, and a wake that shows the
-// sleep screen for three more seconds looks broken).
-func suspendRitual(cfg Config, beat, drain func()) (reviveWifi bool) {
+// It returns how the sleep ended. Wi-Fi and the frontlight are NOT restored
+// here: the caller does the light first (it is the quickest sign of life),
+// then the repaint, then the radio (which takes seconds).
+//
+// alarm, when set, arms the real-time clock to wake the device then (the
+// morning sync); woke.byAlarm says that is what ended the sleep.
+type woke struct {
+	reviveWifi bool
+	byAlarm    bool
+	light      int // frontlight before sleep, percent
+	hadLight   bool
+	slept      bool // the kernel did suspend
+}
+
+const rtcAlarm = "/sys/class/rtc/rtc0/wakealarm"
+
+func suspendRitual(cfg Config, beat, drain func(), alarm time.Time) (w woke) {
 	wifiWasUp := wifiIsUp()
 	log.Printf("suspend: wifi up=%v charging=%v usbOnline=%v", wifiWasUp, isCharging(), usbOnline())
 
@@ -34,11 +47,12 @@ func suspendRitual(cfg Config, beat, drain func()) (reviveWifi bool) {
 	// reads 1 permanently on some PMICs and would block sleep forever.
 	if isCharging() {
 		log.Printf("suspend: charging — NOT suspending (MTK kernel hazard)")
-		return false
+		return w
 	}
+	w.reviveWifi = wifiWasUp
 
-	fl, hadFL := FrontlightPercent()
-	if hadFL {
+	w.light, w.hadLight = FrontlightPercent()
+	if w.hadLight {
 		SetFrontlight(0) // its LED is independently powered; stays lit otherwise
 	}
 	if wifiWasUp {
@@ -71,9 +85,23 @@ func suspendRitual(cfg Config, beat, drain func()) (reviveWifi bool) {
 		// Wall-clock via Unix seconds: Go's monotonic clock PAUSES during
 		// suspend, so time.Since would report a 99s sleep as "0s".
 		t0 := time.Now().Unix()
+		// The alarm is set relative to now, each try: the RTC need not agree
+		// with the system clock, and a refused suspend has cost seconds.
+		armed := false
+		os.WriteFile(rtcAlarm, []byte("0"), 0o644)
+		if left := alarm.Unix() - t0; !alarm.IsZero() && left > 30 {
+			armed = os.WriteFile(rtcAlarm, []byte("+"+strconv.FormatInt(left, 10)), 0o644) == nil
+			log.Printf("suspend: alarm in %ds (%s) armed=%v", left, alarm.Format("Mon 15:04"), armed)
+		}
 		err := os.WriteFile("/sys/power/state", []byte("mem"), 0o644)
 		if err == nil {
-			log.Printf("suspend: returned after %ds — slept and woke", time.Now().Unix()-t0)
+			now := time.Now().Unix()
+			w.slept = true
+			w.byAlarm = armed && now >= alarm.Unix()-2
+			irq, _ := os.ReadFile("/sys/power/pm_wakeup_irq")
+			log.Printf("suspend: returned after %ds — slept and woke (alarm=%v, wake irq %s)",
+				now-t0, w.byAlarm, strings.TrimSpace(string(irq)))
+			os.WriteFile(rtcAlarm, []byte("0"), 0o644)
 			break
 		}
 		log.Printf("suspend: refused (%v) after %ds", err, time.Now().Unix()-t0)
@@ -90,13 +118,10 @@ func suspendRitual(cfg Config, beat, drain func()) (reviveWifi bool) {
 	if cfg.StateExtended != "skip" {
 		writeSysfs("/sys/power/state-extended", "0")
 	}
-	if hadFL {
-		SetFrontlight(fl)
-	}
 	if autosleep0 != "" && autosleep0 != "off" {
 		writeSysfs("/sys/power/autosleep", autosleep0)
 	}
-	return wifiWasUp
+	return w
 }
 
 func writeSysfs(path, val string) {

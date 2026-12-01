@@ -645,6 +645,13 @@ func (p *Pager) Key(a *App, e KeyEvent) {
 	}
 }
 
+// Tick: time passing with nothing touched (a finger held on a word).
+func (p *Pager) Tick(a *App) {
+	if t := p.top(); t.Kind == LvlArticle {
+		t.Art.Tick(a)
+	}
+}
+
 func (p *Pager) Touch(a *App, t Touch) {
 	top := p.top()
 
@@ -656,6 +663,9 @@ func (p *Pager) Touch(a *App, t Touch) {
 		case TouchDown:
 			p.swipeAt, p.swiping = image.Pt(t.X, t.Y), true
 		case TouchUp:
+			if top.Kind == LvlArticle && top.Art.btnMode != btnNone {
+				p.swiping = false // a held finger dragging out a highlight
+			}
 			if p.swiping {
 				p.swiping = false
 				dx, dy := t.X-p.swipeAt.X, t.Y-p.swipeAt.Y

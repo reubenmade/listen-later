@@ -33,6 +33,7 @@ type Keys struct {
 	Enter   string // label of the enter key ("return", "DONE")
 
 	keys     []*kbKey
+	ctl      []keyCtl // size and side controls
 	caps     bool
 	layer    int // 0 letters, 1 and 2 symbols
 	sugg     []string
@@ -46,6 +47,13 @@ type Keys struct {
 	swiping bool
 	flushed time.Time
 	dirty   image.Rectangle
+}
+
+// keyCtl is a control that belongs to the keyboard itself, not to typing.
+type keyCtl struct {
+	R     image.Rectangle
+	Label string
+	Code  string // "size" | "side"
 }
 
 const (
@@ -75,13 +83,47 @@ var keyLayers = [3][3]string{
 	{"[]{}\\|<>~`", ".,€£¥§°…", "•–—«»"},
 }
 
+// span is the part of the block's width the keys take: all of it, or half
+// of it against one side (Dev.KeysSmall) — a keyboard one thumb can swipe
+// across without stretching.
+func (k *Keys) span(a *App) (x0, w int) {
+	if !Dev.KeysSmall {
+		return 0, a.W
+	}
+	w = a.W / 2
+	if Dev.KeysLeft {
+		return 0, w
+	}
+	return a.W - w, w
+}
+
 func (k *Keys) layout(a *App) {
 	k.keys = nil
-	kw := (a.W - keyPad*11) / 10
+	x0, w := k.span(a)
+	kw := (w - keyPad*11) / 10
 	y := k.Rect.Min.Y + keyStrip
+	// the size controls: at the end of the strip, or, at half width, large in
+	// the empty half
+	k.ctl = k.ctl[:0]
+	if Dev.KeysSmall {
+		cx := a.W - w + 60 // the empty half starts here when the keys are on the left
+		if !Dev.KeysLeft {
+			cx = 60
+		}
+		cy := k.Rect.Min.Y + keyStrip + keyH
+		side := "keys to the left"
+		if Dev.KeysLeft {
+			side = "keys to the right"
+		}
+		k.ctl = append(k.ctl,
+			keyCtl{image.Rect(cx, cy, cx+w-120, cy+keyH), side, "side"},
+			keyCtl{image.Rect(cx, cy+keyH+2*keyPad, cx+w-120, cy+2*keyH+2*keyPad), "full-width keys", "size"})
+	} else {
+		k.ctl = append(k.ctl, keyCtl{image.Rect(a.W-150, k.Rect.Min.Y+6, a.W-14, k.Rect.Min.Y+keyStrip-4), "small", "size"})
+	}
 	for _, row := range keyLayers[k.layer] {
 		r := []rune(row)
-		x := (a.W - (kw+keyPad)*len(r) + keyPad) / 2
+		x := x0 + (w-(kw+keyPad)*len(r)+keyPad)/2
 		for _, ch := range r {
 			k.keys = append(k.keys, &kbKey{R: image.Rect(x, y, x+kw, y+keyH), Label: string(ch), Code: string(ch)})
 			x += kw + keyPad
@@ -105,15 +147,15 @@ func (k *Keys) layout(a *App) {
 	for _, b := range bottom {
 		units += b.units
 	}
-	x := keyPad
-	avail := a.W - keyPad*(len(bottom)+1)
+	x := x0 + keyPad
+	avail := w - keyPad*(len(bottom)+1)
 	for i, b := range bottom {
-		w := avail * b.units / units
+		bw := avail * b.units / units
 		if i == len(bottom)-1 {
-			w = a.W - keyPad - x
+			bw = x0 + w - keyPad - x
 		}
-		k.keys = append(k.keys, &kbKey{R: image.Rect(x, y, x+w, y+keyH), Label: b.label, Code: b.code})
-		x += w + keyPad
+		k.keys = append(k.keys, &kbKey{R: image.Rect(x, y, x+bw, y+keyH), Label: b.label, Code: b.code})
+		x += bw + keyPad
 	}
 }
 
@@ -123,7 +165,12 @@ func (k *Keys) Render(a *App) {
 	HLine(c, 0, a.W, k.Rect.Min.Y, 2, 0)
 	// suggestions
 	k.suggR = k.suggR[:0]
-	x := 30
+	x0, _ := k.span(a)
+	for _, ct := range k.ctl {
+		StrokeRect(c, ct.R, 1, 120)
+		DrawStringTop(c, Small, ct.Label, ct.R.Min.X+(ct.R.Dx()-Measure(Small, ct.Label))/2, ct.R.Min.Y+(ct.R.Dy()-Small.Line)/2, 60)
+	}
+	x := x0 + 30
 	for i, s := range k.sugg {
 		f := Small
 		if i == 0 {
@@ -183,6 +230,22 @@ func (k *Keys) Touch(a *App, t Touch) bool {
 	case TouchDown:
 		if !pt.In(k.Rect) {
 			return false
+		}
+		for _, ct := range k.ctl { // the keyboard's own size and side
+			if pt.In(ct.R) {
+				if ct.Code == "size" {
+					Dev.KeysSmall = !Dev.KeysSmall
+				} else {
+					Dev.KeysLeft = !Dev.KeysLeft
+				}
+				saveDeviceSettings()
+				k.sugg, k.lastWord = nil, ""
+				k.layout(a)
+				k.Render(a)
+				a.D.Refresh(k.Rect, RefreshAuto)
+				k.path = nil
+				return true
+			}
 		}
 		for i, r := range k.suggR { // an alternative for the word just swiped
 			if pt.In(r) && i < len(k.sugg) && k.OnSwap != nil && k.lastWord != "" {

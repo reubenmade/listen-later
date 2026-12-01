@@ -78,6 +78,9 @@ type Article struct {
 	chrome  bool // status bar + running head are showing (set by the pager)
 	btnMode int  // what the side-button stroke in progress is doing
 	btnAt   image.Point
+	// a finger down on a word and not yet moved: when, and where (see Tick)
+	holdAt time.Time
+	holdPt image.Point
 	erased  bool
 	inkBox  image.Rectangle // bounds of the stroke being drawn
 	lastInk inkAnchor       // where the previous stroke was tied (a note is many strokes)
@@ -1271,6 +1274,28 @@ func (s *Article) nearestPara(y int) int {
 	return best
 }
 
+// fingerHold is how long a finger rests on a word before it starts a
+// highlight there.
+const fingerHold = 450 * time.Millisecond
+
+// Tick runs between touches. A finger held still on a word for a moment
+// starts a highlight on it — the word inverts to say so — and from there the
+// drag and the release are the pen's side-button highlight exactly.
+func (s *Article) Tick(a *App) {
+	if s.holdAt.IsZero() || time.Since(s.holdAt) < fingerHold {
+		return
+	}
+	s.holdAt = time.Time{}
+	w := s.wordAt(s.holdPt)
+	if w == nil || s.btnMode != btnNone {
+		return
+	}
+	s.inkCur, s.dragging = nil, false
+	s.btnMode, s.btnAt = btnHighlight, s.holdPt
+	s.selAnchor, s.selCur = w.Idx, w.Idx
+	s.invertSel(a, w.Idx, w.Idx, false)
+}
+
 func (s *Article) Touch(a *App, t Touch) {
 	pt := image.Pt(t.X, t.Y)
 
@@ -1379,6 +1404,10 @@ func (s *Article) Touch(a *App, t Touch) {
 	case TouchDown:
 		s.downAt = pt
 		s.inkCur = nil
+		s.holdAt = time.Time{}
+		if !t.Pen && s.wordAt(pt) != nil { // a finger resting on a word: see Tick
+			s.holdAt, s.holdPt = time.Now(), pt
+		}
 		if t.Pen && pt.Y >= s.top-20 && pt.Y <= s.bottom+20 {
 			s.inkCur = [][2]int{{t.X, t.Y}}
 			s.inkLast = [2]int{t.X, t.Y}
@@ -1386,6 +1415,9 @@ func (s *Article) Touch(a *App, t Touch) {
 		}
 
 	case TouchMove:
+		if !s.holdAt.IsZero() && abs(pt.X-s.holdPt.X)+abs(pt.Y-s.holdPt.Y) > 28 {
+			s.holdAt = time.Time{} // it is travelling: a swipe, not a hold
+		}
 		if s.inkCur == nil {
 			return
 		}
@@ -1407,6 +1439,7 @@ func (s *Article) Touch(a *App, t Touch) {
 		s.inkLast = [2]int{x, y}
 
 	case TouchUp:
+		s.holdAt = time.Time{}
 		stroke := s.inkCur
 		s.inkCur = nil
 		// a real stroke travels; anything smaller was a tap with the pen

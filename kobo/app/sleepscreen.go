@@ -9,7 +9,14 @@ import (
 // (the home feed, as it stood at the last sync), under a band that says it
 // is asleep. E-ink holds an image for free, so the sleeping device is a
 // page worth glancing at — today's agenda and to-dos, not a logo.
-func drawSleepScreen(a *App, c *image.RGBA) {
+// sleepSince is when the device was put to sleep (the screen is drawn again
+// after the morning sync, and must not claim it fell asleep then).
+var sleepSince time.Time
+
+func drawSleepScreen(a *App, c *image.RGBA, again bool) {
+	if !again || sleepSince.IsZero() {
+		sleepSince = time.Now()
+	}
 	b := c.Bounds()
 	FillRect(c, b, 255)
 	var dash *Dashboard
@@ -26,7 +33,10 @@ func drawSleepScreen(a *App, c *image.RGBA) {
 	}
 	// the status bar's place: asleep, since when, and how to wake
 	FillRect(c, image.Rect(0, 0, b.Dx(), StatusBarH), 0)
-	left := "ASLEEP  ·  since " + time.Now().Format("Mon 2 Jan 15:04")
+	left := "ASLEEP  ·  since " + sleepSince.Format("Mon 2 Jan 15:04")
+	if again && a.LastSyncErr == nil && !a.LastSync.IsZero() {
+		left += "  ·  synced " + a.LastSync.Format("15:04")
+	}
 	DrawTracked(c, Small, left, 30, (StatusBarH-Small.Line)/2, 255, 2)
 	right := "power button or cover to wake"
 	DrawStringTop(c, Small, right, b.Dx()-30-Measure(Small, right), (StatusBarH-Small.Line)/2, 255)

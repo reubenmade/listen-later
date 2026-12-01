@@ -572,6 +572,28 @@ func RenderIndexPage(a *App, pi int, r image.Rectangle) []indexHit {
 		indexChips = append(indexChips, indexChip{box.Inset(-14), func() { libFilter.Status = o.id }})
 		fx = box.Max.X + 40
 	}
+	// the same line, from the right: what order they come in
+	sorts := []struct{ id, label string }{{"", "Newest"}, {"old", "Oldest"}, {"short", "Shortest"}, {"long", "Longest"}}
+	sx := x1
+	for i := len(sorts) - 1; i >= 0; i-- {
+		o := sorts[i]
+		w := Measure(Small, o.label)
+		box := image.Rect(sx-w, y, sx, y+Small.Line+16)
+		if box.Min.X < fx { // no room (a narrow screen): the states matter more
+			break
+		}
+		if Dev.ListSort == o.id {
+			DrawStringTop(c, Small, o.label, box.Min.X, y+4, 0)
+			FillRect(c, image.Rect(box.Min.X, box.Max.Y-4, sx, box.Max.Y), 0)
+		} else {
+			DrawStringTop(c, Small, o.label, box.Min.X, y+4, 80)
+		}
+		indexChips = append(indexChips, indexChip{box.Inset(-14), func() {
+			Dev.ListSort = o.id
+			saveDeviceSettings()
+		}})
+		sx = box.Min.X - 40
+	}
 	y += Small.Line + 16 + 14
 
 	if len(cat.Articles) == 0 {

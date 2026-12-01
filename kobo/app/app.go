@@ -117,6 +117,17 @@ func (a *App) RequestSleep() {
 	}
 }
 
+// Tick gives the top screen a turn between touches (the device loop calls
+// it every step): what depends on time passing, such as a held finger.
+func (a *App) Tick() {
+	if a.modal != nil {
+		return
+	}
+	if t, ok := a.top().(interface{ Tick(a *App) }); ok {
+		t.Tick(a)
+	}
+}
+
 // DrainAsync runs any posted UI-thread callbacks.
 func (a *App) DrainAsync() {
 	for {

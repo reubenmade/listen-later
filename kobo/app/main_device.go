@@ -38,6 +38,29 @@ type handler struct {
 	lastStep   time.Time // wall clock of the previous Step: a jump = we slept
 	syncAt     time.Time // next automatic sync (zero = none scheduled)
 	lastPolicy time.Time
+	inAlarm    bool      // woken by the clock: working behind the sleep screen
+	wakeDue    time.Time // the next morning sync, for when the device is awake at that hour
+}
+
+// The morning sync. Asleep, the kit wakes the device at NextAlarm and calls
+// AlarmWake; the screen keeps the sleep screen and the light stays off while
+// the sync runs. (Awake at that hour — on charge, say — Step does the same
+// sync without any of this.)
+func (h *handler) NextAlarm() time.Time { return nextWake(wallNow()) }
+
+func (h *handler) AlarmWake() {
+	h.inAlarm = true
+	h.lastStep = wallNow() // not an ordinary wake: no Bluetooth, no second sync
+	h.syncAt = wallNow()
+}
+
+func (h *handler) AlarmBusy() bool {
+	return !h.syncAt.IsZero() || h.app.syncing || wifiBusy.Load()
+}
+
+func (h *handler) AlarmDone() {
+	h.inAlarm = false
+	h.wakeDue = time.Time{}
 }
 
 func (h *handler) Start() {
@@ -80,14 +103,24 @@ func (h *handler) Step() {
 	a := h.app
 	a.DrainAsync()
 	a.rotateTick()
+	a.Tick()
 	// Sync on launch and after every wake. Suspend freezes this loop, so a
 	// wall-clock gap between two Steps means we just woke; give the radio a
 	// few seconds to come back first.
 	now := wallNow()
-	if btBeforeSleep != 0 { // the first step after a full sleep
+	if btBeforeSleep != 0 && !h.inAlarm { // the first step after a full sleep
 		bluetoothWake()
 	}
-	if !h.lastStep.IsZero() && now.Unix()-h.lastStep.Unix() > 20 {
+	// awake when the morning sync falls due (it only wakes a sleeping device)
+	if h.wakeDue.IsZero() {
+		h.wakeDue = nextWake(now)
+	} else if now.After(h.wakeDue) {
+		if now.Sub(h.wakeDue) < 10*time.Minute && !h.inAlarm {
+			h.syncAt = now
+		}
+		h.wakeDue = nextWake(now)
+	}
+	if !h.inAlarm && !h.lastStep.IsZero() && now.Unix()-h.lastStep.Unix() > 20 {
 		wifiTouch() // just woke: give the radio its grace period again
 		// Raising the radio costs battery, so a quick look at the device
 		// doesn't sync; a wake after a real gap does.
@@ -121,11 +154,13 @@ func (h *handler) Step() {
 }
 
 func (h *handler) SleepScreen(c *image.RGBA) {
-	if h.app.Background != nil {
-		h.app.Background() // the sitting ends when the cover closes
+	if !h.inAlarm { // the second showing, after the morning sync: nothing left to shut
+		if h.app.Background != nil {
+			h.app.Background() // the sitting ends when the cover closes
+		}
+		bluetoothSleep() // asleep means the radio is off
 	}
-	bluetoothSleep() // asleep means the radio is off
-	drawSleepScreen(h.app, c)
+	drawSleepScreen(h.app, c, h.inAlarm)
 }
 
 func (h *handler) ExitScreen(c *image.RGBA) {
@@ -167,6 +202,7 @@ func main() {
 	LoadReaderSettings(filepath.Join(base, "data"))
 	LoadFooter(filepath.Join(base, "data"))
 	LoadWifiPolicy(filepath.Join(base, "data"))
+	LoadDeviceSettings(filepath.Join(base, "data"))
 	initMic(base)
 	if os.Getenv("REUBENOS") != "" && !cfg.AutoSleepSet {
 		cfg.AutoSleepMin = 10 // a main OS that never sleeps is a flat battery

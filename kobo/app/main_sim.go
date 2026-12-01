@@ -90,6 +90,16 @@ func main() {
 	press(nextBtn)
 	tap(mid(pg.coverHits[door(4)].R)) // the desk's "Everything" door
 	d.Snap("index-p1")
+	if len(indexChips) == 8 { // four states, then the orders from the right: longest, shortest, oldest, newest
+		tap(mid(indexChips[5].R))
+		d.Snap("index-shortest")
+		if a, b := articles[pg.hits[0].Art].Mins, articles[pg.hits[len(pg.hits)-1].Art].Mins; a > b {
+			log.Printf("sim: FAIL shortest-first list starts with %d min and ends with %d", a, b)
+		}
+		tap(mid(indexChips[7].R))
+	} else {
+		log.Printf("sim: FAIL the list's sort line is missing (%d chips)", len(indexChips))
+	}
 	press(nextBtn)
 	d.Snap("index-p2")
 	press(nextBtn)
@@ -219,6 +229,41 @@ func main() {
 	a.Dispatch(Touch{Kind: TouchMove, X: 700, Y: 1050, Button: true})
 	a.Dispatch(Touch{Kind: TouchUp, X: 700, Y: 1050, Button: true})
 	d.Snap("article-button-highlight")
+	// a finger held on a word starts a highlight; the drag extends it
+	{
+		art := pg.top().Art
+		var w0, w1 *pageWord
+		for i := range art.pages[art.cur].words {
+			w := &art.pages[art.cur].words[i]
+			if w.R.Min.Y > 1250 && w0 == nil {
+				w0 = w
+			}
+			if w0 != nil && w.Idx == w0.Idx+6 {
+				w1 = w
+			}
+		}
+		if w0 != nil && w1 != nil {
+			n0 := len(store.Highlights)
+			x0, y0 := mid(w0.R)
+			x1, y1 := mid(w1.R)
+			a.Dispatch(Touch{Kind: TouchDown, X: x0, Y: y0})
+			a.Tick() // too soon: nothing yet
+			if art.btnMode != btnNone {
+				log.Printf("sim: FAIL a finger highlight started without a hold")
+			}
+			time.Sleep(fingerHold + 40*time.Millisecond)
+			a.Tick()
+			d.Snap("article-finger-hold")
+			a.Dispatch(Touch{Kind: TouchMove, X: x1, Y: y1})
+			a.Dispatch(Touch{Kind: TouchUp, X: x1, Y: y1})
+			if len(store.Highlights) != n0+1 || pg.top().Art != art || art.cur != pg.top().Idx {
+				log.Printf("sim: FAIL finger hold made %d highlights", len(store.Highlights)-n0)
+			}
+			d.Snap("article-finger-highlight")
+		} else {
+			log.Printf("sim: FAIL no words found for the finger highlight")
+		}
+	}
 	scribble(1075, 560, 110, 50)
 	scribble(1075, 700, 110, 40)
 	d.Snap("article-margin-ink")
@@ -269,6 +314,76 @@ func main() {
 	d.Snap("control-confirm")
 	tap(632, 1400) // outside the panel closes it
 	d.Snap("control-closed")
+	// the scratchpad, from its tile; then the keyboard at half width, each side
+	tap(600, 20)
+	if cc, ok := a.modal.(*ControlCenter); ok {
+		for _, b := range cc.btns { // the morning sync's "change"
+			if b.Label == "" {
+				tap(mid(b.R))
+			}
+		}
+		d.Snap("wake-time")
+		if ls, ok := a.modal.(*ListSheet); ok {
+			tap(mid(ls.btns[len(ls.btns)-1].R))
+		}
+		if Dev.WakeAt == "06:10" {
+			log.Printf("sim: FAIL the wake time did not change")
+		}
+		Dev.WakeAt = "06:10"
+	}
+	if cc, ok := a.modal.(*ControlCenter); ok {
+		for _, t := range cc.tiles {
+			if t.label == "Note" {
+				tap(mid(t.r))
+			}
+		}
+	}
+	if nv, ok := a.modal.(*NoteView); ok && nv.pad {
+		nv.add("Sleep wakes behind the cover.\nKeyboard at half width for swiping.")
+		a.Render(RefreshAuto)
+		d.Snap("scratchpad")
+		ctl := func(code string) {
+			for _, ct := range nv.keys.ctl {
+				if ct.Code == code {
+					tap(mid(ct.R))
+					return
+				}
+			}
+			log.Printf("sim: FAIL keyboard has no %q control", code)
+		}
+		ctl("size")
+		a.Render(RefreshAuto)
+		d.Snap("keys-small-right")
+		cen, _ := nv.keys.centres()
+		var pts [][2]int
+		for _, ch := range "paper" {
+			pts = append(pts, [2]int{int(cen[byte(ch)].x), int(cen[byte(ch)].y)})
+		}
+		before := nv.tail()
+		a.Dispatch(Touch{Kind: TouchDown, X: pts[0][0], Y: pts[0][1]})
+		for i := 1; i < len(pts); i++ {
+			for st := 1; st <= 8; st++ {
+				a.Dispatch(Touch{Kind: TouchMove, X: pts[i-1][0] + (pts[i][0]-pts[i-1][0])*st/8, Y: pts[i-1][1] + (pts[i][1]-pts[i-1][1])*st/8})
+			}
+		}
+		a.Dispatch(Touch{Kind: TouchUp, X: pts[len(pts)-1][0], Y: pts[len(pts)-1][1]})
+		if nv.tail() != before+" paper " {
+			log.Printf("sim: FAIL swipe on the small keyboard gave %q", nv.tail()[len(before):])
+		}
+		ctl("side")
+		a.Render(RefreshAuto)
+		d.Snap("keys-small-left")
+		ctl("size")
+		nv.close(a)
+		if data, err := os.ReadFile(scratchPath(store)); err != nil || len(data) < 40 {
+			log.Printf("sim: FAIL the scratchpad was not saved (%v)", err)
+		}
+		openScratchpad(a) // it comes back as it was left
+		d.Snap("scratchpad-reopened")
+		a.modal.(*NoteView).close(a)
+	} else {
+		log.Printf("sim: FAIL the Note tile did not open the scratchpad")
+	}
 	a.ShowModal(NewBTPanel(a))
 	d.Snap("bluetooth")
 	a.CloseModal()
@@ -344,7 +459,7 @@ func main() {
 	d.Snap("rot-landscape-cover")
 	a.SetTurn(0)
 
-	drawSleepScreen(a, d.Canvas())
+	drawSleepScreen(a, d.Canvas(), false)
 	d.Snap("sleep")
 	log.Printf("sim: done — %d highlights, %d margin strokes",
 		len(store.Highlights), len(store.Margins))

@@ -44,6 +44,10 @@ article-margin-ink:reader-annotations
 note-empty:note-empty
 note-typing:note-text-ink-keys
 sleep:sleep-screen
+index-shortest:queue-sorted
+article-finger-highlight:reader-finger-highlight
+scratchpad:scratchpad
+keys-small-right:keys-half-width
 "
 
 missing=0

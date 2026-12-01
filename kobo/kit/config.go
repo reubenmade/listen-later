@@ -30,8 +30,10 @@ type Config struct {
 	// Sleep.
 	WakeGPIO bool // arm gpio-keys as a suspend wake source (cover wake) — EXPERIMENTAL
 	// StateExtended is written to /sys/power/state-extended (gSleep_Mode_Suspend):
-	// "0" (default) suspends like Nickel — page buttons, cover, power all wake;
-	// "1" is KOReader's deeper suspend — only cover/power wake. "skip" leaves it.
+	// "1" (default) is the deep suspend — only the cover, the power button and
+	// the clock's alarm wake it; "0" keeps every wake source armed (touch, pen,
+	// tilt, page buttons), which is what the light sleep between page turns
+	// uses and is wrong behind a closed cover. "skip" leaves it.
 	StateExtended string
 
 	// AutoSleepMin suspends after this many minutes without a touch or key
@@ -70,7 +72,7 @@ func DefaultConfig() Config {
 		Rot:           -1,
 		AccelMap:      [4]int{1, 3, 2, 0}, // Libra Colour: upright is gravity along -y
 		PenTouchMin:   30,
-		StateExtended: "0",
+		StateExtended: "1",
 		DeadmanMin:    60,
 		CornerTaps:    3,
 		Extra:         map[string]string{},

@@ -44,12 +44,29 @@ type Runtime struct {
 
 	sleepReq atomic.Bool
 	exitReq  atomic.Pointer[string]
+	quiet    atomic.Bool // draw, but leave the screen alone (work done while asleep)
 }
 
 func (rt *Runtime) Canvas() *image.RGBA                      { return rt.FB.Canvas() }
 func (rt *Runtime) Bounds() image.Rectangle                  { return rt.FB.Bounds() }
-func (rt *Runtime) Refresh(r image.Rectangle, m RefreshMode) { rt.FB.Refresh(r, m) }
-func (rt *Runtime) RefreshAll(m RefreshMode)                 { rt.FB.Refresh(rt.FB.Bounds(), m) }
+func (rt *Runtime) RefreshAll(m RefreshMode)                 { rt.Refresh(rt.FB.Bounds(), m) }
+func (rt *Runtime) Refresh(r image.Rectangle, m RefreshMode) {
+	if !rt.quiet.Load() {
+		rt.FB.Refresh(r, m)
+	}
+}
+
+// AlarmWaker is an optional Handler extension: a handler that wants the
+// device woken at a set time while it sleeps (to sync before the morning).
+// The screen keeps showing the sleep screen and the light stays off: the
+// handler works unseen (its Refresh calls do nothing) and the device goes
+// back to sleep when AlarmBusy turns false, or after a few minutes.
+type AlarmWaker interface {
+	NextAlarm() time.Time // zero = none
+	AlarmWake()           // the alarm woke us: start the work
+	AlarmBusy() bool      // still working
+	AlarmDone()           // going back to sleep, or the user woke it meanwhile
+}
 
 // Turn / SetTurn: quarter-turns of the canvas from upright. After SetTurn the
 // canvas is a new one of the new size; repaint everything. Touches arrive in
@@ -265,18 +282,88 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 		// Save the page, show the sleep screen, suspend, restore exactly.
 		b := fb.Bounds()
 		saved := CopyRect(fb.Canvas(), b)
-		h.SleepScreen(fb.Canvas())
-		fb.Refresh(b, RefreshFull)
-		time.Sleep(800 * time.Millisecond) // let the flash finish before power loss
+		showSleep := func() {
+			h.SleepScreen(fb.Canvas())
+			fb.Refresh(b, RefreshFull)
+			time.Sleep(800 * time.Millisecond) // let the flash finish before power loss
+		}
+		showSleep()
 		battery.Event("suspend", "")
 		t0 := time.Now().Unix() // wall clock: the monotonic one pauses in suspend
-		revive := suspendRitual(cfg, beat, drainInput)
-		// Screen FIRST on wake: the wifi revival costs seconds and doing it
-		// before the repaint makes every wake look dead.
+		aw, _ := h.(AlarmWaker)
+		var first *woke // how things stood when the user put it to sleep
+		for {
+			var alarm time.Time
+			if aw != nil {
+				alarm = aw.NextAlarm()
+			}
+			w := suspendRitual(cfg, beat, drainInput, alarm)
+			if first == nil {
+				first = &w
+			}
+			if !w.byAlarm || aw == nil {
+				break
+			}
+			// The clock woke us. Work behind the sleep screen: the app's own
+			// picture goes back into the canvas so it draws over the right
+			// thing, but nothing reaches the panel and the light stays off.
+			log.Printf("alarm wake: working behind the sleep screen")
+			battery.Event("alarm-wake", "")
+			PasteRect(fb.Canvas(), b, saved)
+			rt.quiet.Store(true)
+			aw.AlarmWake()
+			userWoke := false
+			until := wallNow().Add(4 * time.Minute)
+			for aw.AlarmBusy() && wallNow().Before(until) && !userWoke {
+				beat()
+				h.Step()
+			pump:
+				for {
+					select {
+					case <-touches:
+					case code := <-keys:
+						if code == KeyPower { // the cover's key repeats while it is shut: not a wake
+							userWoke = true
+						}
+					default:
+						break pump
+					}
+				}
+				time.Sleep(50 * time.Millisecond)
+			}
+			rt.quiet.Store(false)
+			saved = CopyRect(fb.Canvas(), b)
+			if userWoke {
+				aw.AlarmDone()
+				break
+			}
+			showSleep() // it may have something new to say (the morning's brief)
+			aw.AlarmDone()
+			log.Printf("alarm wake: done, back to sleep")
+		}
+		// Light first: it answers in milliseconds, the panel takes most of a
+		// second. With the light off there is nothing to restore, so it comes
+		// on low for the length of the repaint — proof the press was felt.
+		if first.hadLight && first.slept {
+			if first.light > 0 {
+				SetFrontlight(first.light)
+			} else {
+				SetFrontlight(12)
+			}
+		}
+		// Screen next, before the radio: reviving Wi-Fi costs seconds. One
+		// grey pass with no flash: the page appears as it is driven instead
+		// of after a black-white blink.
+		tw := time.Now()
 		PasteRect(fb.Canvas(), b, saved)
-		fb.Refresh(b, RefreshFull)
+		fb.Refresh(b, RefreshGC16Part)
+		log.Printf("wake: repaint issued %s after resume", time.Since(tw).Round(time.Millisecond))
+		if first.hadLight && first.slept && first.light == 0 {
+			time.Sleep(300 * time.Millisecond)
+			SetFrontlight(0)
+		}
 		battery.Event("wake", fmt.Sprintf("slept=%d", time.Now().Unix()-t0))
-		if revive {
+		if first.reviveWifi {
 			go wifiUp()
 		}
 		drainInput()

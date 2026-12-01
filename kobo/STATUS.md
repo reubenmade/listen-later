@@ -148,6 +148,16 @@ device and agent tokens.
 - **Margin notes make room**: a note whose stroke reaches further out than
   this layout's margin pushes its paragraph in (auto tab stops, text column
   never under 520 px).
+- **Sleep/wake reworked 2026-12-01 — NOT yet run on the device** (it was
+  unreachable): the real sleep now writes state-extended `1` (only cover,
+  power button and RTC alarm wake it; `0` let a touch or tilt wake it behind
+  the cover), wake restores the frontlight first and repaints with one
+  GC16-partial pass instead of a full flash, and the app arms an RTC alarm for
+  a morning sync (default 06:10) that runs behind the sleep screen. To check
+  on hardware: cover and power wake still work under `1`; the alarm fires
+  under `1`; how long resume takes (the log now prints the wake irq and the
+  repaint time); ghosting after the no-flash repaint. `state_extended = 0` in
+  config.cfg puts the old wake set back.
 - **Wake from sleep** repaints before reviving Wi-Fi (now in a goroutine).
 - **Light sleep** (`cfg.LightSleepSec`, 4 s under reubenOS; `light_sleep_sec
   = 0` in config.cfg turns it off): after 4 s without input on any screen

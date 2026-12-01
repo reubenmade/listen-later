@@ -231,9 +231,11 @@ and at the right the Bluetooth and Wi-Fi icons (struck through when off), the
 battery percentage ("+" in front while charging) and a battery icon; while
 Wi-Fi is kept on, the words "wifi kept on". A tap on the bar (or up to 30
 pixels below it) opens the **control centre**: tiles "Rotate", "Auto", "Wi-Fi",
-"Bluetooth", "Sleep", "Kobo" (switch to the stock Kobo software); sliders
+"Bluetooth", "Sleep", "Note" (the scratchpad, DEV-10), "Kobo" (switch to the
+stock Kobo software); sliders
 "Brightness" and "Warmth"; battery detail; network and storage; "reubenOS
-build … · last sync <time | never | failed <time> | not set up>"; buttons "Sync
+build … · last sync <time | never | failed <time> | not set up>"; "Morning sync
+<HH:MM | off>" with "change" (DEV-11); buttons "Sync
 now" (shows "Syncing…" while one runs), "Layout" (READ-07), "Restart" and
 "Power off" (each needs a second tap on "Confirm?"). A tap below the panel
 closes it.
@@ -459,14 +461,22 @@ underlined, the others grey. "To read" (the default) is every document not
 finished; "Reading" only those in progress; "Finished" only finished; "All"
 everything. Changing the filter goes back to page 1.
 
-Order: documents in progress first, then the rest, each part in server order
-(newest first). Inside a curator thread, the thread's own order wins
-(documents it does not list go last). Rows (LIST-06) are paged, eleven to a
+On the same line, from the right, four order words (added 2026-12-01):
+"Newest", "Oldest", "Shortest", "Longest", marked the same way; they are left
+out when the screen is too narrow for both sets. Changing the order goes back
+to page 1.
+
+Order: under "Newest" (the default), documents in progress first, then the
+rest, each part in server order (newest first); inside a curator thread, the
+thread's own order wins (documents it does not list go last). "Oldest" is
+server order reversed; "Shortest" and "Longest" go by reading time (the whole
+document's, not what is left), newest first among equals. These three override
+both the in-progress-first rule and a thread's order. Rows (LIST-06) are paged, eleven to a
 page in portrait and eight in landscape. Empty: "Nothing here in this state."
 A tap on a row opens the document (READ-01).
 
-What is remembered: the filter lasts until the app restarts (it is not
-saved); it is the same filter object for "Everything" and for every group's
+What is remembered: the order is saved on the device (`device.json`, not
+synced); the filter lasts until the app restarts (it is not saved); it is the same filter object for "Everything" and for every group's
 list. Opening a document from the desk or the feed passes through "Everything"
 (so coming back out of the document lands on the full list, not the desk).
 
@@ -482,8 +492,9 @@ length filter today.
 **Web today.** *Has*, scrolling instead of paging. The filter is remembered in
 the browser, not just for the session. Everything adds web-only refinements: an
 "Unread" filter word, kind and length chips, and an order menu ("Reading
-first", the Kobo's order and the default; "Newest"; "Shortest"; "Closest to
-finished"). A group's list uses only the Kobo's filter and order.
+first", the Kobo's "Newest" and the default; "Newest"; "Shortest"; "Closest to
+finished"). It has no "Oldest" or "Longest" yet. A group's list uses only the
+Kobo's filter and default order.
 
 **Screens.** `queue-everything.png`, `queue-group-list.png`.
 
@@ -863,8 +874,17 @@ word** selects: the words between the first and the current word are shown
 inverted as the pen moves, and on lifting the pen they are highlighted at once
 in the **last colour used** — no menu, no confirmation. (A stroke with the side
 button that starts *beside* the text is a margin push instead, INK-03.) A pen
-stroke without the button is ink, never a highlight (INK-01); a finger only
-taps.
+stroke without the button is ink, never a highlight (INK-01).
+
+A **finger** makes the same highlight by holding (added 2026-12-01): rest a
+finger on a word for 450 ms without moving more than 28 pixels and the word
+inverts; from there dragging extends the selection and lifting highlights it,
+exactly as with the pen's button (same colour rule, same merging, no menu). A
+finger that moves sooner is a swipe (NAV-03) and one that lifts sooner is a
+tap; a hold that turned into a selection never turns the page. A hold-and-lift
+on a word inside an existing highlight opens its note (HL-05). The note is then
+typed or swiped on the keyboard (NOTE-02), so highlighting and noting need no
+pen.
 
 The intent: highlighting is one quick gesture with no decision in it; colour
 and notes come later, by tapping the highlight.
@@ -1474,11 +1494,18 @@ three rows of letters (QWERTY), and a bottom row "aA" (shift for one letter),
 One-line entries (a reply, a question's answer, a Wi-Fi password) show a title,
 the field, and "cancel".
 
+**Half width** (added 2026-12-01): "small" at the right end of the suggestion
+strip narrows the keys to half the screen's width, same height, against the
+right edge — a keyboard one thumb can swipe across. The empty half then holds
+two controls: "keys to the left" / "keys to the right" (which side) and
+"full-width keys". Size and side are saved on the device (`device.json`) and
+apply to every place the keyboard appears.
+
 **Applies to.** E-ink only. A web client uses the system keyboard.
 
 **Web today.** *N/A.*
 
-**Screens.** `note-text-ink-keys.png`.
+**Screens.** `note-text-ink-keys.png`, `keys-half-width.png`.
 
 ### KEYS-02 Swipe typing
 
@@ -1571,10 +1598,37 @@ left out. Each is **e-ink only**; *Web today* is *N/A* for all of them.
   the left edge raises or lowers the light in steps of 5 %.
 - **DEV-05 Sleep screen**: while asleep the screen keeps the Today feed under a
   black band reading "ASLEEP  ·  since <day date time>" and "power button or
-  cover to wake". The reading session ends when the device sleeps.
-  (`sleep-screen.png`)
-- **DEV-06 Light sleep and auto-sleep**: dozes after 4 seconds of quiet on any
-  screen with nothing open; sleeps after 10 idle minutes; never while charging.
+  cover to wake" (after a morning sync, DEV-11, the feed is the new one and
+  the band adds "synced <time>"). The reading session ends when the device
+  sleeps. (`sleep-screen.png`)
+- **DEV-06 Light sleep, auto-sleep and waking**: dozes after 4 seconds of quiet
+  on any screen with nothing open (a touch, the pen, a button or a tilt ends
+  the doze); sleeps after 10 idle minutes; never while charging. The real
+  sleep (cover, power button, "Sleep", idle) is deeper since 2026-12-01: only
+  the cover, the power button and the morning alarm end it, so a touch or a
+  tilt behind a closed cover no longer wakes the device. On waking the
+  frontlight comes back first (if it was off it shows low for the moment of
+  the repaint, as a sign the press was felt), then the page is redrawn without
+  a flash, then Wi-Fi is revived if it had been on.
+- **DEV-10 Scratchpad** (added 2026-12-01): one free-standing note, opened from
+  the control centre's "Note" tile. It is the note view (NOTE-01 … NOTE-07)
+  without a passage, colours or "remove": typed, swiped, dictated and
+  handwritten blocks in order, with the keyboard out when it opens. Kept in
+  `scratchpad.json` on the device and sent whole whenever it is closed changed:
+  `{"op": "scratchpad", "data": {"text": "<the text blocks joined by blank
+  lines>", "blocks": [<note blocks, NOTE-08>], "ts": "<UTC, RFC 3339>"}}`; the
+  newest `ts` wins on the server. `GET /api/kobo/scratchpad` returns `{"text",
+  "updated_at", "handwriting": <pen strokes, not transcribed>}`; agents read the
+  same through the `scratchpad_get` tool and cannot change it. The device does
+  not pull it back: it is one-way until another client can edit it.
+  (`scratchpad.png`)
+- **DEV-11 Morning sync** (added 2026-12-01): at a set time of day (default
+  06:10 by the device's clock; "Off", 05:00 … 08:00 from "change" in the
+  control centre; any "HH:MM" in `device.json`) a sleeping device wakes on its
+  clock's alarm, raises Wi-Fi, syncs, redraws the sleep screen with the new
+  feed and sleeps again — the screen never shows anything but the sleep
+  screen and the light stays off. The power button during it wakes the device
+  normally. Awake at that time (it does not sleep on charge), it simply syncs.
 - **DEV-07 Rotation** (READ-14) and **DEV-08 page-turn refresh** (READ-13).
 - **DEV-09 Switching to the stock Kobo software** ("Kobo" tile).
 
@@ -1591,6 +1645,8 @@ What the web reader still lacks or does differently, most important first.
 | 3 | **Exact page numbers**: the web estimates whole-document pages (footer figure, chapter list, agent-note list, the `open` event) because it lays out one section at a time; the contents sheet shows none. | READ-06, READ-08, READ-09, AGENT-03 | Not needed |
 | 4 | *Closed 2026-12-01.* A finger selection is no longer turned into a highlight by itself; a "Highlight" button does it, and the iOS Copy / Look Up menu works. | HL-01 | Not needed |
 | 5 | Text setting details: subtitle-under-heading rule, book chapter page breaks. | READ-03 | Not needed |
+| 6 | **The scratchpad** is not shown or editable on the web. | DEV-10 | Exposes it read-only (`GET /api/kobo/scratchpad`); no way to write it from another client yet |
+| 7 | The list's "Oldest" and "Longest" orders. | LIST-12 | Not needed |
 
 ### Brought level on 2026-12-01
 
@@ -1752,6 +1808,10 @@ feed; regenerated by `docs/screens/update.sh`; 632 px wide (half size).
 | `note-empty.png` | An empty note view | NOTE-01 |
 | `note-text-ink-keys.png` | A note mixing text and handwriting, keyboard out after a swiped word | NOTE-01 … NOTE-03, KEYS-01, KEYS-02 |
 | `sleep-screen.png` | The sleep screen | DEV-05 |
+| `queue-sorted.png` | "Everything", shortest first | LIST-12 |
+| `reader-finger-highlight.png` | A highlight made by holding a finger on a word and dragging | HL-01 |
+| `scratchpad.png` | The scratchpad with the keyboard out | DEV-10 |
+| `keys-half-width.png` | The keyboard at half width, with its side and size controls | KEYS-01 |
 
 Not available from the simulator today: Review to drop (no proposals in the
 sample data), the chapter list (the sample articles have no headings), the
