@@ -148,6 +148,7 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 .fwho .fx { width: 40px; height: 32px; margin: -6px -8px -6px 0; font: 400 26px/1 var(--ui); color: var(--ink2); }
 .ftitle { font: 700 19px/1.3 var(--serif); margin: 2px 0 6px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .ftext { font-size: 16.5px; line-height: 1.45; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; white-space: pre-line; }
+.fmore { font: 600 13px var(--ui); color: var(--ink3); padding: 6px 12px 2px 0; }
 .ftext.c2 { -webkit-line-clamp: 2; } .ftext.c4 { -webkit-line-clamp: 4; } .ftext.c9 { -webkit-line-clamp: 9; }
 .fquote { font: italic 17px/1.45 var(--serif); display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
 .fnote { font-size: 14px; color: var(--ink3); margin-top: 3px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -2416,6 +2417,7 @@ function renderToday() {
   pg.append(scrollBox('pToday', list), crumbs('Today'));
   restoreScroll(pg);
 }
+const BRIEF_OPEN = new Set();
 function cardEl(c) {
   const b = c.body || {};
   const el = h('div', { class: 'fcard', 'data-card': c.id });
@@ -2424,7 +2426,7 @@ function cardEl(c) {
     e.stopPropagation(); CARD_GONE.add(c.id); cardAct(c, 'dismiss'); renderToday();       // FEED-02: "dismiss" even for a done-only card
   } }));
   el.append(head);
-  if (c.title) el.append(h('div', { class: 'ftitle', text: c.title }));
+  if (c.title && c.title.trim() !== longDate()) el.append(h('div', { class: 'ftitle', text: c.title }));   // the page already says the date
   const kind = c.kind;
   if (kind === 'list') {
     for (const it of b.items || []) {
@@ -2486,7 +2488,19 @@ function cardEl(c) {
   } else if (kind === 'weather') {
     el.append(weatherEl(b));
   } else {                                 // "brief", and any kind this client does not know
-    el.append(h('div', { class: 'ftext c9', text: b.text || c.text || '' }));
+    // four lines, the rest on a tap: a phone screen is much shorter than the Kobo's page
+    const t = h('div', { class: 'ftext c4', text: b.text || c.text || '' });
+    const more = h('button', { class: 'fmore', text: 'More', hidden: '' });
+    const open = BRIEF_OPEN.has(c.id);
+    if (open) { t.classList.remove('c4'); more.textContent = 'Less'; }
+    const flip = () => {
+      const o = t.classList.toggle('c4');
+      more.textContent = o ? 'More' : 'Less';
+      if (o) BRIEF_OPEN.delete(c.id); else BRIEF_OPEN.add(c.id);
+    };
+    t.onclick = () => { if (!more.hidden) flip(); }; more.onclick = flip;
+    el.append(t, more);
+    setTimeout(() => { if (open || t.scrollHeight > t.clientHeight + 2) more.hidden = false; }, 0);
   }
   return el;
 }
