@@ -336,7 +336,8 @@ func SyncNow(dataDir string) (SyncResult, error) {
 				id = name[:i]
 			}
 			if name == "suggestions.json" || name == "curator.json" ||
-				name == "feed.json" || name == "agent-notes.json" { // not documents
+				name == "feed.json" || name == "agent-notes.json" ||
+				name == "format" { // not documents
 				continue
 			}
 			if name != "index.json" && !keep[id] {
