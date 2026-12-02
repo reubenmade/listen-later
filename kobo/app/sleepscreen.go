@@ -26,7 +26,10 @@ func drawSleepScreen(a *App, c *image.RGBA, again bool) {
 		}
 	}
 	if dash != nil && c == a.D.Canvas() {
+		pg := dash.page
+		dash.page, dash.asleep = 0, true // the top of the day, whichever page was left showing
 		dash.Render(a)
+		dash.page, dash.asleep = pg, false
 		dash.hits = nil // nothing here is tappable
 	} else {
 		DrawStringTop(c, H1, "reubenOS", 80, b.Dy()/2-90, 0)

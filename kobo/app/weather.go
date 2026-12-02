@@ -43,23 +43,32 @@ type wxDay struct {
 func deg(v float64) string { return fmt.Sprintf("%d°", int(math.Round(v))) }
 
 // drawWeather paints the body of a weather card from y down; returns the y
-// below it.
+// below it. Compact: the card says a lot in little room, so it should take
+// little — now and the day's range on one row, the summary in small type,
+// then the next hours and the next days side by side in one strip (on two
+// rows only when the card is too narrow for both). "as of" is in the card's
+// label row (drawCard).
+//
+// At half width (narrow) the place moves to the small line, and the strip
+// keeps only the next hours that fit: the next days are left out, so the
+// card stays short enough to share its row.
 func drawWeather(c *image.RGBA, b *cardBody, x0, x1, y int) int {
 	if b.Now == nil {
 		return y
 	}
 	// now: icon, temperature, what it is like
-	const big = 96
+	const big = 72
 	drawWxIcon(c, b.Now.Condition, x0+big/2, y+big/2+4, big)
-	tx := x0 + big + 26
-	DrawStringTop(c, H1, deg(b.Now.Temp), tx, y+6, 0)
-	lx := tx + Measure(H1, deg(b.Now.Temp)) + 26
+	tx := x0 + big + 20
+	DrawStringTop(c, H1, deg(b.Now.Temp), tx, y, 0)
+	lx := tx + Measure(H1, deg(b.Now.Temp)) + 24
+	narrow := x1-x0 < 760
 	line := strings.ReplaceAll(b.Now.Condition, "_", " ")
-	if b.Place != "" {
-		line += "  ·  " + b.Place
+	if b.Place != "" && (!narrow || Measure(Body, line+"  ·  "+b.Place) <= x1-lx) {
+		line += "  ·  " + b.Place // narrow: only when it fits; the place is rarely news
 	}
-	DrawStringTop(c, Body, fitText(Body, line, x1-lx), lx, y+8, 0)
 	var parts []string
+	DrawStringTop(c, Body, fitText(Body, line, x1-lx), lx, y+2, 0)
 	if t := b.Today; t != nil {
 		if t.High != nil && t.Low != nil {
 			parts = append(parts, deg(*t.Low)+" to "+deg(*t.High))
@@ -68,39 +77,64 @@ func drawWeather(c *image.RGBA, b *cardBody, x0, x1, y int) int {
 			parts = append(parts, fmt.Sprintf("rain %d%%", *t.RainChance))
 		}
 	}
-	if b.Now.FeelsLike != nil && math.Abs(*b.Now.FeelsLike-b.Now.Temp) >= 2 {
+	if b.Now.FeelsLike != nil && math.Abs(*b.Now.FeelsLike-b.Now.Temp) >= 2 && !narrow {
 		parts = append(parts, "feels "+deg(*b.Now.FeelsLike))
 	}
-	DrawStringTop(c, Small, fitText(Small, strings.Join(parts, "  ·  "), x1-lx), lx, y+8+Body.Line+2, 0)
-	y += big + 16
+	DrawStringTop(c, Small, fitText(Small, strings.Join(parts, "  ·  "), x1-lx), lx, y+2+Body.Line, 60)
+	y += big + 14
 	if t := b.Today; t != nil && t.Summary != "" {
-		y = WrapDrawMax(c, Body, t.Summary, x0, y, x1-x0, 0, 2) + 6
+		y = WrapDrawMax(c, CardSmall, t.Summary, x0, y, x1-x0, 0, 2) + 4
 	}
 
-	// the next hours, then the next days: columns of label, icon, figure
-	strip := func(n int, label func(i int) string, cond func(i int) string, fig func(i int) string) {
-		if n == 0 {
+	// the next hours, then the next days: columns of label, small icon, figure
+	type col struct{ label, cond, fig string }
+	var hours, days []col
+	for _, h := range b.Hours {
+		hours = append(hours, col{h.Time, h.Condition, deg(h.Temp)})
+	}
+	for _, d := range b.Days {
+		days = append(days, col{d.Day, d.Condition, deg(d.Low) + " " + deg(d.High)})
+	}
+	const minCol = 100
+	rowH := Small.Line*2 + 46
+	strip := func(cols []col, sx0, sx1 int) {
+		if len(cols) == 0 {
 			return
 		}
-		HLine(c, x0, x1, y+4, 1, 190)
-		y += 14
-		cw := (x1 - x0) / max(n, 5)
-		for i := 0; i < n; i++ {
-			cx := x0 + cw*i + cw/2
-			l, f := label(i), fig(i)
-			DrawStringTop(c, Small, l, cx-Measure(Small, l)/2, y, 60)
-			drawWxIcon(c, cond(i), cx, y+Small.Line+30, 52)
-			DrawStringTop(c, Small, f, cx-Measure(Small, f)/2, y+Small.Line+62, 0)
+		cw := (sx1 - sx0) / len(cols)
+		for i, k := range cols {
+			cx := sx0 + cw*i + cw/2
+			DrawStringTop(c, Small, k.label, cx-Measure(Small, k.label)/2, y, 60)
+			drawWxIcon(c, k.cond, cx, y+Small.Line+20, 38)
+			DrawStringTop(c, Small, k.fig, cx-Measure(Small, k.fig)/2, y+Small.Line+42, 0)
 		}
-		y += Small.Line*2 + 70
 	}
-	strip(len(b.Hours), func(i int) string { return b.Hours[i].Time }, func(i int) string { return b.Hours[i].Condition },
-		func(i int) string { return deg(b.Hours[i].Temp) })
-	strip(len(b.Days), func(i int) string { return b.Days[i].Day }, func(i int) string { return b.Days[i].Condition },
-		func(i int) string { return deg(b.Days[i].Low) + " " + deg(b.Days[i].High) })
-	if b.Updated != "" {
-		DrawStringTop(c, Small, "as of "+b.Updated, x1-Measure(Small, "as of "+b.Updated), y-2, 110)
-		y += Small.Line
+	if narrow { // the hours that fit, no days
+		days = nil
+		if n := (x1 - x0) / minCol; len(hours) > n {
+			hours = hours[:n]
+		}
+	}
+	if len(hours)+len(days) == 0 {
+		return y
+	}
+	HLine(c, x0, x1, y+2, 1, 190)
+	y += 14
+	if n := len(hours) + len(days); (x1-x0)/n >= minCol && len(hours) > 0 && len(days) > 0 {
+		split := x0 + (x1-x0)*len(hours)/n
+		strip(hours, x0, split)
+		FillRect(c, image.Rect(split, y+4, split+1, y+rowH-8), 190)
+		strip(days, split, x1)
+		y += rowH
+	} else {
+		strip(hours, x0, x1)
+		if len(hours) > 0 {
+			y += rowH
+		}
+		strip(days, x0, x1)
+		if len(days) > 0 {
+			y += rowH
+		}
 	}
 	return y
 }

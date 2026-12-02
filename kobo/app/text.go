@@ -29,7 +29,24 @@ var (
 	Bold   Face
 	Small  Face
 	Key    Face // on-screen keyboard caps
+
+	// The home feed's cards: a little larger than Body and set with open
+	// leading, so a card reads like a paragraph, not a list of facts.
+	CardText  Face
+	CardIt    Face
+	CardBold  Face
+	CardSmall Face
 )
+
+// mustFaceLead is mustFace with the line height set to lead x the size; the
+// extra leading is split above and below the text.
+func mustFaceLead(ttf []byte, sizePx, lead float64) Face {
+	f := mustFace(ttf, sizePx)
+	line := int(sizePx*lead + 0.5)
+	f.Asc += (line - f.Line) / 2
+	f.Line = line
+	return f
+}
 
 func mustFace(ttf []byte, sizePx float64) Face {
 	f, err := opentype.Parse(ttf)
@@ -59,6 +76,10 @@ func InitFonts() {
 	Bold = mustFace(gobold.TTF, 34)
 	Small = mustFace(goregular.TTF, 26)
 	Key = mustFace(gobold.TTF, 38)
+	CardText = mustFaceLead(goregular.TTF, 36, 1.55)
+	CardIt = mustFaceLead(goitalic.TTF, 36, 1.55)
+	CardBold = mustFaceLead(gobold.TTF, 36, 1.4)
+	CardSmall = mustFaceLead(goregular.TTF, 28, 1.45)
 }
 
 // DrawString draws s with its baseline at y, returns the advance in pixels.

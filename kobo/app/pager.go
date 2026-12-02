@@ -606,6 +606,13 @@ func (p *Pager) drawChrome(a *App) {
 	right := ""
 	if n := p.count(t); n > 1 {
 		right = fmt.Sprintf("%d / %d", t.Idx+1, n)
+		if t.Kind == LvlCategories { // Today's pages count as pages of the surface
+			at := p.dash.pages
+			if t.Idx == 0 {
+				at = p.dash.page
+			}
+			right = fmt.Sprintf("%d / %d", at+1, p.dash.pages+n-1)
+		}
 	}
 	DrawStringTop(c, Small, fitText(Small, strings.Join(crumb, "  ›  "), a.W-2*qM-Measure(Small, right)-30), qM, y, 100)
 	DrawStringTop(c, Small, right, a.W-qM-Measure(Small, right), y, 100)
@@ -671,10 +678,25 @@ func (p *Pager) lateral(a *App, dir int) {
 		}
 		return
 	}
+	// Today is as many pages as the day's cards need: walk them first
+	if t.Kind == LvlCategories && t.Idx == 0 {
+		if pg := p.dash.page + dir; pg >= 0 && pg < p.dash.pages {
+			p.dash.page = pg
+			a.Render(RefreshFull)
+			return
+		}
+	}
 	n := p.count(t)
 	next := t.Idx + dir
 	if t.Kind == LvlCategories {
 		next = (next + n) % n // the surface loops
+		// arriving at Today: its first page going on, its last coming back
+		if next == 0 {
+			p.dash.page = 0
+			if dir < 0 {
+				p.dash.page = p.dash.pages - 1
+			}
+		}
 	} else {
 		next = clamp(next, 0, n-1) // inner levels clamp at their edges
 	}

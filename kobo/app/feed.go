@@ -126,14 +126,188 @@ type cardHit struct {
 type Dashboard struct {
 	pager *Pager
 	hits  []cardHit
+	// The day's cards flow over as many pages as they need; the page
+	// buttons walk through them before going on to Reading.
+	page    int
+	pages   int
+	scratch *image.RGBA // cards are measured by drawing them here
+	asleep  bool        // drawing the sleep screen: no "more on the next page"
+	laid    [][]feedRow // the pages as last laid out
 }
 
 func NewDashboard() *Dashboard { return &Dashboard{} }
 
 const (
-	feedM   = 60 // side margin
-	feedGap = 26 // between cards
+	feedM     = 60  // side margin
+	feedGap   = 60  // between rows of cards, with a hairline across the middle
+	feedCol   = 56  // between the two columns of a row, with a hairline down the middle
+	halfMax   = 420 // taller than this at half width, a card always takes the whole width
+	feedReach = 2   // a card may be brought up this many places to fill a gap
+	feedSlack = 30  // a stacked column may run this far past the one beside it
 )
+
+// A row of the Today page: one card across the page, or two columns of cards
+// side by side (each column one card, or a few short ones stacked).
+type feedRow struct {
+	Full        int // the card across the page, or -1 for two columns
+	Left, Right []int
+	H           int
+}
+
+func (r feedRow) cards() []int {
+	if r.Full >= 0 {
+		return []int{r.Full}
+	}
+	return append(append([]int{}, r.Left...), r.Right...)
+}
+
+// cardSize: a card's height across the page and at half width (0 when it
+// must not go to half width).
+type cardSize struct{ full, half int }
+
+// layout plans the Today pages. The aim is a page that reads easily and
+// wastes little room, while keeping to the server's order:
+//
+//   - Two cards share a row only when, side by side, they take less room
+//     than one above the other (so a long card is not squeezed into a thin
+//     column next to a short one).
+//   - When the two columns of a row end far apart, the next short cards are
+//     stacked under the shorter one, as long as it ends no lower than the
+//     other.
+//   - When the next card does not fit in what is left of a page, one of the
+//     next few cards (feedReach) that does fit is brought up to fill the gap.
+//   - A card never breaks across pages; one taller than a whole page starts
+//     a page of its own and is cut at the bottom.
+func (d *Dashboard) layout(a *App, top, bottom int) [][]feedRow {
+	if d.scratch == nil || d.scratch.Bounds().Dx() != a.W || d.scratch.Bounds().Dy() != a.H {
+		d.scratch = image.NewRGBA(image.Rect(0, 0, a.W, a.H))
+	}
+	saved := d.hits
+	defer func() { d.hits = saved }()
+	l, m, r := d.columns(a)
+	sz := map[int]cardSize{}
+	var rest []int
+	for i := range feed {
+		if feed[i].Gone {
+			continue
+		}
+		rest = append(rest, i)
+		f := d.drawCard(a, d.scratch, &feed[i], l, r, 0)
+		h := d.drawCard(a, d.scratch, &feed[i], l, m-feedCol/2, 0)
+		if h > halfMax {
+			h = 0
+		}
+		sz[i] = cardSize{f, h}
+	}
+	var pages [][]feedRow
+	var cur []feedRow
+	y := top
+	for len(rest) > 0 {
+		var row feedRow
+		var used []int
+		if len(cur) == 0 {
+			// The top of a page. When everything left fits on this page at
+			// full width, nothing needs packing: one card to a row, in order.
+			need := -feedGap
+			for _, i := range rest {
+				need += sz[i].full + feedGap
+			}
+			if top+need <= bottom {
+				for _, i := range rest {
+					cur = append(cur, feedRow{Full: i, H: sz[i].full})
+				}
+				break
+			}
+			row, used = rowAt(rest, 0, sz) // otherwise always the next card in order
+		} else {
+			ok := false
+			for k := 0; k <= feedReach && k < len(rest) && !ok; k++ {
+				row, used = rowAt(rest, k, sz)
+				ok = y+row.H <= bottom
+			}
+			if !ok {
+				pages = append(pages, cur)
+				cur, y = nil, top
+				continue
+			}
+		}
+		cur = append(cur, row)
+		y += row.H + feedGap
+		rest = without(rest, used)
+	}
+	if len(cur) > 0 {
+		pages = append(pages, cur)
+	}
+	return pages
+}
+
+// rowAt makes the row that starts with rest[k]: side by side with the
+// nearest card after it that suits (see layout), or else across the page.
+func rowAt(rest []int, k int, sz map[int]cardSize) (feedRow, []int) {
+	c := rest[k]
+	if sz[c].half > 0 {
+		end := min(len(rest), k+2+feedReach)
+		for j := k + 1; j < end; j++ {
+			p := rest[j]
+			if sz[p].half == 0 || max(sz[c].half, sz[p].half) > sz[c].full+feedGap+sz[p].full {
+				continue
+			}
+			row := feedRow{Full: -1, Left: []int{c}, Right: []int{p}}
+			used := []int{c, p}
+			lh, rh := sz[c].half, sz[p].half
+			for q := j + 1; q < min(len(rest), j+2+feedReach); q++ {
+				n := rest[q]
+				if sz[n].half == 0 {
+					continue
+				}
+				if lh <= rh && lh+feedGap+sz[n].half <= rh+feedSlack {
+					row.Left = append(row.Left, n)
+					lh += feedGap + sz[n].half
+					used = append(used, n)
+				} else if rh < lh && rh+feedGap+sz[n].half <= lh+feedSlack {
+					row.Right = append(row.Right, n)
+					rh += feedGap + sz[n].half
+					used = append(used, n)
+				}
+			}
+			row.H = max(lh, rh)
+			return row, used
+		}
+	}
+	return feedRow{Full: c, H: sz[c].full}, []int{c}
+}
+
+func without(list, drop []int) []int {
+	var out []int
+outer:
+	for _, v := range list {
+		for _, d := range drop {
+			if v == d {
+				continue outer
+			}
+		}
+		out = append(out, v)
+	}
+	return out
+}
+
+// columns: the left edge, the middle and the right edge of the cards.
+func (d *Dashboard) columns(a *App) (int, int, int) {
+	return feedM, a.W / 2, a.W - feedM
+}
+
+// stack draws a column of cards between x0 and x1 from y, with a short
+// hairline between them; returns the y below the last.
+func (d *Dashboard) stack(a *App, c *image.RGBA, cards []int, x0, x1, y int) int {
+	for k, i := range cards {
+		if k > 0 {
+			y += feedGap
+			HLine(c, x0, x1, y-feedGap/2, 1, 190)
+		}
+		y = d.drawCard(a, c, &feed[i], x0, x1, y)
+	}
+	return y
+}
 
 func (d *Dashboard) Render(a *App) {
 	c := a.D.Canvas()
@@ -142,48 +316,73 @@ func (d *Dashboard) Render(a *App) {
 	DrawStringTop(c, H1, time.Now().Format("Monday 2 January"), feedM, y, 0)
 	y += H1.Line + 6
 	HLine(c, feedM, a.W-feedM, y, 4, 0)
-	y += 22
+	y += 30
 
 	d.hits = nil
-	bottom := contentRect(a).Max.Y - 10
-	shown, left := 0, 0
-	for i := range feed {
-		card := &feed[i]
-		if card.Gone {
-			continue
-		}
-		if left > 0 {
-			left++
-			continue
-		}
-		// Draw into the real canvas; a card that would not fit is wiped
-		// again and counted instead.
-		y0, nHits := y, len(d.hits)
-		y = d.drawCard(a, card, y)
-		if y > bottom && shown > 0 {
-			FillRect(c, image.Rect(0, y0, a.W, a.H), 255)
-			d.hits = d.hits[:nHits]
-			y = y0
-			left = 1
-			continue
-		}
-		shown++
-		HLine(c, feedM, a.W-feedM, y+feedGap/2, 1, 190)
-		y += feedGap
-	}
-	if left > 0 {
-		DrawStringTop(c, Small, fmt.Sprintf("+ %d more — dismiss a card to see the next", left), feedM, min(y, bottom-Small.Line), 60)
-	}
-	if shown == 0 {
+	end := contentRect(a).Max.Y - 10
+	bottom := end - Small.Line - 20 // room for the line naming the next page
+	pages := d.layout(a, y, bottom)
+	d.laid = pages
+	d.pages = max(len(pages), 1)
+	d.page = clamp(d.page, 0, d.pages-1)
+	if len(pages) == 0 {
 		DrawStringTop(c, Body, "Nothing from your agents right now.", feedM, y+10, 60)
 		DrawStringTop(c, Small, "Cards they send appear here after a sync.", feedM, y+10+Body.Line+4, 60)
+		return
+	}
+	l, m, r := d.columns(a)
+	for k, row := range pages[d.page] {
+		if k > 0 {
+			HLine(c, l, r, y-feedGap/2, 1, 190)
+		}
+		nHits := len(d.hits)
+		top := y
+		if row.Full >= 0 {
+			y = d.drawCard(a, c, &feed[row.Full], l, r, top)
+		} else {
+			y = max(d.stack(a, c, row.Left, l, m-feedCol/2, top),
+				d.stack(a, c, row.Right, m+feedCol/2, r, top))
+			FillRect(c, image.Rect(m, top, m+1, y), 190)
+		}
+		if y > bottom { // a card taller than a page: cut it, and what it offered below the cut
+			FillRect(c, image.Rect(0, bottom, a.W, end), 255)
+			kept := d.hits[:nHits]
+			for _, h := range d.hits[nHits:] {
+				if h.R.Min.Y < bottom {
+					kept = append(kept, h)
+				}
+			}
+			d.hits = kept
+		}
+		y += feedGap
+	}
+	if d.page < d.pages-1 && !d.asleep {
+		// what the next page holds, so the day can be taken in without turning
+		var names []string
+		for _, row := range pages[d.page+1] {
+			for _, i := range row.cards() {
+				names = append(names, cardName(&feed[i]))
+			}
+		}
+		msg := fitText(Small, "Next: "+strings.Join(names, "  ·  "), a.W-2*feedM-40) + "  ›"
+		DrawStringTop(c, Small, msg, a.W-feedM-Measure(Small, msg), end-Small.Line, 60)
 	}
 }
 
-// drawCard paints one card with its top at y and returns the y below it.
-func (d *Dashboard) drawCard(a *App, card *Card, y int) int {
-	c := a.D.Canvas()
-	x0, x1 := feedM, a.W-feedM
+// cardName is how a card is named in the line about the next page.
+func cardName(c *Card) string {
+	if c.Title != "" {
+		return c.Title
+	}
+	if c.AgentName != "" {
+		return c.AgentName
+	}
+	return c.Agent
+}
+
+// drawCard paints one card between x0 and x1 with its top at y and returns
+// the y below it.
+func (d *Dashboard) drawCard(a *App, c *image.RGBA, card *Card, x0, x1, y int) int {
 	w := x1 - x0
 	var b cardBody
 	json.Unmarshal(card.Body, &b)
@@ -194,6 +393,10 @@ func (d *Dashboard) drawCard(a *App, card *Card, y int) int {
 		who = card.Agent
 	}
 	DrawTracked(c, Small, strings.ToUpper(who), x0, y, 60, 3)
+	if card.Kind == "weather" && b.Updated != "" { // the weather's "as of", out of its body
+		asOf := "as of " + b.Updated
+		DrawStringTop(c, Small, asOf, x1-80-Measure(Small, asOf), y, 110)
+	}
 	if card.can("dismiss") || card.can("done") {
 		box := image.Rect(x1-56, y-6, x1, y+Small.Line+2)
 		cx, cy := box.Min.X+34, box.Min.Y+box.Dy()/2
@@ -206,9 +409,10 @@ func (d *Dashboard) drawCard(a *App, card *Card, y int) int {
 			a.Render(RefreshAuto)
 		}})
 	}
-	y += Small.Line + 6
-	if card.Title != "" {
-		y = WrapDrawMax(c, Bold, card.Title, x0, y, w-70, 0, 2) + 4
+	y += Small.Line + 10
+	// a weather card's title is almost always just "Weather": its body says so
+	if card.Title != "" && !(card.Kind == "weather" && strings.EqualFold(card.Title, "weather")) {
+		y = WrapDrawMax(c, CardBold, card.Title, x0, y, w-70, 0, 2) + 6
 	}
 
 	open := func(article string) func() {
@@ -240,7 +444,8 @@ func (d *Dashboard) drawCard(a *App, card *Card, y int) int {
 			top := y
 			tx := x0
 			if b.Checkable {
-				box := image.Rect(x0+4, y+6, x0+4+34, y+6+34)
+				by := y + (CardText.Line-34)/2
+				box := image.Rect(x0+4, by, x0+4+34, by+34)
 				StrokeRect(c, box, 3, 0)
 				if checked {
 					Line(c, box.Min.X+7, box.Min.Y+18, box.Min.X+15, box.Max.Y-8, 4, 0)
@@ -248,14 +453,15 @@ func (d *Dashboard) drawCard(a *App, card *Card, y int) int {
 				}
 				tx = x0 + 60
 			} else {
-				FillRect(c, image.Rect(x0+10, y+20, x0+18, y+28), 0)
+				by := y + CardText.Line/2 - 4
+				FillRect(c, image.Rect(x0+10, by, x0+18, by+8), 0)
 				tx = x0 + 36
 			}
 			g := uint8(0)
 			if checked {
 				g = 110
 			}
-			y = WrapDrawMax(c, Body, it.Text, tx, y, x1-tx, g, 2)
+			y = WrapDrawMax(c, CardText, it.Text, tx, y, x1-tx, g, 3) + 4
 			if b.Checkable && card.can("check") {
 				row := image.Rect(x0, top, x1, y)
 				d.hits = append(d.hits, cardHit{row, func() {
@@ -280,26 +486,26 @@ func (d *Dashboard) drawCard(a *App, card *Card, y int) int {
 	case "agenda":
 		tw := 0
 		for _, r := range b.Rows {
-			tw = max(tw, Measure(Bold, r.Time))
+			tw = max(tw, Measure(CardBold, r.Time))
 		}
 		for _, r := range b.Rows {
-			DrawStringTop(c, Bold, r.Time, x0, y, 0)
-			lx := x0 + tw + 28
-			yy := WrapDrawMax(c, Body, r.Label, lx, y, x1-lx, 0, 2)
+			DrawString(c, CardBold, r.Time, x0, y+CardText.Asc, 0) // on the label's baseline
+			lx := x0 + tw + 32
+			yy := WrapDrawMax(c, CardText, r.Label, lx, y, x1-lx, 0, 2)
 			if r.Detail != "" {
-				yy = WrapDrawMax(c, Small, r.Detail, lx, yy, x1-lx, 60, 1) + 4
+				yy = WrapDrawMax(c, CardSmall, r.Detail, lx, yy-6, x1-lx, 60, 2)
 			}
-			y = yy
+			y = yy + 6
 		}
 	case "document", "quote":
 		top := y
 		if card.Kind == "quote" {
-			y = WrapDrawMax(c, BodyIt, "“"+b.Text+"”", x0, y, w, 0, 6)
+			y = WrapDrawMax(c, CardIt, "“"+b.Text+"”", x0, y, w, 0, 8)
 			if b.Note != "" {
-				y = WrapDrawMax(c, Small, b.Note, x0, y+2, w, 60, 2)
+				y = WrapDrawMax(c, CardSmall, b.Note, x0, y+2, w, 60, 3)
 			}
 		} else if b.Reason != "" {
-			y = WrapDrawMax(c, Body, b.Reason, x0, y, w, 0, 4)
+			y = wrapParas(c, CardText, b.Reason, x0, y, w, 0, 6)
 		}
 		title := ""
 		for _, def := range articles {
@@ -317,10 +523,10 @@ func (d *Dashboard) drawCard(a *App, card *Card, y int) int {
 		}
 	case "question":
 		if q := b.Question; q != "" && q != card.Title {
-			y = WrapDrawMax(c, Body, q, x0, y, w, 0, 4)
+			y = WrapDrawMax(c, CardText, q, x0, y, w, 0, 6)
 		}
 		if ans := answerOf(card); ans != "" {
-			y = WrapDrawMax(c, Small, "You answered: "+ans, x0, y+4, w, 0, 2)
+			y = WrapDrawMax(c, CardSmall, "You answered: "+ans, x0, y+4, w, 0, 3)
 			break
 		}
 		y += 10
@@ -373,7 +579,29 @@ func (d *Dashboard) drawCard(a *App, card *Card, y int) int {
 		if text == "" {
 			text = card.Text
 		}
-		y = WrapDrawMax(c, Body, text, x0, y, w, 0, 9)
+		y = wrapParas(c, CardText, text, x0, y, w, 0, 14)
+	}
+	return y
+}
+
+// wrapParas sets text that may hold line breaks: each line of the source is
+// its own paragraph, with a little air between them. At most maxLines lines
+// in all; the rest is dropped.
+func wrapParas(c *image.RGBA, f Face, text string, x, y, maxW int, g uint8, maxLines int) int {
+	gap := f.Line / 4
+	first := true
+	for _, para := range strings.Split(strings.ReplaceAll(text, "\r", ""), "\n") {
+		if strings.TrimSpace(para) == "" || maxLines <= 0 {
+			continue
+		}
+		if !first {
+			y += gap
+		}
+		first = false
+		_, end := LayoutWords(f, para, x, y, maxW)
+		n := min((end-y)/f.Line, maxLines)
+		y = WrapDrawMax(c, f, para, x, y, maxW, g, n)
+		maxLines -= n
 	}
 	return y
 }

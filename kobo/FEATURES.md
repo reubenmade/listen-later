@@ -154,7 +154,10 @@ rows come back.
 **Behaviour.** The app opens on **Today**, the home feed (§8). The other
 top-level screen is **Reading**, the reading list's desk (LIST-01). The page
 buttons move between the two and wrap around (next from Reading goes back to
-Today). These are the only two top-level screens.
+Today). Today can be several pages (FEED-01): next walks through them first,
+then goes on to Reading; back from Reading lands on Today's last page, and
+next from Reading on its first. The footer's "<n> / <total>" counts Today's
+pages and Reading together. These are the only two top-level screens.
 
 **Applies to.** Every client. **Touch equivalent:** the web reader should have
 the same two destinations, for example as two tabs.
@@ -1515,15 +1518,46 @@ to the note's page (if it has one) and opens it.
 
 The home screen is a feed of **cards** written by the owner's agents and the
 server's curator. The server decides which cards, in what order and how many
-(at most 8; at most 4 per agent); the client draws them in order and sends
+(at most 8; at most 3 per agent); the client draws them in order and sends
 back what the owner does.
+
+Every card's text is set the same way, roomier than the reader's interface
+text: 36 px regular with a line height of 1.55 × the size (titles 36 px bold,
+1.4; details and notes 28 px, 1.45), with 60 px between rows of cards.
 
 ### FEED-01 The feed screen
 
 **Behaviour.** The date as a large title ("Monday 2 January", local time), a
-heavy rule, then the cards in order, separated by hairlines. Cards that are
-dismissed are hidden at once. When the next card would not fit on the screen,
-drawing stops and a line says "+ <n> more — dismiss a card to see the next".
+heavy rule, then the cards in rows separated by hairlines. A row holds one
+card across the page, or two columns side by side (a hairline between them,
+56 px apart), each column one card or a few short ones stacked with short
+hairlines between them. The aim is a page that lets the owner take in the day
+at a glance without looking crammed; the layout follows these rules, in the
+server's order:
+
+- **Packed only when it has to be.** When all the cards left fit on the page
+  one to a row at full width, that is how they are set (a quiet day is never
+  put in columns).
+- **Side by side only when it saves room.** Two cards share a row only when
+  both are at most 420 px tall at half width and, side by side, they take
+  less height than one above the other. The partner is the nearest card that
+  suits among the next three.
+- **Holes filled.** When one column of a row ends well above the other, the
+  next short cards (among the next three) are stacked under the shorter one,
+  as long as it then ends no more than 30 px below the other.
+- **Gaps filled.** When the next card does not fit in what is left of a page,
+  the first of the next two cards whose row does fit is brought up into the
+  gap. A page always starts with the next card in order.
+- A card never breaks across pages; one taller than a whole page starts a
+  page of its own and is cut at the bottom.
+
+Every page repeats the date title. On every page but the last, a small grey
+line at the bottom right names what the next page holds: "Next: <title>  ·
+<title> …  ›" (a card without a title by its agent's name; cut with "…" when
+too long). The page buttons and a sideways swipe turn Today's pages (NAV-01).
+Dismissing a card lays the pages out again; the page shown stays, or becomes
+the last if it no longer exists. The sleep screen (DEV-05) shows Today's
+first page, without the "Next" line.
 With no cards: "Nothing from your agents right now." and "Cards they send
 appear here after a sync."
 
@@ -1532,12 +1566,13 @@ kind, title, text, body, actions, response, expires_at}`. The Kobo keeps the
 owner's ticks, answers and dismissals locally until the next sync brings the
 server's view.
 
-**Applies to.** Every client (a scrolling client may show all the cards).
+**Applies to.** Every client (a scrolling client shows all the cards on one
+page and needs no "more" line).
 
-**Web today.** *Has*; every card is shown (the page scrolls, so there is no "+
-<n> more").
+**Web today.** *Has*; every card is shown (the page scrolls). The roomier
+card type (§8) is not there yet (§13).
 
-**Screens.** `home-feed.png`.
+**Screens.** `home-feed.png`, `home-feed-p2.png`, `home-feed-quiet.png`.
 
 ### FEED-02 Every card: who, title, dismiss
 
@@ -1556,8 +1591,9 @@ offers only `done`).
 ### FEED-03 Brief, and any kind the client does not know
 
 **Behaviour.** `brief`: the body's `text` (or the card's `text` if that is
-empty), up to nine lines. Any kind the client does not recognise is drawn the
-same way.
+empty), up to fourteen lines. Each line break in the text starts a new
+paragraph, with a quarter of a line of space above it; blank lines are
+ignored. Any kind the client does not recognise is drawn the same way.
 
 **Applies to.** Every client. **Web today.** *Has, shorter.* Four lines, then
 "More" (a tap on the text or the word opens the rest in place; "Less" closes
@@ -1566,8 +1602,8 @@ that only repeats the date in the page heading is not drawn.
 
 ### FEED-04 List
 
-**Behaviour.** `list`: one line per item. When `checkable`, a box at the left
-of each item, ticked when checked, the text grey when checked; a tap on the
+**Behaviour.** `list`: each item up to three lines. When `checkable`, a box at
+the left of each item's first line, ticked when checked, the text grey when checked; a tap on the
 row (only if `actions` includes `check`) toggles it. When not checkable, a
 small square bullet.
 
@@ -1581,8 +1617,8 @@ Writes `card-action` with `"action": "check"` or `"uncheck"`, `"item": "<id>"`,
 ### FEED-05 Agenda
 
 **Behaviour.** `agenda`: rows of time (bold, in a column as wide as the widest
-time), label (up to two lines) and an optional detail under the label (small,
-grey, one line).
+time, on the label's baseline), label (up to two lines) and an optional detail
+under the label (small, grey, up to two lines).
 
 **Data.** `body = {date?, rows: [{time, label, detail?}]}`.
 
@@ -1590,9 +1626,10 @@ grey, one line).
 
 ### FEED-06 Document and quote
 
-**Behaviour.** `document`: the agent's reason (up to four lines). `quote`: the
-quoted text in italics inside quotation marks (up to six lines) and an
-optional note under it (small, grey, two lines). Both then show "›  <title of
+**Behaviour.** `document`: the agent's reason (up to six lines; line breaks
+make paragraphs, as in FEED-03). `quote`: the quoted text in italics inside
+quotation marks (up to eight lines) and an optional note under it (small,
+grey, up to three lines). Both then show "›  <title of
 the document>" when the document is in the library. A tap anywhere on the card
 opens the document (from the Reading home screen, so that coming back lands on
 "Everything", NAV-02) and sends `open`. If the document is not in the library
@@ -1608,7 +1645,7 @@ library shows "That document isn't in your library yet."
 ### FEED-07 Question
 
 **Behaviour.** `question`: the question (if it differs from the title, up to
-four lines), then one outlined button per choice, wrapping onto new rows, and
+six lines), then one outlined button per choice, wrapping onto new rows, and
 "Write…" when `allow_text` is set or there are no choices. A choice answers at
 once; "Write…" opens a one-line keyboard titled with the card's title, and
 "DONE" with any text answers with that text. After answering, the buttons are
@@ -1623,13 +1660,19 @@ box titled with the card's title, with "cancel" and "Done".
 
 ### FEED-08 Weather
 
-**Behaviour.** `weather`: a large drawn icon for the current condition, the
-temperature large ("14°", rounded), then "<condition with underscores as
-spaces>  ·  <place>" and a small line "<low> to <high>  ·  rain <n>%  ·  feels
-<t>" (feels-like only when it differs by 2° or more); the day's summary (two
-lines); a strip of the next hours (label, small icon, temperature) and a strip
-of the next days (day, icon, "<low> <high>"), each strip at least five columns
-wide; "as of <updated>" at the right. Icons are drawn for `clear`,
+**Behaviour.** `weather`, kept compact: no title when the card's title is
+just "Weather"; "as of <updated>" in small grey type in the label row, left
+of the "×". A drawn icon for the current condition (72 px), the temperature
+large ("14°", rounded), then "<condition with underscores as spaces>  ·
+<place>" and a small grey line "<low> to <high>  ·  rain <n>%  ·  feels <t>"
+(feels-like only when it differs by 2° or more); the day's summary in small
+type (two lines); then one strip: the next hours (label, small icon,
+temperature) and, after a thin vertical rule, the next days (day, icon,
+"<low> <high>"), each column the same width. When the columns would be under
+100 px wide, the hours and the days take a row each. At half width (FEED-01)
+the place stays beside the condition only if it fits there (otherwise it is
+left out), feels-like is left out, and the strip shows only the next hours
+that fit at 100 px a column, without the next days. Icons are drawn for `clear`,
 `partly_cloudy`, `cloudy`, `fog`, `drizzle`, `rain`, `showers`, `storm`,
 `snow`, `wind`; anything else is a plain circle.
 
@@ -1922,6 +1965,7 @@ What the web reader still lacks or does differently, most important first.
 | 7 | *Closed 2026-12-02.* The list's "Oldest" and "Longest" orders. | LIST-12 | Not needed |
 | 10 | **The page after the last page**: rating, the question about the piece, what it connects to. | END-01 | Exposes it (`question` in the sync listing; the `reflect` event) |
 | 11 | **Highlights drawn as marker strokes**, darker where lines overlap. | HL-04 | Not needed |
+| 12 | **Today's card layout**: one roomier face for every card's text (§8), line breaks in card text kept as paragraphs (FEED-03, FEED-06), the packed layout of FEED-01 (columns, stacking, the "Next:" line) and the compact and half-width weather card (FEED-08). Kobo tier: build only if asked. | FEED-01, FEED-03 … FEED-08 | Not needed |
 | 9 | *Closed 2026-12-02.* **Note references**: raised numbers, the note on a tap, and the way back. | READ-15 | Exposes it (`refs` on blocks) |
 | 8 | *Closed 2026-12-02: the web now has its own card (dictionaryapi.dev and Wikipedia, fetched by the browser), scrolling where the Kobo pages.* **Looking a word up** (dictionary card, Wikipedia, "look up" in a note): the web leaves it to the system's own Look Up on a selection (iOS, macOS), which covers the dictionary and Wikipedia; only the note view's "look up" has no equivalent. Kobo tier: build only if asked. | LOOK-01 … LOOK-03 | Not needed |
 
@@ -2071,7 +2115,9 @@ feed; regenerated by `docs/screens/update.sh`; 632 px wide (half size).
 
 | File | Shows | Features |
 |---|---|---|
-| `home-feed.png` | Today: weather, brief and agenda cards, "+ 4 more" | NAV-01, FEED-01 … FEED-08 |
+| `home-feed.png` | Today, page 1, packed: half-width weather beside a brief, agenda beside a to-do list, document beside a question, and the "Next:" line | NAV-01, FEED-01 … FEED-08 |
+| `home-feed-p2.png` | Today, last page: a quote, a longer checklist and a brief in paragraphs, one to a row because they fit | FEED-01, FEED-03, FEED-04, FEED-06 |
+| `home-feed-quiet.png` | Today on a quiet day: two cards at full width, the weather with its days | FEED-01, FEED-08 |
 | `queue-desk.png` | Reading desk: totals, empty OPEN, NEXT, the doors | LIST-01 … LIST-05 |
 | `queue-groups-length.png` | By length, two groups | LIST-07, LIST-11 |
 | `queue-threads-uncatalogued.png` | Threads before the curator has run | LIST-09, LIST-11 |

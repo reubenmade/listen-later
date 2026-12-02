@@ -28,11 +28,30 @@ func simFeed() {
 	 {"id":"c5","agent":"grokbot","agent_name":"GrokBot","kind":"question","title":"Keep sending the weekly digest?","text":"",
 	  "body":{"question":"You opened two of the last six.","choices":["Yes","Shorter","Stop"],"allow_text":true},"actions":["answer","dismiss"]},
 	 {"id":"c6","agent":"curator","agent_name":"Curator","kind":"quote","title":"From last week","text":"",
-	  "body":{"article_id":"`+articles[0].ID+`","text":"Maintenance is invisible precisely when it is done well."},"actions":["open","dismiss"]}
+	  "body":{"article_id":"`+articles[0].ID+`","text":"Maintenance is invisible precisely when it is done well."},"actions":["open","dismiss"]},
+	 {"id":"c7","agent":"grokbot","agent_name":"GrokBot","kind":"list","title":"Open loops","text":"",
+	  "body":{"checkable":true,"items":[{"id":"a","text":"Expo blurb: ask Raymond today; the ready reply is drafted"},{"id":"b","text":"Send the pricing sheet (it closes the credit note)"},{"id":"c","text":"Reply with the last day before Christmas and the date you reopen"},{"id":"d","text":"Tech setup: which Linux distro, and is Docker installed?"}]},"actions":["check","dismiss"]},
+	 {"id":"c8","agent":"claude","agent_name":"Claude","kind":"brief","title":"Obstacle: today's chapter","text":"",
+	  "body":{"text":"One chapter is enough. Coming up: Control Your Emotions, Practice Objectivity, Is It Up to You? Take one question in with you:\n– What about being sick am I treating as a disaster, when it's really just a fact?\n– Describe today's energy the way a doctor would. No judgement, just the reading.\n– Of what's weighing on me this week, which part is actually mine to act on?"},"actions":["dismiss"]}
 	]`), &feed)
 	s, e := 30, 44
 	n := AgentNote{ID: "n1", Article: articles[0].ID, Author: "grokbot", Start: &s, End: &e, Para: new(int),
 		Text: "the actual substance of software work", Anchor: "exact", CreatedAt: "2026-12-01T00:00:00Z"}
 	n.Note.Text = "This is the same claim the SRE book makes in chapter 5 — worth comparing how each measures it."
 	agentNotes = map[string][]AgentNote{articles[0].ID: {n}}
+}
+
+// simBusyFeed is a heavy day: the sample feed and six more short cards, to
+// see the Today pages pack (pairs, stacked columns, cards brought up).
+func simBusyFeed(base []Card) []Card {
+	var more []Card
+	json.Unmarshal([]byte(`[
+	 {"id":"b1","agent":"grokbot","agent_name":"GrokBot","kind":"brief","title":"Bins","body":{"text":"Recycling week: out tonight."},"actions":["dismiss"]},
+	 {"id":"b2","agent":"claude","agent_name":"Claude","kind":"agenda","title":"Tomorrow","body":{"rows":[{"time":"08:00","label":"Dentist"},{"time":"13:00","label":"Call with Hyde"}]},"actions":["dismiss"]},
+	 {"id":"b3","agent":"curator","agent_name":"Curator","kind":"list","title":"Unread from this week","body":{"items":[{"id":"x","text":"The Protocol Is the Product"},{"id":"y","text":"Local-First, Ten Years On"}]},"actions":["dismiss"]},
+	 {"id":"b4","agent":"claude","agent_name":"Claude","kind":"question","title":"What should tomorrow's brief cover?","body":{"allow_text":true},"actions":["answer","dismiss"]},
+	 {"id":"b5","agent":"grokbot","agent_name":"GrokBot","kind":"brief","title":"Birthdays","body":{"text":"None today. Anna's is on Saturday."},"actions":["dismiss"]},
+	 {"id":"b6","agent":"claude","agent_name":"Claude","kind":"brief","title":"Inbox","body":{"text":"Three replies waiting, one of them from Karen about the Expo blurb. Nothing urgent before noon."},"actions":["dismiss"]}
+	]`), &more)
+	return append(append([]Card{}, base...), more...)
 }

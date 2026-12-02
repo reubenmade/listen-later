@@ -3,6 +3,7 @@
 package main
 
 import (
+	"fmt"
 	"image"
 	"log"
 	"os"
@@ -108,15 +109,98 @@ func main() {
 	}
 	const prevBtn, nextBtn = 193, 194
 
-	// ---- the surface loop: three categories, buttons cycle, wrap at ends
+	// toReading goes on through Today's pages to the queue's cover
+	toReading := func() {
+		for i := 0; i < 20 && pg.top().Idx == 0; i++ {
+			press(nextBtn)
+		}
+	}
+
+	// ---- the surface loop: Today's pages, then the queue, wrapping at the ends
 	d.Snap("summary")
+	pairs := 0
+	for _, page := range pg.dash.laid {
+		for _, row := range page {
+			if row.Full < 0 {
+				pairs++
+			}
+		}
+	}
+	if pairs == 0 {
+		log.Printf("sim: FAIL no two short cards shared a row")
+	}
+	if pg.dash.pages < 2 {
+		log.Printf("sim: FAIL the sample feed should need more than one Today page (%d)", pg.dash.pages)
+	}
+	for i := 1; i < pg.dash.pages; i++ {
+		press(nextBtn)
+		d.Snap(fmt.Sprintf("summary-p%d", i+1))
+		if pg.top().Idx != 0 || pg.dash.page != i {
+			log.Printf("sim: FAIL next on Today did not go to its page %d", i+1)
+		}
+	}
+	shown := 0
+	for _, c := range feed {
+		if !c.Gone {
+			shown++
+		}
+	}
+	if pg.dash.pages > 0 && shown < 5 {
+		log.Printf("sim: FAIL only %d cards in the sample feed", shown)
+	}
 	press(nextBtn)
 	d.Snap("index-cover")
+	if pg.top().Idx != 1 {
+		log.Printf("sim: FAIL the last Today page did not go on to the queue")
+	}
+	press(prevBtn) // back from the queue lands on Today's last page
+	if pg.top().Idx != 0 || pg.dash.page != pg.dash.pages-1 {
+		log.Printf("sim: FAIL back from the queue went to Today page %d of %d", pg.dash.page+1, pg.dash.pages)
+	}
+	press(nextBtn)
 	press(nextBtn) // wraps back to the summary
 	d.Snap("summary-wrapped")
+	if pg.top().Idx != 0 || pg.dash.page != 0 {
+		log.Printf("sim: FAIL wrapping round did not land on Today's first page")
+	}
+	// a quiet day: two cards, one page, nothing about more
+	full := feed
+	feed = full[:2:2]
+	a.Render(RefreshFull)
+	d.Snap("summary-few")
+	if pg.dash.pages != 1 {
+		log.Printf("sim: FAIL two cards took %d pages", pg.dash.pages)
+	}
+	for _, row := range pg.dash.laid[0] {
+		if row.Full < 0 {
+			log.Printf("sim: FAIL a quiet day was packed into columns")
+		}
+	}
+	// a heavy day: fifteen cards, packed
+	feed = simBusyFeed(full)
+	pg.dash.page = 0
+	a.Render(RefreshFull)
+	for i := 0; i < pg.dash.pages; i++ {
+		if i > 0 {
+			press(nextBtn)
+		}
+		d.Snap(fmt.Sprintf("summary-busy-p%d", i+1))
+	}
+	placed := 0
+	for _, page := range pg.dash.laid {
+		for _, row := range page {
+			placed += len(row.cards())
+		}
+	}
+	if placed != len(feed) {
+		log.Printf("sim: FAIL the busy day placed %d of %d cards", placed, len(feed))
+	}
+	feed = full
+	pg.dash.page = 0
+	a.Render(RefreshFull)
 
 	// ---- descend into the index, page through the three categories
-	press(nextBtn)
+	toReading()
 	tap(mid(pg.coverHits[door(4)].R)) // the desk's "Everything" door
 	d.Snap("index-p1")
 	if len(indexChips) == 8 { // four states, then the orders from the right: longest, shortest, oldest, newest
@@ -724,7 +808,7 @@ func main() {
 	wp.close(a)
 
 	// ---- rotation: annotate in portrait, turn the device, the ink follows
-	press(nextBtn)
+	toReading()
 	tap(mid(pg.coverHits[door(4)].R)) // the desk's "Everything" door
 	tap(mid(pg.hits[0].R))            // first document in the list
 	// an underline along one line of text, a handwritten squiggle over the
@@ -760,7 +844,7 @@ func main() {
 	d.Snap("rot-landscape-index")
 	hold(prevBtn)
 	d.Snap("rot-landscape-home")
-	press(nextBtn)
+	toReading()
 	d.Snap("rot-landscape-cover")
 	a.SetTurn(0)
 
