@@ -125,3 +125,114 @@ def test_revoked_agents_cards_leave_the_feed(app_module):
     assert any(c['agent'] == p.id for c in cards.feed())
     principals.revoke(principals.owner(), p.id)
     assert not any(c['agent'] == p.id for c in cards.feed())
+
+
+# ------------------------------------------------------------------ from agent feedback, 2026-12-02
+
+def test_fit_hint_covers_quotes_and_questions():
+    assert cards.fit_hint('quote', {'text': 'Short and true.', 'note': 'One line.'}) is None
+    long_quote = 'There is always a countermove. ' * 18                       # ~560 chars: 10 lines, cut at 8
+    assert 'at most 8 lines' in cards.fit_hint('quote', {'text': long_quote})
+    assert 'at most 3' in cards.fit_hint('quote', {'text': 'x', 'note': 'n' * 150, 'question': 'q' * 100})
+    assert 'lines on the e-reader' in cards.fit_hint('quote', {'text': 'q' * 300, 'note': 'n' * 110})
+    assert cards.fit_hint('question', {'question': 'Tea?'}) is None
+    assert 'at most 6 lines' in cards.fit_hint('question', {'question': 'w' * 420})
+
+
+def test_document_and_quote_cards_open_at_a_block(app_module, agent):
+    _, p = agent
+    d = cards.upsert(p, 'chapter', 'document', 'Next chapter', body={'article_id': FOXES, 'reason': 'Ch. 3', 'block': 12})
+    assert d['body']['block'] == 12
+    q = cards.upsert(p, 'qb', 'quote', 'Q', body={'article_id': FOXES, 'text': 'fox', 'block': 0})
+    assert q['body']['block'] == 0
+    for bad in (-1, 1.5, '3', True):
+        with pytest.raises(Invalid):
+            cards.upsert(p, 'chapter', 'document', 'x', body={'article_id': FOXES, 'reason': 'r', 'block': bad})
+    assert 'block' not in cards.upsert(p, 'chapter', 'document', 'x', body={'article_id': FOXES, 'reason': 'r'})['body']
+    for k in ('chapter', 'qb'):                     # the feed holds 8: leave room for the other tests' cards
+        cards.remove(p, k)
+
+
+def test_quote_card_with_a_question_can_be_answered(app_module, client, device_headers):
+    tok, p = make_agent('Quoter')
+    plain = cards.upsert(p, 'plain', 'quote', 'Q', body={'article_id': FOXES, 'text': 'quick brown fox'})
+    assert 'answer' not in plain['actions']
+    c = cards.upsert(p, 'ask', 'quote', 'Obstacle', body={'article_id': FOXES, 'text': 'quick brown fox',
+                                                          'annotation_id': 'hl-1', 'question': "What's today's countermove?"})
+    assert c['actions'] == ['open', 'answer', 'dismiss'] and c['body']['question'].startswith('What')
+    cursor = events.since(p, 0, ['no.such.kind'])['next_cursor']
+    push(client, device_headers, [
+        {'id': 'qa-' + c['id'], 'op': 'card-action', 'data': {'card': c['id'], 'action': 'answer', 'text': 'Call Raymond first.'}},
+        {'id': 'qa-bad-' + plain['id'], 'op': 'card-action', 'data': {'card': plain['id'], 'action': 'answer', 'text': 'no'}},
+    ])
+    evs = [e for e in events.since(p, cursor, ['card.answered'], mine=True)['events']]
+    assert len(evs) == 1
+    e = evs[0]['data']
+    assert e['text'] == 'Call Raymond first.' and e['quote'] == 'quick brown fox' and e['annotation_id'] == 'hl-1'
+    assert e['question'] == "What's today's countermove?"
+    cards.remove(p, 'plain')
+
+
+def test_progress_card_computes_days_from_sessions(app_module, client, device_headers):
+    from datetime import timedelta
+    from conftest import BOOK
+    tok, p = make_agent('Habit')
+    tz = store.owner_tz()
+    now = store.now_dt()
+    today = now.astimezone(tz).date()
+    day = lambda k: (today - timedelta(days=k)).isoformat()
+    sittings = [  # (article, ts, seconds, local day): today 12 minutes in two sittings, yesterday 3 (too few),
+        (BOOK, now, 400, day(0)), (BOOK, now, 320, day(0)),          # two days ago 20; and a long sitting in
+        (BOOK, now - timedelta(days=1), 180, day(1)),                  # another document yesterday, which does
+        (BOOK, now - timedelta(days=2), 1200, day(2)),                 # not count for a card about BOOK
+        (FOXES, now - timedelta(days=1), 3000, day(1))]
+    with store.tx() as cur:      # written directly (not pushed), so nothing else sees them, and removed after
+        for art, ts, secs, local in sittings:
+            cur.execute("INSERT INTO kobo_events (type, article_id, ts, data, device) VALUES ('session', ?, ?, ?, 'test')",
+                        (art, store.iso(ts), store.dumps({'seconds': secs, 'local_day': local})))
+    c = cards.upsert(p, 'habit', 'progress', 'Daily book', body={'goal': 'One chapter a day', 'article_id': BOOK,
+                                                                  'min_minutes': 10, 'window': 7})
+    b = c['body']
+    assert [e['done'] for e in b['log']] == [False, False, False, False, True, False, True]
+    assert b['log'][-1]['today'] and b['log'][-1]['date'] == day(0) and b['log'][-1]['minutes'] == 12
+    assert b['done_days'] == 2 and b['streak'] == 1 and 0 <= b['pct'] <= 100
+    assert c['actions'] == ['open', 'dismiss']
+    assert 'One chapter a day · 2 of the last 7 days' in c['text']
+    # served live in the device's sync, and the agent's stored body stays only what it wrote
+    sync = client.get('/api/kobo/sync', headers=device_headers).get_json()
+    served = next(x for x in sync['feed'] if x['id'] == c['id'])
+    assert served['body']['done_days'] == 2 and len(served['body']['log']) == 7
+    with store.read() as cur:
+        stored = store.loads(cur.execute('SELECT body FROM cards WHERE id = ?', (c['id'],)).fetchone()['body'])
+    assert set(stored) == {'goal', 'article_id', 'min_minutes', 'window'}
+    # any reading counts when the card names no document
+    any_doc = cards.upsert(p, 'habit2', 'progress', 'Read', body={'goal': 'Read daily', 'min_minutes': 10})
+    assert any_doc['body']['log'][-2]['done'] and 'open' not in any_doc['actions'] and 'pct' not in any_doc['body']
+    for bad in ({}, {'goal': 'g', 'window': 2}, {'goal': 'g', 'min_minutes': 0}, {'goal': 'g', 'article_id': 'nope'}):
+        with pytest.raises(Invalid):
+            cards.upsert(p, 'habit3', 'progress', 'x', body=bad)
+    cards.remove(p, 'habit')
+    cards.remove(p, 'habit2')
+    with store.tx() as cur:
+        cur.execute("DELETE FROM kobo_events WHERE type = 'session' AND device = 'test'")
+
+
+def test_one_connection_many_assistants(app_module):
+    tok, p = make_agent('GrokBot')
+    whip = cards.upsert(p, 'brief', 'brief', 'Morning', body={'text': 'From Whip.'}, assistant='Whip')
+    scout = cards.upsert(p, 'brief', 'brief', 'Deals', body={'text': 'From the scout.'}, assistant='Brand Deal Scout')
+    plain = cards.upsert(p, 'brief', 'brief', 'Plain', body={'text': 'From GrokBot.'})
+    assert whip['key'] == 'whip:brief' and scout['key'] == 'brand-deal-scout:brief' and plain['key'] == 'brief'
+    assert len({whip['id'], scout['id'], plain['id']}) == 3                 # no overwriting each other
+    assert whip['agent_name'] == f'Whip · {p.name}' and whip['assistant'] == 'Whip'
+    feed = {c['id']: c for c in cards.feed()}
+    assert feed[whip['id']]['agent_name'] == f'Whip · {p.name}' and feed[plain['id']]['agent_name'] == p.name
+    # writing the namespaced key again is the same card, not "whip:whip:brief"
+    again = cards.upsert(p, 'whip:brief', 'brief', 'Morning', body={'text': 'Again.'}, assistant='Whip')
+    assert again['id'] == whip['id'] and again['key'] == 'whip:brief'
+    assert cards.remove(p, 'brief', assistant='Whip')['key'] == 'whip:brief'
+    assert any(c['id'] == plain['id'] for c in cards.feed())
+    with pytest.raises(Invalid):
+        cards.upsert(p, 'x', 'brief', 't', body={'text': 'x'}, assistant='!!!')
+    cards.remove(p, 'brief')
+    cards.remove(p, 'brief', assistant='Brand Deal Scout')

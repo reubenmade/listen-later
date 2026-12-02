@@ -195,6 +195,40 @@ func main() {
 	if placed != len(feed) {
 		log.Printf("sim: FAIL the busy day placed %d of %d cards", placed, len(feed))
 	}
+	// ---- a reading habit, a quote to answer, a chapter to start (FEED-06, FEED-09)
+	feed = simHabitFeed()
+	pg.dash.page = 0
+	a.Render(RefreshFull)
+	d.Snap("summary-habit")
+	hitsOf := func(id string) []cardHit {
+		var out []cardHit
+		for _, h := range pg.dash.hits {
+			if h.Card == id {
+				out = append(out, h)
+			}
+		}
+		return out
+	}
+	if n := len(hitsOf("h2")); n != 3 { // dismiss, open, write
+		log.Printf("sim: FAIL the quote with a question offers %d controls, not 3", n)
+	}
+	if hs := hitsOf("h3"); len(hs) == 2 {
+		remembered := map[string]int{}
+		for k, v := range pg.last {
+			remembered[k] = v
+		}
+		tap(mid(hs[1].R)) // the chapter card's body
+		t := pg.top()
+		if t.Kind != LvlArticle || t.Idx != t.Art.pageForBlock(6) {
+			log.Printf("sim: FAIL the chapter card did not open at its block (page %d)", t.Idx)
+		}
+		d.Snap("card-opened-at-block")
+		pg.levels = pg.levels[:1]
+		pg.levels[0].Idx = 0
+		pg.last = remembered // later steps expect the sample document where they left it
+	} else {
+		log.Printf("sim: FAIL the chapter card has %d hits", len(hs))
+	}
 	feed = full
 	pg.dash.page = 0
 	a.Render(RefreshFull)

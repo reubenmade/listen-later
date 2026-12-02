@@ -212,14 +212,20 @@ func (p *Pager) relayout(a *App) {
 
 // open descends into a document at the place you left it — on this device or
 // any other (the store holds the newest position from the last sync).
-func (p *Pager) open(a *App, art ArticleDef) {
+func (p *Pager) open(a *App, art ArticleDef) { p.openAt(a, art, -1) }
+
+// openAt opens a document at a block (a card naming where to start, FEED-06)
+// instead of the reading position; block < 0 is the reading position.
+func (p *Pager) openAt(a *App, art ArticleDef, block int) {
 	v, ok := p.arts[art.ID]
 	if !ok {
 		v = NewArticle(a, art)
 		p.arts[art.ID] = v
 	}
 	lvl := Level{Kind: LvlArticle, Art: v}
-	if pr := a.Store.Progress[art.ID]; pr != nil && !pr.Finished {
+	if block >= 0 {
+		p.last[ident(&lvl)] = v.pageForBlock(block)
+	} else if pr := a.Store.Progress[art.ID]; pr != nil && !pr.Finished {
 		p.last[ident(&lvl)] = v.pageForBlock(pr.Block)
 	}
 	a.Store.Event("open", art.ID, map[string]any{"pages": len(v.pages)})

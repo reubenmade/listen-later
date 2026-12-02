@@ -14,7 +14,7 @@ import (
 // server's own curator). The server composes it — which cards, in what order,
 // how many — and this file draws what it is given and sends back what the
 // owner does with it. Contract: listen-later docs/AGENT-NATIVE.md, "Device
-// contract". Six kinds are known here; anything else is shown as title + text.
+// contract". Eight kinds are known here; anything else is shown as title + text.
 
 type Card struct {
 	ID        string          `json:"id"`
@@ -60,6 +60,7 @@ type cardBody struct {
 	Article   string   `json:"article_id"`
 	Reason    string   `json:"reason"`
 	Note      string   `json:"note"`
+	Block     *int     `json:"block"` // open the document here instead of at the reading position
 	Question  string   `json:"question"`
 	Choices   []string `json:"choices"`
 	AllowText bool     `json:"allow_text"`
@@ -70,6 +71,20 @@ type cardBody struct {
 	Hours   []wxHour `json:"hours"`
 	Days    []wxDay  `json:"days"`
 	Updated string   `json:"updated"`
+	// progress: what the agent wrote, and what the server worked out from the
+	// owner's reading sessions when it served the feed
+	Goal     string    `json:"goal"`
+	Log      []progDay `json:"log"`
+	DoneDays int       `json:"done_days"`
+	Streak   int       `json:"streak"`
+	Pct      *int      `json:"pct"`
+}
+
+type progDay struct {
+	Date  string `json:"date"`
+	Day   string `json:"day"` // "Mon"
+	Done  bool   `json:"done"`
+	Today bool   `json:"today"`
 }
 
 var (
@@ -119,8 +134,9 @@ func (s *Store) CardAction(card, action string, extra map[string]any) {
 // ------------------------------------------------------------------ drawing
 
 type cardHit struct {
-	R   image.Rectangle
-	Act func()
+	R    image.Rectangle
+	Act  func()
+	Card string // the card it belongs to
 }
 
 type Dashboard struct {
@@ -383,6 +399,12 @@ func cardName(c *Card) string {
 // drawCard paints one card between x0 and x1 with its top at y and returns
 // the y below it.
 func (d *Dashboard) drawCard(a *App, c *image.RGBA, card *Card, x0, x1, y int) int {
+	first := len(d.hits)
+	defer func() {
+		for i := first; i < len(d.hits); i++ {
+			d.hits[i].Card = card.ID
+		}
+	}()
 	w := x1 - x0
 	var b cardBody
 	json.Unmarshal(card.Body, &b)
@@ -402,7 +424,7 @@ func (d *Dashboard) drawCard(a *App, c *image.RGBA, card *Card, x0, x1, y int) i
 		cx, cy := box.Min.X+34, box.Min.Y+box.Dy()/2
 		Line(c, cx-9, cy-9, cx+9, cy+9, 3, 0)
 		Line(c, cx+9, cy-9, cx-9, cy+9, 3, 0)
-		d.hits = append(d.hits, cardHit{box.Inset(-14), func() {
+		d.hits = append(d.hits, cardHit{R: box.Inset(-14), Act: func() {
 			card.Gone = true
 			saveFeed()
 			a.Store.CardAction(card.ID, "dismiss", nil)
@@ -415,7 +437,7 @@ func (d *Dashboard) drawCard(a *App, c *image.RGBA, card *Card, x0, x1, y int) i
 		y = WrapDrawMax(c, CardBold, card.Title, x0, y, w-70, 0, 2) + 6
 	}
 
-	open := func(article string) func() {
+	open := func(article string, block *int) func() {
 		return func() {
 			for _, def := range articles {
 				if def.ID == article && d.pager != nil {
@@ -423,11 +445,61 @@ func (d *Dashboard) drawCard(a *App, c *image.RGBA, card *Card, x0, x1, y int) i
 					d.pager.levels = d.pager.levels[:1]
 					d.pager.levels[0].Idx = 1
 					d.pager.pushQuiet(Level{Kind: LvlIndex})
-					d.pager.open(a, def)
+					at := -1
+					if block != nil {
+						at = *block
+					}
+					d.pager.openAt(a, def, at)
 					return
 				}
 			}
 			Toast(a, "That document isn't on this device yet — sync first")
+		}
+	}
+	docTitle := func(id string) string {
+		for _, def := range articles {
+			if def.ID == id {
+				return def.Title
+			}
+		}
+		return ""
+	}
+	// buttons in a row that wraps; answer sends what the owner chose or wrote
+	bx := x0
+	choose := func(label string, act func()) {
+		bw := Measure(Small, label) + 44
+		if bx+bw > x1 && bx > x0 {
+			bx = x0
+			y += Small.Line + 34
+		}
+		box := image.Rect(bx, y, bx+bw, y+Small.Line+20)
+		StrokeRect(c, box, 2, 0)
+		DrawStringTop(c, Small, label, bx+22, y+10, 0)
+		d.hits = append(d.hits, cardHit{R: box.Inset(-6), Act: act})
+		bx = box.Max.X + 16
+	}
+	answer := func(choice, text string) {
+		card.Response = &cardResponse{Answer: &cardAnswer{Choice: choice, Text: text}}
+		saveFeed()
+		extra := map[string]any{}
+		if choice != "" {
+			extra["choice"] = choice
+		}
+		if text != "" {
+			extra["text"] = text
+		}
+		a.Store.CardAction(card.ID, "answer", extra)
+		a.Render(RefreshAuto)
+	}
+	write := func(title string) func() {
+		return func() {
+			kb := NewKeyboard(a, fitText(H2, title, a.W-80), func(text string) {
+				if text != "" {
+					answer("", text)
+				}
+			})
+			kb.Sentence = true
+			a.ShowModal(kb)
 		}
 	}
 
@@ -464,7 +536,7 @@ func (d *Dashboard) drawCard(a *App, c *image.RGBA, card *Card, x0, x1, y int) i
 			y = WrapDrawMax(c, CardText, it.Text, tx, y, x1-tx, g, 3) + 4
 			if b.Checkable && card.can("check") {
 				row := image.Rect(x0, top, x1, y)
-				d.hits = append(d.hits, cardHit{row, func() {
+				d.hits = append(d.hits, cardHit{R: row, Act: func() {
 					if card.Response == nil {
 						card.Response = &cardResponse{}
 					}
@@ -507,19 +579,25 @@ func (d *Dashboard) drawCard(a *App, c *image.RGBA, card *Card, x0, x1, y int) i
 		} else if b.Reason != "" {
 			y = wrapParas(c, CardText, b.Reason, x0, y, w, 0, 6)
 		}
-		title := ""
-		for _, def := range articles {
-			if def.ID == b.Article {
-				title = def.Title
-			}
-		}
-		if title != "" {
+		if title := docTitle(b.Article); title != "" {
 			y += 8
 			DrawStringTop(c, Small, "›  "+fitText(Small, title, w-40), x0, y, 0)
 			y += Small.Line + 2
 		}
 		if b.Article != "" {
-			d.hits = append(d.hits, cardHit{image.Rect(x0, top, x1, y), open(b.Article)})
+			d.hits = append(d.hits, cardHit{R: image.Rect(x0, top, x1, y), Act: open(b.Article, b.Block)})
+		}
+		if card.Kind == "quote" && b.Question != "" {
+			// below the way into the document: answering is not opening
+			y = WrapDrawMax(c, CardBold, b.Question, x0, y+14, w, 0, 3)
+			if ans := answerOf(card); ans != "" {
+				y = WrapDrawMax(c, CardSmall, "You answered: "+ans, x0, y+8, w, 0, 3)
+			} else if card.can("answer") {
+				y += 16
+				bx = x0
+				choose("Write…", write(b.Question))
+				y += Small.Line + 24
+			}
 		}
 	case "question":
 		if q := b.Question; q != "" && q != card.Title {
@@ -530,50 +608,23 @@ func (d *Dashboard) drawCard(a *App, c *image.RGBA, card *Card, x0, x1, y int) i
 			break
 		}
 		y += 10
-		bx := x0
-		choose := func(label string, act func()) {
-			bw := Measure(Small, label) + 44
-			if bx+bw > x1 && bx > x0 {
-				bx = x0
-				y += Small.Line + 34
-			}
-			box := image.Rect(bx, y, bx+bw, y+Small.Line+20)
-			StrokeRect(c, box, 2, 0)
-			DrawStringTop(c, Small, label, bx+22, y+10, 0)
-			d.hits = append(d.hits, cardHit{box.Inset(-6), act})
-			bx = box.Max.X + 16
-		}
-		answer := func(choice, text string) {
-			card.Response = &cardResponse{Answer: &cardAnswer{Choice: choice, Text: text}}
-			saveFeed()
-			extra := map[string]any{}
-			if choice != "" {
-				extra["choice"] = choice
-			}
-			if text != "" {
-				extra["text"] = text
-			}
-			a.Store.CardAction(card.ID, "answer", extra)
-			a.Render(RefreshAuto)
-		}
+		bx = x0
 		for _, ch := range b.Choices {
 			ch := ch
 			choose(ch, func() { answer(ch, "") })
 		}
 		if b.AllowText || len(b.Choices) == 0 {
-			choose("Write…", func() {
-				kb := NewKeyboard(a, fitText(H2, card.Title, a.W-80), func(text string) {
-					if text != "" {
-						answer("", text)
-					}
-				})
-				kb.Sentence = true
-				a.ShowModal(kb)
-			})
+			choose("Write…", write(card.Title))
 		}
 		y += Small.Line + 24
 	case "weather":
 		y = drawWeather(c, &b, x0, x1, y+4)
+	case "progress":
+		top := y
+		y = drawProgress(c, &b, docTitle(b.Article), x0, x1, y)
+		if b.Article != "" && card.can("open") {
+			d.hits = append(d.hits, cardHit{R: image.Rect(x0, top, x1, y), Act: open(b.Article, b.Block)})
+		}
 	default: // "brief", and any kind this build does not know
 		text := b.Text
 		if text == "" {
@@ -628,4 +679,66 @@ func (d *Dashboard) Touch(a *App, t Touch) {
 			return
 		}
 	}
+}
+
+// drawProgress: a reading habit. The goal, a row of the last days (a filled
+// dot for a day done, a ring for one not, today's ring heavier), how many of
+// them and the run, then, for a card about one document, a bar for how far
+// through it is. The server works the days out; this only draws them.
+func drawProgress(c *image.RGBA, b *cardBody, title string, x0, x1, y int) int {
+	w := x1 - x0
+	if b.Goal != "" {
+		y = WrapDrawMax(c, CardText, b.Goal, x0, y, w, 0, 2) + 8
+	}
+	if n := len(b.Log); n > 0 {
+		slot := w / n
+		r := min(20, slot/2-8)
+		lab := func(d progDay) string {
+			if Measure(Small, d.Day) <= slot-6 {
+				return d.Day
+			}
+			return d.Day[:min(1, len(d.Day))]
+		}
+		cy := y + r + 4
+		for i, d := range b.Log {
+			cx := x0 + slot*i + slot/2
+			switch {
+			case d.Done:
+				wxDisc(c, float64(cx), float64(cy), float64(r), 0)
+			case d.Today:
+				Circle(c, cx, cy, r-2, 5, 0)
+			default:
+				Circle(c, cx, cy, r-2, 2, 110)
+			}
+			s := lab(d)
+			g := uint8(90)
+			if d.Today {
+				g = 0
+			}
+			DrawStringTop(c, Small, s, cx-Measure(Small, s)/2, cy+r+8, g)
+		}
+		y = cy + r + 8 + Small.Line + 6
+		line := fmt.Sprintf("%d of the last %d days", b.DoneDays, n)
+		if b.Streak > 1 {
+			line += fmt.Sprintf("  ·  %d in a row", b.Streak)
+		}
+		DrawStringTop(c, Small, line, x0, y, 60)
+		y += Small.Line + 4
+	}
+	if b.Pct != nil {
+		pct := clamp(*b.Pct, 0, 100)
+		label := fmt.Sprintf("%d%%", pct)
+		bw := w - Measure(Small, label) - 20
+		by := y + Small.Line/2 - 6
+		StrokeRect(c, image.Rect(x0, by, x0+bw, by+12), 2, 0)
+		FillRect(c, image.Rect(x0, by, x0+bw*pct/100, by+12), 0)
+		DrawStringTop(c, Small, label, x1-Measure(Small, label), y, 0)
+		y += Small.Line + 4
+	}
+	if title != "" {
+		y += 4
+		DrawStringTop(c, Small, "›  "+fitText(Small, title, w-40), x0, y, 0)
+		y += Small.Line + 2
+	}
+	return y
 }

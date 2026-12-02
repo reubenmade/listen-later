@@ -143,6 +143,7 @@ COLUMNS = [
     ('articles', 'updated_at TEXT'),
     ('kobo_annotations', 'author TEXT'),      # NULL = the owner
     ('kobo_annotations', 'parent_id TEXT'),
+    ('cards', 'byline TEXT'),                 # the assistant that wrote it, when one connection speaks for several
     ('agent_suggestions', 'principal TEXT'),  # whose set this row belongs to
 ]
 

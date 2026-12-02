@@ -13,9 +13,19 @@ width-and-a-bit of the height: about 8-14 lines of body text.
     brief     {text}                                       a status line, a morning brief
     list      {items: [{id, text, checked}], checkable}    to-dos; ticks come back as events
     agenda    {date?, rows: [{time, label, detail?}]}      a day's calendar
-    document  {article_id, reason}                         "read this", with why
-    quote     {article_id, text, annotation_id?, note?}    a resurfaced highlight
+    document  {article_id, reason, block?}                 "read this", with why
+    quote     {article_id, text, annotation_id?, note?,    a resurfaced highlight; with a
+               block?, question?}                          question, the owner can answer it
     question  {question, choices?: [str], allow_text}      asks the owner something
+    weather   see _validate_weather
+    progress  {goal, article_id?, min_minutes?, window?}   a reading habit: the server fills in
+                                                           the days done and how far through
+
+`block` opens the document at that block instead of at the owner's place.
+
+An agent that speaks for several assistants over one connection can name
+the one writing (`assistant`): the card is signed with that name and its key
+is kept apart from the other assistants' (`<assistant>:<key>`).
 
 State: active -> done | dismissed (the owner's tap). Rewriting a dismissed
 or done card with CHANGED content makes it active again (tomorrow's brief);
@@ -28,7 +38,7 @@ import uuid
 from . import audit, events, store
 from .store import Forbidden, Invalid, NotFound
 
-KINDS = ('brief', 'list', 'agenda', 'document', 'quote', 'question', 'weather')
+KINDS = ('brief', 'list', 'agenda', 'document', 'quote', 'question', 'weather', 'progress')
 
 # Weather conditions the e-reader has a drawing for. Anything else is refused,
 # so an agent maps its source's wording onto these.
@@ -53,11 +63,121 @@ DEFAULT_ACTIONS = {
     'quote': ['open', 'dismiss'],
     'question': ['answer', 'dismiss'],
     'weather': ['dismiss'],
+    'progress': ['open', 'dismiss'],
 }
+ASSISTANT_MAX = 32
 
 
 def _s(v, field, limit, required=False):
     return store.text_arg(v, field, limit, required=required)
+
+
+def _int(v, field, lo, hi, default=None):
+    if v is None or v == '':
+        return default
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or v != int(v) or not lo <= v <= hi:
+        raise Invalid(f'{field} must be a whole number from {lo} to {hi}')
+    return int(v)
+
+
+def _block(v):
+    """Where a document card opens: a block number (document_get's contents,
+    document_text's [n]). The reader opens there instead of at the owner's
+    place; a number past the end opens at the last block."""
+    return _int(v, 'body.block', 0, 1_000_000)
+
+
+PROGRESS_DAYS = (3, 14)      # how many days of dots a progress card may show
+PROGRESS_MIN = (1, 240)      # minutes of reading that count as a day done
+
+
+def _validate_progress(body, cur):
+    """{goal, article_id?, min_minutes?, window?}: a daily reading habit. The
+    server fills in which days were done (from reading sessions, in the
+    owner's time zone) and how far through the document they are each time
+    the feed is served, so the card stays right without the agent."""
+    clean = {'goal': _s(body.get('goal'), 'body.goal', 80, required=True),
+             'min_minutes': _int(body.get('min_minutes'), 'body.min_minutes', *PROGRESS_MIN, default=5),
+             'window': _int(body.get('window'), 'body.window', *PROGRESS_DAYS, default=7)}
+    aid = body.get('article_id')
+    if aid not in (None, ''):
+        if not isinstance(aid, str) or not cur.execute('SELECT 1 FROM articles WHERE id = ?', (aid,)).fetchone():
+            raise Invalid('body.article_id must be a document id')
+        clean['article_id'] = aid
+    if body.get('block') is not None:
+        clean['block'] = _block(body.get('block'))
+    return clean, clean['goal']
+
+
+def progress_facts(cur, body, now=None):
+    """The live half of a progress card: {log: [{date, day, done, today}],
+    done_days, streak, pct?, finished?}. Reading counts for a day when the
+    owner's sessions that day (in the document, if the card names one) add
+    up to min_minutes."""
+    from datetime import datetime, timedelta
+    tz = store.owner_tz()
+    if isinstance(now, str):
+        now = datetime.fromisoformat(now.replace('Z', '+00:00'))
+    today = (now or store.now_dt()).astimezone(tz).date()
+    n = int(body.get('window') or 7)
+    first = today - timedelta(days=n - 1)
+    need = int(body.get('min_minutes') or 5) * 60
+    aid = body.get('article_id')
+    secs = {}
+    q = '''SELECT article_id, ts, data FROM kobo_events WHERE type = 'session' AND ts >= ?'''
+    args = [store.iso((now or store.now_dt()) - timedelta(days=n + 2))]
+    if aid:
+        q += ' AND article_id = ?'
+        args.append(aid)
+    for r in cur.execute(q, args).fetchall():
+        d = store.loads(r['data'], {}) or {}
+        day = d.get('local_day')
+        if not day:
+            try:
+                day = datetime.fromisoformat(str(r['ts']).replace('Z', '+00:00')).astimezone(tz).date().isoformat()
+            except Exception:
+                continue
+        secs[day] = secs.get(day, 0) + int(d.get('seconds') or 0)
+    log = []
+    for k in range(n):
+        dt = first + timedelta(days=k)
+        iso = dt.isoformat()
+        log.append({'date': iso, 'day': dt.strftime('%a'), 'done': secs.get(iso, 0) >= need, 'today': dt == today,
+                    'minutes': round(secs.get(iso, 0) / 60)})
+    streak = 0
+    for e in reversed(log):
+        if e['done']:
+            streak += 1
+        elif not e['today']:       # today not done yet does not break the streak
+            break
+    out = {'log': log, 'done_days': sum(1 for e in log if e['done']), 'streak': streak}
+    if aid:
+        p = cur.execute('SELECT pct, finished FROM kobo_progress WHERE article_id = ?', (aid,)).fetchone()
+        if p:
+            out['pct'] = 100 if p['finished'] else max(0, min(100, int(round(float(p['pct'] or 0) * 100))))
+            out['finished'] = bool(p['finished'])
+        else:
+            out['pct'] = 0
+    return out
+
+
+def _progress_text(body):
+    t = body['goal']
+    if 'log' in body:
+        t += f" · {body['done_days']} of the last {len(body['log'])} days"
+        if body.get('streak', 0) > 1:
+            t += f" · {body['streak']} in a row"
+    if 'pct' in body:
+        t += f" · {body['pct']}% through"
+    return t
+
+
+def _live(cur, view, now=None):
+    """Fill in what a card computes when it is served."""
+    if view['kind'] == 'progress':
+        view['body'] = {**view['body'], **progress_facts(cur, view['body'], now)}
+        view['text'] = _progress_text(view['body'])
+    return view
 
 
 def _validate_body(kind, body, cur):
@@ -105,9 +225,13 @@ def _validate_body(kind, body, cur):
         aid = body.get('article_id')
         if not isinstance(aid, str) or not cur.execute('SELECT 1 FROM articles WHERE id = ?', (aid,)).fetchone():
             raise Invalid('body.article_id must be a document id')
+        block = _block(body.get('block'))
         if kind == 'document':
             reason = _s(body.get('reason'), 'body.reason', 200, required=True)
-            return {'article_id': aid, 'reason': reason}, reason
+            clean = {'article_id': aid, 'reason': reason}
+            if block is not None:
+                clean['block'] = block
+            return clean, reason
         text = _s(body.get('text'), 'body.text', 400, required=True)
         clean = {'article_id': aid, 'text': text}
         if body.get('annotation_id'):
@@ -117,7 +241,14 @@ def _validate_body(kind, body, cur):
             clean['annotation_id'] = body['annotation_id']
         if body.get('note'):
             clean['note'] = _s(body.get('note'), 'body.note', 200)
+        if block is not None:
+            clean['block'] = block
+        if body.get('question'):
+            # the owner can write an answer under the quote (card.answered)
+            clean['question'] = _s(body.get('question'), 'body.question', 200)
         return clean, text
+    if kind == 'progress':
+        return _validate_progress(body, cur)
     if kind == 'question':
         q = _s(body.get('question'), 'body.question', 280, required=True)
         choices = body.get('choices') or []
@@ -223,8 +354,15 @@ def _validate_weather(body):
     return clean, text
 
 
+def _signed(r, names):
+    name = (names or {}).get(r['agent'], r['agent'])
+    by = r['byline'] if 'byline' in r.keys() else None
+    return f'{by} · {name}' if by else name
+
+
 def _view(r, names=None):
-    return {'id': r['id'], 'agent': r['agent'], 'agent_name': (names or {}).get(r['agent'], r['agent']),
+    return {'id': r['id'], 'agent': r['agent'], 'agent_name': _signed(r, names),
+            'assistant': (r['byline'] if 'byline' in r.keys() else None),
             'key': r['key'], 'kind': r['kind'], 'title': r['title'], 'text': r['text'],
             'body': store.loads(r['body'], {}), 'priority': r['priority'], 'pinned': bool(r['pinned']),
             'not_before': r['not_before'], 'expires_at': r['expires_at'], 'state': r['state'],
@@ -232,9 +370,28 @@ def _view(r, names=None):
             'created_at': r['created_at'], 'updated_at': r['updated_at']}
 
 
+def _assistant(name):
+    name = _s(name, 'assistant', ASSISTANT_MAX)
+    if not name:
+        return None, None
+    slug = re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-')
+    if not slug:
+        raise Invalid('assistant: needs a letter or digit')
+    return name, slug
+
+
+def _keyed(key, slug):
+    """An assistant's keys are its own: "brief" from Whip is "whip:brief"."""
+    if slug and isinstance(key, str) and not key.startswith(slug + ':'):
+        return f'{slug}:{key}'
+    return key
+
+
 def upsert(principal, key, kind, title, text=None, body=None, priority=50, pinned=False, not_before=None,
-           expires_at=None, ttl=None, actions=None, cur=None):
+           expires_at=None, ttl=None, actions=None, cur=None, assistant=None):
     principal.need('feed:write')
+    byline, slug = _assistant(assistant)
+    key = _keyed(key, slug)
     if not isinstance(key, str) or not KEY_RX.match(key):
         raise Invalid('key: 1-64 characters, letters, digits and . _ : -, starting with a letter or digit')
     if kind not in KINDS:
@@ -253,13 +410,17 @@ def upsert(principal, key, kind, title, text=None, body=None, priority=50, pinne
     ex = store.iso(store.now_dt() + store.parse_duration(ttl)) if ttl not in (None, '') else store.parse_time(expires_at, 'expires_at')
     if ex and ex <= store.now():
         raise Invalid('expires_at is in the past')
-    if actions is None:
-        actions = DEFAULT_ACTIONS[kind]
-    if not isinstance(actions, list) or any(a not in ACTIONS for a in actions):
+    if actions is not None and (not isinstance(actions, list) or any(a not in ACTIONS for a in actions)):
         raise Invalid(f'actions: a list drawn from {", ".join(ACTIONS)}')
     now = store.now()
     with store.using(cur) as cur:
         clean, fallback = _validate_body(kind, body, cur)
+        if actions is None:
+            actions = list(DEFAULT_ACTIONS[kind])
+            if kind == 'quote' and clean.get('question'):
+                actions.insert(1, 'answer')
+            if kind == 'progress' and not clean.get('article_id'):
+                actions.remove('open')
         text = text if text else fallback[:TEXT_MAX]
         old = cur.execute('SELECT * FROM cards WHERE agent = ? AND key = ?', (principal.id, key)).fetchone()
         if pinned:
@@ -267,7 +428,7 @@ def upsert(principal, key, kind, title, text=None, body=None, priority=50, pinne
                                AND removed_at IS NULL AND key != ?''', (principal.id, key)).fetchone()[0]
             if n >= MAX_PINNED_PER_AGENT:
                 raise Invalid(f'an agent may pin at most {MAX_PINNED_PER_AGENT} cards')
-        content = (kind, title, text, store.dumps(clean))
+        content = (kind, title, text, store.dumps(clean), byline)
         if old is None:
             n = cur.execute("SELECT COUNT(*) FROM cards WHERE agent = ? AND state = 'active' AND removed_at IS NULL",
                             (principal.id,)).fetchone()[0]
@@ -275,34 +436,35 @@ def upsert(principal, key, kind, title, text=None, body=None, priority=50, pinne
                 raise Invalid(f'an agent may keep at most {MAX_ACTIVE_PER_AGENT} active cards; update or remove some')
             cid = 'c-' + uuid.uuid4().hex[:12]
             cur.execute('''INSERT INTO cards (id, agent, key, kind, title, text, body, priority, pinned, not_before,
-                                              expires_at, state, actions, created_at, updated_at)
-                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)''',
+                                              expires_at, state, actions, created_at, updated_at, byline)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)''',
                         (cid, principal.id, key, kind, title, text, store.dumps(clean), priority, 1 if pinned else 0,
-                         nb, ex, store.dumps(actions), now, now))
+                         nb, ex, store.dumps(actions), now, now, byline))
             before = None
         else:
             cid = old['id']
             before = _view(old)
-            changed = content != (old['kind'], old['title'], old['text'], old['body'])
+            changed = content != (old['kind'], old['title'], old['text'], old['body'], old['byline'])
             state = 'active' if (changed or old['removed_at']) else old['state']
             response = None if changed else old['response']
             cur.execute('''UPDATE cards SET kind = ?, title = ?, text = ?, body = ?, priority = ?, pinned = ?,
                            not_before = ?, expires_at = ?, actions = ?, state = ?, response = ?, updated_at = ?,
-                           removed_at = NULL WHERE id = ?''',
+                           byline = ?, removed_at = NULL WHERE id = ?''',
                         (kind, title, text, store.dumps(clean), priority, 1 if pinned else 0, nb, ex,
                          store.dumps(actions), state, response, now if changed or before['state'] != state else old['updated_at'],
-                         cid))
+                         byline, cid))
         r = cur.execute('SELECT * FROM cards WHERE id = ?', (cid,)).fetchone()
-        after = _view(r)
+        after = _view(r, {principal.id: principal.name})
         ev = events.emit(cur, 'card.upserted', principal.id, subject=f'card:{cid}',
                          data={'key': key, 'kind': kind, 'created': before is None, 'state': after['state']})
         audit.record(cur, principal, 'card.upsert', 'card', cid, before, after, ev)
-    return after
+        return _live(cur, dict(after))
 
 
-def remove(principal, key, cur=None):
+def remove(principal, key, cur=None, assistant=None):
     """Take this agent's card off the screen (soft: kept with removed_at)."""
     principal.need('feed:write')
+    key = _keyed(key, _assistant(assistant)[1])
     with store.using(cur) as cur:
         r = cur.execute('SELECT * FROM cards WHERE agent = ? AND key = ?', (principal.id, key)).fetchone()
         if not r or r['removed_at']:
@@ -321,6 +483,10 @@ LINE_CHARS = 60
 FIT_LINES = 6
 
 
+def _lines(text):
+    return sum(-(-len(p) // LINE_CHARS) for p in str(text or '').split('\n') if p.strip())
+
+
 def fit_hint(kind, body):
     """A sentence for the agent when a card is long for the home screen, else None."""
     body = body or {}
@@ -333,6 +499,21 @@ def fit_hint(kind, body):
                     f'is cut at 14). Cards of {FIT_LINES} lines or fewer (about {FIT_LINES * LINE_CHARS - 10} '
                     'characters) read best and can sit two to a row. Say the one thing that matters; put several '
                     'questions or steps in a list card; send anything longer as a document (document_add).')
+    if kind == 'quote':
+        q = _lines(body.get('text'))
+        n = _lines(body.get('note')) + _lines(body.get('question'))
+        if q > 8 or n > 3:
+            return (f'The e-reader shows a quote in at most 8 lines (this one is about {q}) and the note and '
+                    f'question under it in at most 3 (these are about {n}); the rest is cut off. Quote the '
+                    'sentence that matters and keep the note to a line or two.')
+        if q + n > FIT_LINES:
+            return (f'This card is about {q + n} lines on the e-reader; {FIT_LINES} or fewer read best and can sit '
+                    'two to a row. Quote less, or drop the note.')
+    if kind == 'question':
+        n = _lines(body.get('question'))
+        if n > 6:
+            return (f'The e-reader shows a question in at most 6 lines (this one is about {n}); the rest is cut '
+                    'off. Ask one short question; put background in a brief or a document.')
     if kind in ('list', 'agenda'):
         rows = body.get('items') if kind == 'list' else body.get('rows')
         if isinstance(rows, list) and len(rows) > 6:
@@ -346,7 +527,8 @@ def mine(principal, include_inactive=True):
     with store.read() as cur:
         rows = cur.execute('SELECT * FROM cards WHERE agent = ? AND removed_at IS NULL ORDER BY updated_at DESC',
                            (principal.id,)).fetchall()
-    return {'cards': [_view(r) for r in rows if include_inactive or r['state'] == 'active']}
+        return {'cards': [_live(cur, _view(r, {principal.id: principal.name}))
+                          for r in rows if include_inactive or r['state'] == 'active']}
 
 
 # ------------------------------------------------------------------ the feed
@@ -384,7 +566,7 @@ def feed(principal=None, now=None):
     with store.read() as cur:
         rows = cur.execute('''SELECT c.* FROM cards c JOIN agents a ON a.id = c.agent
                               WHERE c.state = 'active' AND c.removed_at IS NULL AND a.revoked_at IS NULL''').fetchall()
-    return rank_feed([_view(r, names) for r in rows], now)
+        return [_live(cur, c, now) for c in rank_feed([_view(r, names) for r in rows], now)]
 
 
 # ------------------------------------------------------------------ the owner acts on the device
@@ -418,8 +600,8 @@ def act(cur, card_id, action, item=None, checked=None, choice=None, text=None, t
         data.update(item=item, item_text=next((i['text'] for i in body.get('items', []) if i['id'] == item), None),
                     checked=on, all_checked=all(i['checked'] for i in body.get('items', [])))
     elif action == 'answer':
-        if r['kind'] != 'question':
-            raise ValueError('answer applies to question cards')
+        if r['kind'] != 'question' and not (r['kind'] == 'quote' and body.get('question')):
+            raise ValueError('answer applies to question cards and quote cards with a question')
         if choice is not None and choice not in body.get('choices', []):
             raise ValueError('choice is not one of the card\'s choices')
         resp['answer'] = {'choice': choice, 'text': (str(text)[:2000] if text else None), 'ts': ts or store.now()}
@@ -428,6 +610,8 @@ def act(cur, card_id, action, item=None, checked=None, choice=None, text=None, t
                     (store.dumps(resp), state, store.now(), card_id))
         kind = 'card.answered'
         data.update(question=body.get('question'), choice=choice, text=text)
+        if r['kind'] == 'quote':
+            data.update(quote=body.get('text'), annotation_id=body.get('annotation_id'))
     elif action in ('dismiss', 'done'):
         state = 'dismissed' if action == 'dismiss' else 'done'
         cur.execute('UPDATE cards SET state = ?, acted_at = ? WHERE id = ?', (state, store.now(), card_id))
@@ -449,10 +633,10 @@ def _undo_upsert(cur, e):
         cur.execute('UPDATE cards SET removed_at = ? WHERE id = ?', (store.now(), e['target_id']))
     else:
         cur.execute('''UPDATE cards SET kind = ?, title = ?, text = ?, body = ?, priority = ?, pinned = ?, not_before = ?,
-                       expires_at = ?, state = ?, actions = ?, response = ?, removed_at = NULL WHERE id = ?''',
+                       expires_at = ?, state = ?, actions = ?, response = ?, byline = ?, removed_at = NULL WHERE id = ?''',
                     (b['kind'], b['title'], b['text'], store.dumps(b['body']), b['priority'], 1 if b['pinned'] else 0,
                      b['not_before'], b['expires_at'], b['state'], store.dumps(b['actions']), store.dumps(b['response']),
-                     e['target_id']))
+                     b.get('assistant'), e['target_id']))
     return {}
 
 

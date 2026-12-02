@@ -231,17 +231,30 @@ unique per agent — **writing the same key updates the card**), `kind`, `title`
 (≤ 80), `text` (≤ 280, plain fallback; derived from the body when omitted),
 `body` (per kind), `priority` 0–100 (default 50), `pinned` (≤ 2 per agent),
 `not_before`, `expires_at` (or `ttl`), `state` `active`|`done`|`dismissed`,
-`actions`, `response`, timestamps. ≤ 20 active cards per agent.
+`actions`, `response`, `byline` (the assistant that wrote it, see below),
+timestamps. ≤ 20 active cards per agent.
 
 | kind | body | default actions |
 |---|---|---|
 | `brief` | `{"text"}` ≤ 600 | dismiss |
 | `list` | `{"items":[{"id","text" ≤ 120,"checked"}] (1–12), "checkable": true}` | check, done, dismiss |
 | `agenda` | `{"date"? ≤ 40, "rows":[{"time" ≤ 16,"label" ≤ 100,"detail"? ≤ 100}] (1–12)}` | dismiss |
-| `document` | `{"article_id","reason" ≤ 200}` | open, dismiss |
-| `quote` | `{"article_id","text" ≤ 400,"annotation_id"?,"note"? ≤ 200}` | open, dismiss |
+| `document` | `{"article_id","reason" ≤ 200,"block"?}` | open, dismiss |
+| `quote` | `{"article_id","text" ≤ 400,"annotation_id"?,"note"? ≤ 200,"block"?,"question"? ≤ 200}` | open, dismiss (+ answer with a question) |
 | `question` | `{"question" ≤ 280,"choices":[≤ 6 × ≤ 40],"allow_text"}` | answer, dismiss |
 | `weather` | `{"place"? ≤ 40,"unit" C\|F,"now":{"temp","condition","feels_like"?},"today"?:{"high","low","rain_chance"?,"summary"? ≤ 140},"hours"?:[≤ 8 × {"time" ≤ 8,"temp","condition","rain_chance"?}],"days"?:[≤ 5 × {"day" ≤ 12,"high","low","condition","rain_chance"?}],"updated"? ≤ 24}`; `condition` ∈ clear, partly_cloudy, cloudy, fog, drizzle, rain, showers, storm, snow, wind | dismiss |
+| `progress` | `{"goal" ≤ 80,"article_id"?,"min_minutes" 1–240 (5),"window" 3–14 (7),"block"?}`; served with `log`, `done_days`, `streak`, `pct`? filled in from reading sessions (`pkm.cards.progress_facts`) | open (with a document), dismiss |
+
+`block` opens the document there instead of at the reading position. A
+quote with a `question` can be answered (`card.answered` carries `quote` and
+`annotation_id`).
+
+**One connection, several assistants.** `card_upsert`/`card_remove` take an
+optional `assistant` name: the card is stored with it as `byline`, served
+with `agent_name` "<assistant> · <agent>", and its key is namespaced
+(`brief` → `whip:brief`), so assistants sharing a token or an OAuth grant
+cannot overwrite each other's cards. Notes and the event log are still by
+agent.
 
 Limits are sized for the 1264×1680 e-ink screen: a card is a few lines, the
 screen holds about eight. Rewriting a dismissed/done card with **changed**
@@ -273,7 +286,7 @@ still advances the cursor past events it skipped.
 | `annotation.created` | `{kind, author, block, start, end, text, note, color, parent_id?}` |
 | `ask` | see above |
 | `card.checked` / `card.unchecked` | `{key, kind, title, item, item_text, checked, all_checked}` |
-| `card.answered` | `{key, question, choice, text}` |
+| `card.answered` | `{key, question, choice, text}`; from a quote card also `{quote, annotation_id}` |
 | `card.dismissed` / `card.done` / `card.opened` | `{key, kind, title}` |
 | `card.upserted` / `card.removed` | `{key, kind, created, state}` |
 | `document.added` / `.updated` / `.expiry_set` / `.expired` / `.kept` / `.restored` / `.archived` | details |
@@ -477,7 +490,7 @@ exactly as before. Contract version: `"schema": 2` (absent = 1).
 | `id` | string | use in `card-action` ops |
 | `agent`, `agent_name` | string | who wrote it (show the name) |
 | `key` | string | stable per agent; the same card is updated in place |
-| `kind` | string | `brief` `list` `agenda` `document` `quote` `question`; **unknown kind → show `title` + `text`** |
+| `kind` | string | `brief` `list` `agenda` `document` `quote` `question` `weather` `progress`; **unknown kind → show `title` + `text`** |
 | `title` | string ≤ 80 | always present |
 | `text` | string ≤ 280 | plain fallback, always present (newlines allowed) |
 | `body` | object | per kind, below |
@@ -493,9 +506,14 @@ Bodies:
 * `list`: `{"items": [{"id", "text", "checked"}], "checkable"}` — draw a
   checkbox per item when `checkable`; a tap sends `check`/`uncheck`.
 * `agenda`: `{"date"?, "rows": [{"time", "label", "detail"?}]}`.
-* `document`: `{"article_id", "reason"}` — `open` opens that document.
-* `quote`: `{"article_id", "text", "annotation_id"?, "note"?}` — `open` opens it
-  (at the annotation if given).
+* `document`: `{"article_id", "reason", "block"?}` — `open` opens that
+  document, at `block` when given, else at the reading position.
+* `quote`: `{"article_id", "text", "annotation_id"?, "note"?, "block"?,
+  "question"?}` — `open` as for document; with a `question` (and `answer` in
+  `actions`), typed text sends `answer` with `text`.
+* `progress`: `{"goal", "article_id"?, "min_minutes", "window", "log": [{"date",
+  "day", "done", "today", "minutes"}], "done_days", "streak", "pct"?}` — draw
+  the days; the server computed them.
 * `question`: `{"question", "choices": [string], "allow_text"}` — a tap on a
   choice sends `answer` with `choice`; pen/typed text sends `answer` with `text`.
 

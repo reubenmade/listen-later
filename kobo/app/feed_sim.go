@@ -55,3 +55,24 @@ func simBusyFeed(base []Card) []Card {
 	]`), &more)
 	return append(append([]Card{}, base...), more...)
 }
+
+// simHabitFeed: a reading habit, a highlight with a question to answer, and a
+// chapter to start (FEED-06, FEED-09), as the server sends them.
+func simHabitFeed() []Card {
+	var out []Card
+	json.Unmarshal([]byte(`[
+	 {"id":"h1","agent":"claude","agent_name":"Claude","kind":"progress","title":"The Obstacle Is the Way",
+	  "body":{"goal":"One chapter a day","article_id":"`+articles[0].ID+`","min_minutes":10,"window":7,
+	   "log":[{"date":"2026-11-26","day":"Thu","done":true},{"date":"2026-11-27","day":"Fri","done":false},
+	    {"date":"2026-11-28","day":"Sat","done":true},{"date":"2026-11-29","day":"Sun","done":true},
+	    {"date":"2026-11-30","day":"Mon","done":false},{"date":"2026-12-01","day":"Tue","done":true},
+	    {"date":"2026-12-02","day":"Wed","done":false,"today":true}],
+	   "done_days":4,"streak":1,"pct":42},"actions":["open","dismiss"]},
+	 {"id":"h2","agent":"claude","agent_name":"Claude","kind":"quote","title":"Obstacle: Control Your Emotions",
+	  "body":{"article_id":"`+articles[0].ID+`","text":"There is always a countermove, always an escape or a way through, so there is no reason to get worked up.",
+	   "note":"Your highlight from Sunday.","question":"What's today's countermove?"},"actions":["open","answer","dismiss"]},
+	 {"id":"h3","agent":"grokbot","agent_name":"Whip · GrokBot","kind":"document","title":"Start chapter 4",
+	  "body":{"article_id":"`+articles[0].ID+`","reason":"Practice Objectivity. About twelve minutes.","block":6},"actions":["open","dismiss"]}
+	]`), &out)
+	return out
+}

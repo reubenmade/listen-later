@@ -165,6 +165,17 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 .fchoices { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
 .fans { font-size: 14.5px; margin-top: 6px; color: var(--ink2); }
 .fcard .areply { margin-top: 10px; }
+.fcard .fqask { font-weight: 600; margin-top: 10px; }
+.fprog .pdays { display: grid; margin: 10px 0 4px; text-align: center; }
+.fprog .pday small { display: block; font-size: 13px; color: var(--ink3); margin-top: 2px; }
+.fprog .pday.today small { color: inherit; font-weight: 600; }
+.fprog .pdot { display: inline-block; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--ink3); box-sizing: border-box; }
+.fprog .pday.today .pdot { border: 2.5px solid currentColor; }
+.fprog .pdot.on { background: currentColor; border-color: currentColor; }
+.fprog .pbar { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.fprog .pbar .track { flex: 1; height: 8px; border: 1px solid currentColor; border-radius: 2px; overflow: hidden; }
+.fprog .pbar .track span { display: block; height: 100%; background: currentColor; }
+.fprog .pbar small { font-size: 13px; }
 .fwx .wnow { display: flex; align-items: center; gap: 14px; }
 .fwx .wtemp { font: 700 40px/1 var(--ui); font-variant-numeric: tabular-nums; }
 .fwx .wtxt { min-width: 0; font-size: 16px; }
@@ -728,7 +739,9 @@ function restoreScroll(pg) {
 
 /* opening a document from a home screen passes through "Everything", so
    coming back out of the document lands on the full list (LIST-12, NAV-02) */
-function openFromHome(d) {
+let OPEN_AT = null;                    // {id, block}: where the next openReader starts (FEED-06)
+function openFromHome(d, block) {
+  OPEN_AT = Number.isInteger(block) ? { id: d.id, block } : null;
   history.pushState({ depth: depth() + 1 }, '', '#/reading/list');
   SCROLL['#/reading/list'] = 0;
   go('#/read/' + encodeURIComponent(d.id));
@@ -1642,14 +1655,16 @@ async function openReader(id) {
   }
   if (seq !== openSeq || !$('vReader').classList.contains('on')) return;     // navigated away meanwhile
   const doc = buildDoc(meta, ann.annotations), pr = meta.progress || {};
+  // FEED-06: a card can name the block to open at, instead of the reading position
+  const at = OPEN_AT && OPEN_AT.id === id ? OPEN_AT.block : null; OPEN_AT = null;
   // READ-01 / CONFLICT-06: a finished document opens at its start, as on the Kobo
-  const start = pr.finished ? 0 : pr.block || 0;
+  const start = at != null ? at : pr.finished ? 0 : pr.block || 0;
   R = { id, doc, meta: Object.assign({}, meta, DOCS.find(x => x.id === id) || {}), block: clamp(start, 0, Math.max(0, doc.blocks.length - 1)), word: 0,
         finished: !!pr.finished, dirty: false, opened: Date.now(), known: pr.ts || '' };
   // a word offset from another client is honoured if it is inside the block
-  if (!pr.finished && pr.word > 0 && doc.blocks.length && pr.word < doc.tokens(R.block).length) R.word = pr.word;
+  if (at == null && !pr.finished && pr.word > 0 && doc.blocks.length && pr.word < doc.tokens(R.block).length) R.word = pr.word;
   // READ-15: away at the notes when the page was left; reopen there, with the way back
-  R.ret = doc.blocks.length ? loadReturn(id, pr) : null;
+  R.ret = doc.blocks.length && at == null ? loadReturn(id, pr) : null;
   if (R.ret && R.ret.at && Number.isInteger(R.ret.at.block)) {
     R.block = clamp(R.ret.at.block, 0, doc.blocks.length - 1);
     R.word = R.ret.at.word > 0 && R.ret.at.word < doc.tokens(R.block).length ? R.ret.at.word : 0;
@@ -2812,22 +2827,35 @@ function cardEl(c) {
     for (const r of b.rows || []) g.append(h('b', { text: r.time || '' }),
       h('div', {}, h('div', { class: 'lbl', text: r.label || '' }), r.detail ? h('div', { class: 'det', text: r.detail }) : null));
     el.append(g);
-  } else if (kind === 'document' || kind === 'quote') {
+  } else if (kind === 'document' || kind === 'quote' || kind === 'progress') {
+    const body = h('div', {});
     if (kind === 'quote') {
-      el.append(h('div', { class: 'fquote', text: `“${b.text || ''}”` }));
-      if (b.note) el.append(h('div', { class: 'fnote', text: b.note }));
-    } else if (b.reason) el.append(h('div', { class: 'ftext c4', text: b.reason }));
+      body.append(h('div', { class: 'fquote', text: `“${b.text || ''}”` }));
+      if (b.note) body.append(h('div', { class: 'fnote', text: b.note }));
+    } else if (kind === 'progress') body.append(progressEl(b));
+    else if (b.reason) body.append(h('div', { class: 'ftext c4', text: b.reason }));
     const d = DOCS.find(x => x.id === b.article_id);
-    if (d) el.append(h('div', { class: 'fdoc', text: '›  ' + d.title }));
-    if (b.article_id) {
-      el.classList.add('tap');
-      el.addEventListener('click', () => {
+    if (d) body.append(h('div', { class: 'fdoc', text: '›  ' + d.title }));
+    el.append(body);
+    if (b.article_id && (kind !== 'progress' || can(c, 'open'))) {
+      body.classList.add('tap');
+      body.addEventListener('click', () => {
         const doc = DOCS.find(x => x.id === b.article_id);
         if (!doc) { toast('That document isn’t in your library yet.'); return; }
         cardAct(c, 'open');
         history.pushState({ depth: depth() + 1 }, '', '#/reading');      // FEED-06: as if opened from Reading
-        openFromHome(doc);
+        openFromHome(doc, b.block);
       });
+    }
+    if (kind === 'quote' && b.question) {            // FEED-06: a quote can ask something; answering is not opening
+      el.append(h('div', { class: 'fqask', text: b.question }));
+      const ans = c.response && c.response.answer && (c.response.answer.choice || c.response.answer.text);
+      if (ans) el.append(h('div', { class: 'fans', text: 'You answered: ' + ans }));
+      else if (can(c, 'answer')) {
+        const row = h('div', { class: 'fchoices' });
+        row.append(h('button', { class: 'btn', text: 'Write…', onclick: () => writeBox(el, c, b.question) }));
+        el.append(row);
+      }
     }
   } else if (kind === 'question') {
     if (b.question && b.question !== c.title) el.append(h('div', { class: 'ftext c4', text: b.question }));
@@ -2840,15 +2868,7 @@ function cardEl(c) {
       };
       const row = h('div', { class: 'fchoices' });
       for (const ch of b.choices || []) row.append(h('button', { class: 'btn', text: ch, onclick: () => answer(ch, '') }));
-      if (b.allow_text || !(b.choices || []).length) row.append(h('button', { class: 'btn', text: 'Write…', onclick: () => {
-        if (el.querySelector('.areply')) return;
-        const ta = h('textarea', { rows: 2, autocapitalize: 'sentences', 'aria-label': c.title || 'Answer' });
-        const send = () => { const t = ta.value.trim(); if (t) answer('', t); };
-        ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
-        el.append(h('div', { class: 'areply' }, h('div', { class: 'lbl', text: c.title || 'Answer' }), ta,
-          h('div', { class: 'abtns' }, h('button', { text: 'cancel', onclick: () => renderToday() }), h('button', { class: 'fill', text: 'Done', onclick: send }))));
-        ta.focus();
-      } }));
+      if (b.allow_text || !(b.choices || []).length) row.append(h('button', { class: 'btn', text: 'Write…', onclick: () => writeBox(el, c, c.title) }));
       el.append(row);
     }
   } else if (kind === 'weather') {
@@ -2869,6 +2889,38 @@ function cardEl(c) {
     setTimeout(() => { if (open || t.scrollHeight > t.clientHeight + 2) more.hidden = false; }, 0);
   }
   return el;
+}
+
+/* FEED-07 "Write…": an inline box; Done answers the card with the text */
+function writeBox(el, c, label) {
+  if (el.querySelector('.areply')) return;
+  const ta = h('textarea', { rows: 2, autocapitalize: 'sentences', 'aria-label': label || 'Answer' });
+  const send = () => {
+    const t = ta.value.trim(); if (!t) return;
+    c.response = Object.assign({}, c.response, { answer: { choice: '', text: t } });
+    cardAct(c, 'answer', { text: t }); renderToday();
+  };
+  ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
+  el.append(h('div', { class: 'areply' }, h('div', { class: 'lbl', text: label || 'Answer' }), ta,
+    h('div', { class: 'abtns' }, h('button', { text: 'cancel', onclick: () => renderToday() }), h('button', { class: 'fill', text: 'Done', onclick: send }))));
+  ta.focus();
+}
+
+/* FEED-09 progress: the goal, a dot per day (filled = read enough), and a bar
+   for how far through the document; the server works the days out */
+function progressEl(b) {
+  const box = h('div', { class: 'fprog' });
+  if (b.goal) box.append(h('div', { class: 'ftext', text: b.goal }));
+  const log = b.log || [];
+  if (log.length) {
+    const row = h('div', { class: 'pdays', style: `grid-template-columns:repeat(${log.length},1fr)` });
+    for (const d of log) row.append(h('div', { class: 'pday' + (d.today ? ' today' : '') },
+      h('span', { class: 'pdot' + (d.done ? ' on' : ''), title: `${d.date}${d.minutes != null ? ' · ' + d.minutes + ' min' : ''}` }),
+      h('small', { text: d.day || '' })));
+    box.append(row, h('div', { class: 'fnote', text: `${b.done_days || 0} of the last ${log.length} days` + (b.streak > 1 ? `  ·  ${b.streak} in a row` : '') }));
+  }
+  if (b.pct != null) box.append(h('div', { class: 'pbar' }, h('span', { class: 'track' }, h('span', { style: `width:${Math.max(0, Math.min(100, b.pct))}%` })), h('small', { text: b.pct + '%' })));
+  return box;
 }
 
 /* FEED-08 weather: drawn icons for the closed set of conditions */

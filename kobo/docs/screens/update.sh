@@ -33,6 +33,7 @@ SHOTS="
 summary:home-feed
 summary-p2:home-feed-p2
 summary-few:home-feed-quiet
+summary-habit:home-feed-habit
 index-cover:queue-desk
 groups-length:queue-groups-length
 groups-threads:queue-threads-uncatalogued

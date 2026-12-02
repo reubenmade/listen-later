@@ -53,12 +53,14 @@ document_text) address paragraphs.
 you may send an ISO 8601 time with an offset, or one of the names end_of_day, end_of_tomorrow, \
 end_of_week, which mean midnight in the owner's zone. Use end_of_day for anything about today.
 - Outages: the server restarts for a minute or two when it is updated (you may see HTTP 502, \
-503 or 530). That is not a rejection. Retry with a pause, for up to five minutes, before giving up; \
-writing a card again with the same key is always safe.
+503 or 530, or Cloudflare error 1033). That is not a rejection. Retry with a pause, for up to five \
+minutes, before giving up; writing a card again with the same key is always safe. A scheduled job can \
+check first: GET /health on this server answers 200 with {"status": "healthy"} when it is up.
 - Identity: your cards, notes and limits belong to the identity you connected with. If several \
 assistants share one connection they share those too and can overwrite each other's card keys; \
-the owner can give each assistant its own token on the agents page. Until then, prefix your keys \
-with your own name (for example "whip:brief").
+the owner can give each assistant its own token on the agents page. Until then, pass "assistant" \
+(your own name) to card_upsert and card_remove: the card is signed with it and your keys are kept \
+apart from the other assistants'.
 - This interface is new and the owner wants to improve it. When a tool surprises you, an \
 error does not tell you what to do, something you need is missing, or something works \
 notably well, say so with feedback_give. Report what happened, not an apology.
@@ -89,20 +91,27 @@ EXPIRY = {
     'expires_at': {'type': 'string', 'description': 'Expire at this time (ISO 8601). At least 1 hour from now.'},
 }
 
+ASSISTANT = {'type': 'string', 'maxLength': 32,
+             'description': 'Only when one connection speaks for several assistants: the name of the one writing '
+                            '(e.g. "Whip"). The card is signed with it on the e-reader, and your key is kept apart '
+                            'from the other assistants\' ("brief" becomes "whip:brief"). Pass the same name to '
+                            'card_remove.'}
+
 CARD_BODY_HELP = '''Kind-specific content (plain text only):
 - brief: {"text": "..."} (<= 600 chars; aim for 350 or fewer -- about 6 lines on the e-reader; line breaks start paragraphs)
 - list: {"items": [{"id": "1", "text": "...", "checked": false}], "checkable": true} (1-12 items, <= 120 chars each). Ticks come back as card.checked events.
 - agenda: {"date": "Tue 3 Dec", "rows": [{"time": "09:30", "label": "Standup", "detail": "Room 2"}]} (1-12 rows)
-- document: {"article_id": "<id>", "reason": "why now"} (<= 200 chars)
-- quote: {"article_id": "<id>", "text": "the passage", "annotation_id": "<optional highlight id>", "note": "optional"}
+- document: {"article_id": "<id>", "reason": "why now", "block": 214} (reason <= 200 chars). block is optional: a tap opens the document at that block (from document_get's contents or document_text's [n]) instead of at the owner's place -- "start the next chapter" in one tap. Leave it off to resume where they are.
+- quote: {"article_id": "<id>", "text": "the passage", "annotation_id": "<optional highlight id>", "note": "optional", "question": "optional", "block": 88} (text <= 400, note and question <= 200). The e-reader shows up to 8 lines of the quote and 3 of note + question. With a question, the owner can write an answer on the card; it comes back as a card.answered event carrying the quote. block works as for document.
 - question: {"question": "...", "choices": ["Yes", "No"], "allow_text": false} (<= 6 choices of <= 40 chars; allow_text lets them write an answer). The answer comes back as a card.answered event.
-- weather: {"place": "Wellington", "unit": "C", "now": {"temp": 14, "condition": "showers", "feels_like": 11}, "today": {"high": 16, "low": 9, "rain_chance": 70, "summary": "Showers easing by evening"}, "hours": [{"time": "12", "temp": 15, "condition": "showers", "rain_chance": 60}], "days": [{"day": "Wed", "high": 17, "low": 10, "condition": "partly_cloudy"}], "updated": "07:10"}. Only now is required; up to 8 hours and 5 days. condition is one of: clear, partly_cloudy, cloudy, fog, drizzle, rain, showers, storm, snow, wind (the e-reader draws an icon for each -- map your source onto these). Keep one weather card (key "weather") and rewrite it; give it an expiry so a stale forecast does not sit there.'''
+- weather: {"place": "Wellington", "unit": "C", "now": {"temp": 14, "condition": "showers", "feels_like": 11}, "today": {"high": 16, "low": 9, "rain_chance": 70, "summary": "Showers easing by evening"}, "hours": [{"time": "12", "temp": 15, "condition": "showers", "rain_chance": 60}], "days": [{"day": "Wed", "high": 17, "low": 10, "condition": "partly_cloudy"}], "updated": "07:10"}. Only now is required; up to 8 hours and 5 days. condition is one of: clear, partly_cloudy, cloudy, fog, drizzle, rain, showers, storm, snow, wind (the e-reader draws an icon for each -- map your source onto these). Keep one weather card (key "weather") and rewrite it; give it an expiry so a stale forecast does not sit there.
+- progress: {"goal": "One chapter a day", "article_id": "<optional id>", "min_minutes": 10, "window": 7} (goal <= 80 chars; min_minutes 1-240, default 5; window = how many days of dots, 3-14, default 7). A reading habit, drawn by the e-reader as a row of day dots and, with a document, a progress bar. You do not report the days: the server works them out from the owner's reading sessions (in their time zone; a day counts when they read min_minutes, in that document if you name one) each time the feed is served, so the card stays right even when the e-reader syncs late. Write it once and leave it; the result and feed_get show the computed log, done_days, streak and pct.'''
 
 
 def _card_upsert(p, a):
     out = cards.upsert(p, a['key'], a['kind'], a['title'], a.get('text'), a.get('body'),
                        a.get('priority', 50), a.get('pinned', False), a.get('not_before'),
-                       a.get('expires_at'), a.get('ttl'), a.get('actions'))
+                       a.get('expires_at'), a.get('ttl'), a.get('actions'), assistant=a.get('assistant'))
     hint = cards.fit_hint(out['kind'], out.get('body'))
     return {**out, 'hint': hint} if hint else out
 
@@ -277,11 +286,13 @@ TOOLS = [
                'text': {'type': 'string', 'maxLength': 280}, 'body': {'type': 'object'},
                'priority': {'type': 'integer', 'minimum': 0, 'maximum': 100}, 'pinned': B,
                'not_before': S, 'expires_at': S, 'ttl': S,
-               'actions': {'type': 'array', 'items': {'type': 'string', 'enum': list(cards.ACTIONS)}}},
+               'actions': {'type': 'array', 'items': {'type': 'string', 'enum': list(cards.ACTIONS)}},
+               'assistant': ASSISTANT},
               ['key', 'kind', 'title', 'body']),
          _card_upsert, title='Write a home-screen card'),
     Tool('card_remove', 'feed:write', 'Take one of your cards off the home screen.',
-         _obj({'key': S}, ['key']), lambda p, a: cards.remove(p, a['key']), title='Remove a card'),
+         _obj({'key': S, 'assistant': ASSISTANT}, ['key']),
+         lambda p, a: cards.remove(p, a['key'], assistant=a.get('assistant')), title='Remove a card'),
     Tool('events_since', 'read', 'What happened since your last look, oldest first. Start with cursor 0 (or omit it) '
          'and pass next_cursor back each time. kinds filters by exact kind or prefix ending in "." (e.g. ["card.", '
          '"ask"]). mine: only events by you or addressed to you. Kinds include reading.open/finish/session/keep/drop, '
