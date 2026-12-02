@@ -68,6 +68,8 @@ type Article struct {
 
 	// active selection (word index range, -1 = none)
 	selAnchor int
+	selDirty  image.Rectangle // what the selection changed and has not been repainted
+	selFlush  time.Time
 	selCur    int
 	dragging  bool
 	downAt    image.Point
@@ -523,11 +525,11 @@ func (s *Article) Render(a *App) {
 		}
 		drawFigure(c, f.R, f.Style)
 	}
-	// Saved highlights. Colour is laid down as ONE band per line of each
-	// highlight (word-by-word rectangles leave hairline seams between words);
-	// a highlight that carries a note gets an asterisk in the margin beside
-	// its first line, and an underline if it has no colour.
-	hls := a.Store.ForArticle(s.def.ID)
+	// Highlights, and the selection being made, which is drawn as the
+	// highlight it is about to become (marker.go). A highlight that carries a
+	// note gets an asterisk in the margin beside its first line, and an
+	// underline if it has no colour.
+	hls := s.shownHighlights(a)
 	underlined := map[int]bool{}
 	var noteMarks [][3]int // x, y, radius — drawn last, over everything
 	defer func() {
@@ -536,14 +538,7 @@ func (s *Article) Render(a *App) {
 		}
 	}()
 	for _, h := range hls {
-		var band image.Rectangle
 		first := true
-		flush := func() {
-			if !band.Empty() && h.Color != "" {
-				FillRGB(c, band, hlColorByName(h.Color))
-			}
-			band = image.Rectangle{}
-		}
 		for _, w := range p.words {
 			if w.Idx < h.Start || w.Idx > h.End {
 				continue
@@ -562,12 +557,10 @@ func (s *Article) Render(a *App) {
 				noteMarks = append(noteMarks, [3]int{w.R.Max.X, w.R.Min.Y + w.R.Dy()*3/10, 8})
 			}
 			first = false
-			if !band.Empty() && w.R.Min.Y != band.Min.Y { // wrapped to a new line
-				flush()
-			}
-			band = band.Union(w.R)
 		}
-		flush()
+	}
+	for _, b := range s.bands(p, hls) {
+		markerStroke(c, b, a.W)
 	}
 	for _, w := range p.words {
 		underline := underlined[w.Idx]
@@ -599,16 +592,6 @@ func (s *Article) Render(a *App) {
 			HLine(c, w.R.Min.X, w.R.Max.X, w.B+8, 5, 0)
 		}
 	}
-	// active selection inversion
-	if s.selAnchor >= 0 {
-		lo, hi := s.selRange()
-		for _, w := range p.words {
-			if w.Idx >= lo && w.Idx <= hi {
-				InvertRect(c, w.R)
-			}
-		}
-	}
-
 	// pushed margins: a hairline down the freed side, so the space reads as
 	// deliberate room for notes rather than a layout glitch
 	seen := map[int]bool{}
@@ -1370,6 +1353,7 @@ const fingerHold = 450 * time.Millisecond
 // that lifted on the same single word (no drag), not already highlighted, it
 // opens the dictionary card for the word instead (lookup.go).
 func (s *Article) Tick(a *App) {
+	s.selFlushNow(a, false) // a selection that stopped moving between repaints
 	if s.holdAt.IsZero() || time.Since(s.holdAt) < fingerHold {
 		return
 	}
@@ -1381,8 +1365,7 @@ func (s *Article) Tick(a *App) {
 	s.inkCur, s.dragging = nil, false
 	s.btnMode, s.btnAt = btnHighlight, s.holdPt
 	s.fingerSel, s.selMoved = true, false
-	s.selAnchor, s.selCur = w.Idx, w.Idx
-	s.invertSel(a, w.Idx, w.Idx, false)
+	s.selBegin(a, w.Idx)
 }
 
 func (s *Article) Touch(a *App, t Touch) {
@@ -1403,8 +1386,7 @@ func (s *Article) Touch(a *App, t Touch) {
 			s.fingerSel, s.selMoved = false, false
 			if w := s.wordAt(pt); w != nil {
 				s.btnMode = btnHighlight
-				s.selAnchor, s.selCur = w.Idx, w.Idx
-				s.invertSel(a, w.Idx, w.Idx, false)
+				s.selBegin(a, w.Idx)
 			} else {
 				s.btnMode = btnMargin
 				s.selAnchor = -1
@@ -1412,10 +1394,8 @@ func (s *Article) Touch(a *App, t Touch) {
 		case TouchMove:
 			if s.btnMode == btnHighlight && s.selAnchor >= 0 {
 				if w := s.wordAt(pt); w != nil && w.Idx != s.selCur {
-					old := s.selCur
-					s.selCur = w.Idx
 					s.selMoved = true
-					s.updateSelDelta(a, old)
+					s.selMove(a, w.Idx)
 				}
 			}
 		case TouchUp:
@@ -1442,8 +1422,16 @@ func (s *Article) Touch(a *App, t Touch) {
 							return
 						}
 					}
+					// The page already shows this highlight: it was drawn
+					// as one while it was being made. Only what the last
+					// movement left unpainted goes to the screen.
+					s.selAnchor = lo
+					s.selCur = hi
+					before := s.bands(s.pages[s.cur], s.shownHighlights(a))
+					s.selAnchor = -1
 					s.commitHighlight(a, lo, hi)
-					a.Render(RefreshAuto)
+					s.selTouched(a, before)
+					s.selFlushNow(a, true)
 				}
 			case btnMargin:
 				dx, dy := pt.X-s.btnAt.X, pt.Y-s.btnAt.Y
@@ -1634,39 +1622,111 @@ func (s *Article) figure(f figPlace) *image.RGBA {
 	return dst
 }
 
-// invertSel inverts words in [lo,hi] on the canvas and refreshes them (DU).
-func (s *Article) invertSel(a *App, lo, hi int, _ bool) {
-	var union image.Rectangle
-	for _, w := range s.pages[s.cur].words {
-		if w.Idx >= lo && w.Idx <= hi {
-			InvertRect(a.D.Canvas(), w.R)
-			union = union.Union(w.R)
+// shownHighlights is what the page shows as highlighted: the saved
+// highlights, with the selection in progress folded in exactly as
+// commitHighlight will fold it — in the last colour used, swallowing any
+// highlight it touches — so that committing changes nothing on the screen.
+func (s *Article) shownHighlights(a *App) []Highlight {
+	hls := a.Store.ForArticle(s.def.ID)
+	if s.selAnchor < 0 {
+		return hls
+	}
+	lo, hi := s.selRange()
+	sel := Highlight{Article: s.def.ID, Color: hlPalette[lastHlColor].Name}
+	rest := append([]Highlight(nil), hls...)
+	for again := true; again; {
+		again = false
+		for i, h := range rest {
+			if h.Start <= hi+1 && h.End >= lo-1 {
+				lo, hi = min(lo, h.Start), max(hi, h.End)
+				if sel.Note == nil {
+					sel.Note = h.Note
+				}
+				rest = append(rest[:i], rest[i+1:]...)
+				again = true
+				break
+			}
 		}
 	}
-	if !union.Empty() {
-		a.D.Refresh(union, RefreshFast)
-	}
+	sel.Start, sel.End = lo, hi
+	return append(rest, sel)
 }
 
-// updateSelDelta flips only the words whose selection state changed.
-func (s *Article) updateSelDelta(a *App, oldCur int) {
-	lo, hi := s.selRange()
-	oldLo, oldHi := s.selAnchor, oldCur
-	if oldLo > oldHi {
-		oldLo, oldHi = oldHi, oldLo
-	}
-	var union image.Rectangle
-	for _, w := range s.pages[s.cur].words {
-		was := w.Idx >= oldLo && w.Idx <= oldHi
-		is := w.Idx >= lo && w.Idx <= hi
-		if was != is {
-			InvertRect(a.D.Canvas(), w.R)
-			union = union.Union(w.R)
+// bands are the marker strokes for a page: one per line of each coloured
+// highlight, seeded by the line (marker.go).
+func (s *Article) bands(p page, hls []Highlight) []hlBand {
+	lineFirst := map[int]int{} // top of a line -> its first word
+	for _, w := range p.words {
+		if _, ok := lineFirst[w.R.Min.Y]; !ok {
+			lineFirst[w.R.Min.Y] = w.Idx
 		}
 	}
-	if !union.Empty() {
-		a.D.Refresh(union, RefreshFast)
+	var out []hlBand
+	for _, h := range hls {
+		if h.Color == "" {
+			continue
+		}
+		col := hlColorByName(h.Color)
+		var band image.Rectangle
+		flush := func() {
+			if !band.Empty() {
+				out = append(out, hlBand{R: band, Seed: markerSeed(s.def.ID, lineFirst[band.Min.Y]), Col: col})
+			}
+			band = image.Rectangle{}
+		}
+		for _, w := range p.words {
+			if w.Idx < h.Start || w.Idx > h.End {
+				continue
+			}
+			if !band.Empty() && w.R.Min.Y != band.Min.Y { // wrapped to a new line
+				flush()
+			}
+			band = band.Union(w.R)
+		}
+		flush()
 	}
+	return out
+}
+
+// selFlushGap is the least time between two repaints of a growing
+// selection. The strokes are colour, which only the grey waveform can show:
+// slower than the black-and-white one, so they are batched.
+const selFlushGap = 130 * time.Millisecond
+
+// selBegin starts a selection on one word; selMove takes it to another.
+// Either way the page is redrawn with the selection as its highlight and
+// only what changed is sent to the screen.
+func (s *Article) selBegin(a *App, idx int) {
+	before := s.bands(s.pages[s.cur], s.shownHighlights(a))
+	s.selAnchor, s.selCur = idx, idx
+	s.selTouched(a, before)
+}
+
+func (s *Article) selMove(a *App, idx int) {
+	before := s.bands(s.pages[s.cur], s.shownHighlights(a))
+	s.selCur = idx
+	s.selTouched(a, before)
+}
+
+func (s *Article) selTouched(a *App, before []hlBand) {
+	after := s.bands(s.pages[s.cur], s.shownHighlights(a))
+	s.selDirty = s.selDirty.Union(bandsDiffer(before, after))
+	s.selFlushNow(a, false)
+}
+
+// selFlushNow repaints what the selection has changed since the last time,
+// if it is time to (or regardless, with force: the gesture has ended).
+func (s *Article) selFlushNow(a *App, force bool) {
+	if s.selDirty.Empty() || (!force && time.Since(s.selFlush) < selFlushGap) {
+		return
+	}
+	r := s.selDirty.Intersect(a.D.Bounds())
+	s.selDirty = image.Rectangle{}
+	s.selFlush = time.Now()
+	FillRect(a.D.Canvas(), a.D.Bounds(), 255)
+	s.Render(a)
+	s.drawFoot(a)
+	a.D.Refresh(r, RefreshGC16Part)
 }
 
 // commitHighlight saves words lo..hi as a highlight in the last colour used.

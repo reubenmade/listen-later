@@ -131,7 +131,7 @@ Reader layout settings are the one exception: they go up with
 - `articles[]`: `id, title, kind ("article" | "book"), author, source (host name),
   source_url, hash, dek, mins (words / 230, at least 1), words, images,
   created_at, progress {block, word, pct, finished, ts, device}`, and when set:
-  `threads [names], topics [tags], doc_type, summary, added_by, added_note,
+  `threads [names], topics [tags], doc_type, summary, question (END-01), added_by, added_note,
   expires_at`. Server order is newest `created_at` first; archived and expired
   documents are not listed.
 - `suggestions: [{id, reason}]` — what an agent picked to read next, ranked.
@@ -813,8 +813,11 @@ queues a `progress` op; only the newest unsent position per document is kept
 in the queue. Landing on the last page of a document of more than one page
 marks it **finished** (and sends a `finish` event with `{"pages": <n>}` each
 time). "Mark as finished" in the document menu does the same with
-`{"manual": true}`. Once finished on the Kobo, every later position it sends
-for that document also says finished: there is no way to un-finish.
+`{"manual": true}`, and then shows the page after the last page (END-01)
+instead of going straight back to the list. Going on from the only page of a
+one-page document marks it finished too (END-01). Once finished on the Kobo,
+every later position it sends for that document also says finished: there is
+no way to un-finish.
 
 **Data.** `{"op": "progress", "data": {"article", "block", "word": 0, "pct",
 "finished", "ts"}}` (ts in UTC, RFC 3339, seconds);
@@ -912,20 +915,85 @@ sequence of candidate numbers that are notes in that run.
 
 ---
 
+### END-01 The page after the last page (added 2026-12-02)
+
+**Behaviour.** Going on from the last page of a document (page button or
+swipe) does not stop dead: it shows one more page, which is not part of the
+document. Going on again from it goes back up to the list the document was
+opened from; going back returns to the last page of the text; a held page
+button goes up as everywhere (NAV-02). The status bar is shown; the reader's
+running head is not. It does not appear while away at the back looking at a
+note (READ-15): the end of the notes is not the end of the reading. Arriving
+on it marks a one-page document finished (READ-11). "Mark as finished" in the
+document menu leads here too.
+
+From the top: "FINISHED" in small grey capitals; the title (two lines at
+most); one small grey line of facts joined by "·" (author, "N pages", "N
+highlights", "N notes", the last two only when there are any); a rule. Then
+three things to leave, all optional, saved as they are changed:
+
+1. **"How was it?"** Five buttons in a row: "not for me", "fine", "good",
+   "very good", "one to keep" (ratings 1 to 5). The chosen one is filled;
+   tapping it again clears the rating.
+2. **A question about this piece**, in bold, up to three lines, over a box.
+   The question is the one the server's catalogue wrote for the document
+   (`question` in the sync listing). Until it has one: with two or more
+   highlights, "You marked N passages. Which one would you still want in a
+   year?"; with one, "You marked one passage. Why that one?"; with none,
+   "What is the one thing from this you would tell someone else?". Once
+   answered, the question stays the one that was answered.
+3. **"What does this connect to?"** Up to three rows of the curator's thread
+   names as toggle buttons (the ones already picked first, then this
+   document's own threads, then the rest), over a second box.
+
+Each box shows what was written in it (the typed text, cut with "…" when it
+does not fit, and "+ handwriting" when it holds pen strokes), or, empty, "tap
+to write — pen or keyboard" in grey. A tap opens the note editor (NOTE-01's
+editor without the highlight's quote, colours or "remove"; the question is its
+title), where pen, keyboard and dictation all work; "done" comes back here.
+The foot of the page says "‹ back to the text" and "on to the queue ›".
+
+Coming back to this page later shows what was left the last time.
+
+**Data.** Kept on the device in `reflections.json`. Each change sends
+`{"op": "event", "data": {"type": "reflect", "article", "ts", "data":
+{"rating": 0-5, "question", "answer": "<typed text>", "answer_ink": <pen
+strokes>, "answer_blocks": [...NOTE-08 blocks], "connects": ["<thread
+name>", ...], "connect": "<typed text>", "connect_ink", "connect_blocks"}}}`;
+only the newest unsent one per document is kept in the queue. On the server
+the newest `reflect` event per document is that document's **reflection**:
+`reflection` on each document of the agent library and of `document_get`
+(`rating`, `rating_label`, `question`, `answer`, `connects`, `connect`,
+`handwriting`, `at`), and a `reading.reflect` event in the agents' log,
+addressed to the agent that sent the document if one did. The curator is given
+the last 25 reflections in its own section and told they outrank every count.
+Handwriting in a reflection is stored but not yet read into text.
+
+**Applies to.** Every client.
+
+**Web today.** *Missing.*
+
+**Screens.** `reader-reflect.png`.
+
+---
+
 ## 5. Highlights, and looking words up
 
 ### HL-01 Making a highlight
 
 **Behaviour.** With the pen's side button held, a stroke that **starts on a
-word** selects: the words between the first and the current word are shown
-inverted as the pen moves, and on lifting the pen they are highlighted at once
-in the **last colour used** — no menu, no confirmation. (A stroke with the side
+word** selects: the words between the first and the current word are drawn
+**as the highlight they are about to become** as the pen moves (HL-04; changed
+2026-12-02, before that they were shown inverted and redrawn in colour on
+lifting), and on lifting the pen they are highlighted in the **last colour
+used** — no menu, no confirmation, and nothing on the screen changes at that
+moment. (A stroke with the side
 button that starts *beside* the text is a margin push instead, INK-03.) A pen
 stroke without the button is ink, never a highlight (INK-01).
 
 A **finger** makes the same highlight by holding (added 2026-12-01): rest a
 finger on a word for 450 ms without moving more than 28 pixels and the word
-inverts; from there dragging extends the selection and lifting highlights it,
+takes the highlight's colour; from there dragging extends the selection and lifting highlights it,
 exactly as with the pen's button (same colour rule, same merging, no menu). A
 finger that moves sooner is a swipe (NAV-03) and one that lifts sooner is a
 tap; a hold that turned into a selection never turns the page. A hold-and-lift
@@ -998,20 +1066,46 @@ colour is remembered in the browser.
 
 ### HL-04 How highlights are drawn
 
-**Behaviour.** Each highlight is one band of colour per line, behind the
-words, with no seams between words. A highlight with a note gets a small
-raised asterisk just after its last word and, when the paragraph's left margin
-is at least 90 pixels wide, a larger asterisk in the margin beside its first
-line. A highlight with a note but no colour is drawn as a thick underline
-instead of a band.
+**Behaviour.** A highlight looks like a highlighter pen made it (changed
+2026-12-02; before that each line was a flat rectangle). There is one stroke
+per line of text, behind the words, with no seams between words. Each stroke:
 
-**Applies to.** Every client.
+- is a few pixels taller than the line, so the strokes of neighbouring lines
+  overlap, and the colour is **multiplied** onto the page, so the overlap (and
+  any place two highlights cross) is visibly darker;
+- sits slightly off level (a rise or fall of up to about 9 pixels across a
+  full line) and a pixel or two above or below centre;
+- has top and bottom edges that wander by one to three pixels, slowly along
+  the line;
+- overshoots the first and last word by 1 to 9 pixels, with ends that are
+  slanted a little and have their corners taken off.
 
-**Web today.** *Has.* The margin asterisk appears only when the margin is at
-least 36 CSS px.
+The shape is not random at each draw. It comes from a seed made of the
+document id and the number of the first word on that **line of the page**, and
+the edges are a function of horizontal position on the page. So a given line
+always gets the same stroke; a different line gets a different one; and a
+stroke that is extended keeps every pixel it had and only grows at the end.
+That is what allows the selection in progress (HL-01) to be drawn as the
+finished highlight: while selecting, the page shows the saved highlights with
+the selection folded in exactly as HL-02 will merge it, and only the stretch
+that changed is repainted (at most once every 130 ms, with the grey waveform,
+since colour cannot be shown by the fast black-and-white one). Lifting the pen
+or finger saves the highlight and repaints nothing.
+
+A highlight with a note gets a small raised asterisk just after its last word
+and, when the paragraph's left margin is at least 90 pixels wide, a larger
+asterisk in the margin beside its first line. A highlight with a note but no
+colour is drawn as a thick underline instead of a stroke.
+
+**Applies to.** Every client (the stroke shape; the repaint rules are e-ink
+only).
+
+**Web today.** *Partly.* Flat bands per line, no stroke shape, no darker
+overlap. The margin asterisk appears only when the margin is at least 36 CSS
+px.
 
 **Screens.** `reader-annotations.png` (the green highlight ending "it." carries
-a note).
+a note); `reader-finger-highlight.png` (two lines, darker where they overlap).
 
 ### HL-05 Tapping a highlight
 
@@ -1826,6 +1920,8 @@ What the web reader still lacks or does differently, most important first.
 | 5 | Text setting details: subtitle-under-heading rule, book chapter page breaks. | READ-03 | Not needed |
 | 6 | **The scratchpad** is not shown or editable on the web. | DEV-10 | Exposes it read-only (`GET /api/kobo/scratchpad`); no way to write it from another client yet |
 | 7 | The list's "Oldest" and "Longest" orders. | LIST-12 | Not needed |
+| 10 | **The page after the last page**: rating, the question about the piece, what it connects to. | END-01 | Exposes it (`question` in the sync listing; the `reflect` event) |
+| 11 | **Highlights drawn as marker strokes**, darker where lines overlap. | HL-04 | Not needed |
 | 9 | **Note references**: raised numbers and the note on a tap. | READ-15 | Exposes it (`refs` on blocks) |
 | 8 | **Looking a word up** (dictionary card, Wikipedia, "look up" in a note): the web leaves it to the system's own Look Up on a selection (iOS, macOS), which covers the dictionary and Wikipedia; only the note view's "look up" has no equivalent. Kobo tier: build only if asked. | LOOK-01 … LOOK-03 | Not needed |
 

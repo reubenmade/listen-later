@@ -52,6 +52,7 @@ keys-small-right:keys-half-width
 lookup-card:reader-lookup
 lookup-wikipedia:reader-lookup-wikipedia
 note-lookup-control:note-lookup
+reflect:reader-reflect
 "
 
 missing=0

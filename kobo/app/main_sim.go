@@ -6,6 +6,7 @@ import (
 	"image"
 	"log"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -503,6 +504,82 @@ func main() {
 	a.Dispatch(Touch{Kind: TouchDown, X: 1110, Y: 590, Eraser: true})
 	a.Dispatch(Touch{Kind: TouchUp, X: 1110, Y: 590, Eraser: true})
 	d.Snap("article-margin-erased")
+
+	// ---- the page after the last page: on from the end of a document
+	{
+		art := pg.top().Art
+		for pg.top().Idx < len(art.pages)-1 {
+			press(nextBtn)
+		}
+		press(nextBtn)
+		rp := pg.reflect
+		if rp == nil {
+			log.Printf("sim: FAIL going on from the last page did not open the reflection page")
+		} else {
+			if pr := store.Progress[art.def.ID]; pr == nil || !pr.Finished {
+				log.Printf("sim: FAIL the document is not finished on its reflection page")
+			}
+			d.Snap("reflect-empty")
+			find := func(label string) *Button {
+				for _, b := range rp.btns {
+					if b.Label == label {
+						return b
+					}
+				}
+				return nil
+			}
+			if b := find("very good"); b != nil {
+				tap(mid(b.R))
+			}
+			if ths := rp.threads(); len(ths) > 0 {
+				if b := find(ths[0]); b != nil {
+					tap(mid(b.R))
+				}
+			}
+			// the last unlabelled button is the "connects to" note box
+			var box *Button
+			for _, b := range rp.btns {
+				if b.Label == "" {
+					box = b
+				}
+			}
+			tap(mid(box.R))
+			if nv, ok := a.modal.(*NoteView); ok {
+				nv.add("Brand on shearing layers: the slow parts are the ones nobody ships.")
+				a.Render(RefreshAuto)
+				d.Snap("reflect-note")
+				nv.close(a)
+			} else {
+				log.Printf("sim: FAIL the reflection's note box did not open the editor (modal %T)", a.modal)
+			}
+			d.Snap("reflect")
+			saved := loadReflections(store)[art.def.ID]
+			if saved == nil || saved.Rating != 4 || !strings.Contains(saved.Connect.Text, "shearing") {
+				log.Printf("sim: FAIL the reflection was not kept: %+v", saved)
+			}
+			q, _ := filepath.Glob(filepath.Join(store.dir, "queue", "*-event-reflect-*.json"))
+			if len(q) != 1 {
+				log.Printf("sim: FAIL %d reflect ops queued, want exactly the latest one", len(q))
+			}
+			// back is the text, on is the queue
+			press(prevBtn)
+			if pg.reflect != nil || pg.top().Kind != LvlArticle || pg.top().Idx != len(art.pages)-1 {
+				log.Printf("sim: FAIL back from the reflection page did not return to the last page")
+			}
+			press(nextBtn)
+			depth := len(pg.levels)
+			press(nextBtn)
+			if pg.reflect != nil || len(pg.levels) != depth-1 || pg.top().Kind == LvlArticle {
+				log.Printf("sim: FAIL on from the reflection page did not go back to the list")
+			}
+			d.Snap("reflect-on-to-queue")
+			// back into it for the rest of the scenario
+			pg.open(a, art.def)
+			if pg.top().Kind != LvlArticle {
+				log.Printf("sim: FAIL could not reopen the document after the reflection page")
+			}
+		}
+	}
 
 	// ---- surface: long-press twice (article -> index -> cover)
 	hold(prevBtn)

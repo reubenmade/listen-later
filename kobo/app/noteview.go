@@ -20,9 +20,13 @@ import (
 // Editing is at the end of the note (there is no cursor to place): "del"
 // takes back the last character, or the last pen stroke.
 type NoteView struct {
-	art    *Article
-	h      Highlight
-	pad    bool // the scratchpad: the same editor, belonging to no highlight
+	art *Article
+	h   Highlight
+	pad bool // the scratchpad: the same editor, belonging to no highlight
+	// A note that belongs to something else (the page after the last page):
+	// the same editor under a title, handing back what was written.
+	title  string
+	onSave func(text string, blocks []NoteBlock)
 	blocks []NoteBlock
 	orig   string // the blocks as opened, to tell whether anything changed
 
@@ -211,6 +215,11 @@ func (n *NoteView) save(a *App) {
 			strokes = append(strokes, b.Strokes...)
 		}
 	}
+	if n.onSave != nil {
+		n.onSave(strings.Join(texts, "\n\n"), append([]NoteBlock(nil), n.blocks...))
+		n.orig = n.encode()
+		return
+	}
 	if n.pad {
 		f := scratchFile{Blocks: n.blocks, Text: strings.Join(texts, "\n\n"), TS: time.Now().UTC().Format(time.RFC3339)}
 		if data, err := json.Marshal(f); err == nil {
@@ -292,9 +301,17 @@ func (n *NoteView) Render(a *App) {
 	HLine(c, 0, a.W, r.Min.Y, 5, 0)
 	y := r.Min.Y + 18
 
-	if n.pad {
-		DrawStringTop(c, H2, "Scratchpad", noteM, y+6, 0)
-		if n.mic.status != "" {
+	if n.pad || n.onSave != nil {
+		title, face := "Scratchpad", H2
+		if n.onSave != nil {
+			title, face = fitText(Bold, n.title, a.W-2*noteM-190), Bold
+		}
+		if n.mic.status != "" && n.onSave != nil {
+			title = fitText(Small, n.mic.status, a.W-2*noteM-190)
+			face = Small
+		}
+		DrawStringTop(c, face, title, noteM, y+6, 0)
+		if n.mic.status != "" && n.onSave == nil {
 			x := noteM + Measure(H2, "Scratchpad") + 30
 			DrawStringTop(c, Small, fitText(Small, n.mic.status, a.W-noteM-190-x), x, y+12, 0)
 		}

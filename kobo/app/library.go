@@ -42,6 +42,9 @@ type libMeta struct {
 	Topics  []string `json:"topics,omitempty"`
 	DocType string   `json:"doc_type,omitempty"`
 	Summary string   `json:"summary,omitempty"`
+	// Question is the catalogue's one question about this piece, asked on
+	// the page after its last page.
+	Question string `json:"question,omitempty"`
 	// Set when an agent sent the document (absent = the owner saved it).
 	AddedBy   string `json:"added_by,omitempty"`
 	AddedNote string `json:"added_note,omitempty"`
@@ -109,7 +112,7 @@ func LoadLibrary(dataDir string, store *Store) int {
 		}
 		def := ArticleDef{ID: m.ID, Title: m.Title, Byline: m.Source, Mins: m.Mins, Dek: m.Dek,
 			Kind: m.Kind, Words: m.Words, TOC: art.TOC, Imgs: map[int]string{},
-			Source: m.Source, Topics: m.Topics, DocType: m.DocType, Summary: m.Summary, Threads: m.Threads,
+			Source: m.Source, Topics: m.Topics, DocType: m.DocType, Summary: m.Summary, Threads: m.Threads, Question: m.Question,
 			AddedBy: m.AddedBy, AddedNote: m.AddedNote, ExpiresAt: m.ExpiresAt}
 		if def.Kind == "" {
 			def.Kind = "article"

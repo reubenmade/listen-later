@@ -64,6 +64,7 @@ type Pager struct {
 	ghost     int // page-turn ghosting accumulated since the last full flash
 	attached  bool
 	sess      *readSession // the sitting in progress, if a document is open
+	reflect   *ReflectPage // the page after the last page, while it is up (reflect.go)
 }
 
 // readSession measures one sitting in one document, for the reading stats:
@@ -307,14 +308,14 @@ func (p *Pager) jump(a *App, block int) {
 }
 
 // immersive: a document is open with its top chrome hidden.
-func (p *Pager) immersive() bool { return p.top().Kind == LvlArticle && !p.chrome }
+func (p *Pager) immersive() bool { return p.top().Kind == LvlArticle && !p.chrome && p.reflect == nil }
 
 // TopTap handles a tap along the top edge before the status bar gets it. In
 // a document the top is hidden: the first tap brings the status bar and
 // running head up; with them up, the status bar opens the control center as
 // everywhere else, and the running head opens the document menu.
 func (p *Pager) TopTap(a *App, t Touch) bool {
-	if p.top().Kind != LvlArticle || t.Y >= readerHeadH {
+	if p.top().Kind != LvlArticle || t.Y >= readerHeadH || p.reflect != nil {
 		return false
 	}
 	if !p.chrome {
@@ -446,6 +447,7 @@ func (p *Pager) dropArchived(a *App) {
 // leaveDoc goes back up to the index after a document was finished/archived,
 // with the index rebuilt for its new state.
 func (p *Pager) leaveDoc(a *App) {
+	p.dropReflect(a)
 	p.endSession(a)
 	if len(p.levels) > 1 {
 		p.levels = p.levels[:len(p.levels)-1]
@@ -558,6 +560,11 @@ func (p *Pager) Render(a *App) {
 		DrawStatusBar(a)
 		p.hits = RenderIndexPage(a, t.Idx, contentRect(a).Inset(8))
 	case LvlArticle:
+		if p.reflect != nil {
+			DrawStatusBar(a)
+			p.reflect.Render(a)
+			return
+		}
 		t.Art.cur = t.Idx
 		t.Art.chrome = p.chrome
 		t.Art.Render(a)
@@ -631,6 +638,7 @@ func (p *Pager) ascend(a *App) {
 	t := p.top()
 	p.last[ident(t)] = t.Idx
 	p.chrome = false
+	p.dropReflect(a)
 	if t.Kind == LvlArticle {
 		p.endSession(a)
 		rebuildIndex(a.Store) // its status line (and maybe its filter bucket) changed
@@ -643,8 +651,26 @@ func (p *Pager) ascend(a *App) {
 	a.Render(RefreshFull)
 }
 
+// dropReflect puts the page after the last page away, keeping what was left on it.
+func (p *Pager) dropReflect(a *App) {
+	if p.reflect != nil {
+		p.reflect.save(a)
+		p.reflect = nil
+	}
+}
+
 func (p *Pager) lateral(a *App, dir int) {
 	t := p.top()
+	if p.reflect != nil {
+		// on from the page after the last page is the queue; back is the text
+		if dir > 0 {
+			p.ascend(a)
+		} else {
+			p.dropReflect(a)
+			a.Render(RefreshFull)
+		}
+		return
+	}
 	n := p.count(t)
 	next := t.Idx + dir
 	if t.Kind == LvlCategories {
@@ -656,6 +682,20 @@ func (p *Pager) lateral(a *App, dir int) {
 		// "back" on the first page of a list leaves the list
 		if dir < 0 && (t.Kind == LvlGroups || t.Kind == LvlPrune || t.Kind == LvlIndex) {
 			p.ascend(a)
+		}
+		// on from the last page of a document: the page after the last page
+		// (reflect.go). Not while away at the back looking at a note — the
+		// end of the notes is not the end of the reading.
+		if dir > 0 && t.Kind == LvlArticle {
+			if r, _ := p.retFor(a, t.Art); r == nil {
+				if pr := a.Store.Progress[t.Art.def.ID]; pr == nil || !pr.Finished { // a one-page document
+					a.Store.SetProgress(t.Art.def.ID, t.Art.blockAt(t.Idx), t.Art.pct(t.Idx), true)
+					a.Store.Event("finish", t.Art.def.ID, map[string]any{"pages": n})
+				}
+				p.chrome = false
+				p.reflect = newReflectPage(a, t.Art)
+				a.Render(RefreshFull)
+			}
 		}
 		return
 	}
@@ -793,6 +833,10 @@ func (p *Pager) Touch(a *App, t Touch) {
 		}
 	} else {
 		p.swiping = false
+	}
+	if p.reflect != nil {
+		p.reflect.Touch(a, t)
+		return
 	}
 
 	// the back button in a list's header
