@@ -1,4 +1,9 @@
-# kobo-pkm — Claude Code context
+# The Kobo app (`kobo/`) — Claude Code context
+
+This directory was the `kobo-pkm` repository; it now lives in the listen-later
+repository beside the server it talks to. Paths below are relative to `kobo/`.
+A commit that only touches `kobo/` does not deploy the server; see the root
+`CLAUDE.md`.
 
 Native Go apps for a **Kobo Libra Colour** e-reader: a reading/annotation POC
 (`app/`) and a series of pen-interaction experiments (`experiments/`). Everything
@@ -35,10 +40,11 @@ dev/         the ssh dev loop: `dev` CLI (Mac) + kobod agent (device) — own mo
 vendor/      fbink/fbdepth binaries + NickelMenu installers (incl. boot-heal)
 ```
 
-`kit/`, `experiments/tangle/`, and the repo root are **one Go module**
-(`github.com/reubenmade/kobo-pkm`). `app/` and `experiments/riddle/` each have
-their **own** go.mod and are carved out of that module — they came before the
-kit and haven't been ported to it. New experiments should import the kit.
+`kit/` is the Go module `github.com/reubenmade/kobo-pkm/kit` (the name is
+historical; nothing fetches it). `app/`, `dev/` and each experiment have their
+**own** go.mod and reach the kit through a relative `replace`, so there is no
+module at the top of `kobo/`: run `go` from inside `app/`, `kit/`, `dev/` or
+an experiment. New experiments should import the kit.
 
 ## The kit (`kit/`)
 
@@ -156,8 +162,8 @@ update (rewrites rcS); factory reset (recovery partition, untouched).
 
 ## Sync with listen-later (the backend)
 
-The server is the sibling repo `~/DEV/listen-later` (Flask + SQLite, deployed by
-pushing to its `main`). Its `kobo_sync.py` is the only thing the device talks
+The server is the rest of this repository, one directory up (Flask + SQLite,
+deployed by pushing `main` when anything outside `kobo/` changed). Its `kobo_sync.py` is the only thing the device talks
 to; the device side is `app/sync.go` + `app/library.go`.
 
 - **Pull**: `GET /api/kobo/sync` lists the queue with content hashes; changed

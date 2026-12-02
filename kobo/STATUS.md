@@ -5,12 +5,13 @@ deploy of experiments" to "our app is the Kobo's main UI, synced with a server
 and a web reader". Read this before picking the work back up. Device facts
 live in `FIELD-NOTES.md`; how things are built lives in `CLAUDE.md`.
 
-Two repos are involved:
+One repository, two halves (they were two repositories, `kobo-pkm` and
+`listen-later`, until December 2026):
 
-- **kobo-pkm** (this one, branch `reubenos`, not pushed): the device app, the
-  OS layer, the dev tooling.
-- **listen-later** (`~/DEV/listen-later`, deploys to production on every push
-  to `main`): the server — sync API, web reader, Instapaper, enrichment.
+- **`kobo/`** (this directory): the device app, the OS layer, the dev tooling.
+  A commit that only touches it deploys nothing.
+- **everything else**: the server — sync API, web reader, Instapaper,
+  enrichment. A push to `main` that touches it deploys to production.
 
 Secrets are NOT in either repo: the device token is in the Kobo's
 `config.cfg`, the Instapaper token is in the server's database, the Anthropic
@@ -327,7 +328,7 @@ device and agent tokens.
   `case` arm returns 1 when the test is false.
 
 ### Server
-- **Every push to listen-later's `main` deploys to production**, and the
+- **Every push to `main` that touches anything outside `kobo/` deploys to production**, and the
   deploy lags the push by several minutes. The "Deploy to Server" Actions
   runs sit at "queued" forever even though production does update (something
   else pulls the new image), so their status says nothing — don't wait on it. Probing "is the new version live?"
@@ -414,7 +415,7 @@ device and agent tokens.
   a finish/archive prompt ("more like this / less like this").
 
 ### Housekeeping
-- kobo-pkm work is on branch `reubenos`, unpushed and unmerged.
+- The Kobo code is in this repository under `kobo/`; the old `kobo-pkm` repository and its `reubenos` branch are history.
 - The Instapaper consumer secret and access token were shown in screenshots in
   the chat; regenerate the token if that transcript is ever shared.
 - `oddessy.mp4` and `experiments/odyssey/assets` are large and ignored /

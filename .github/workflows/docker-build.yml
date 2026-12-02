@@ -6,6 +6,10 @@ on:
       - main
     tags:
       - 'v*'
+    # The e-reader app lives in kobo/ and is not in the image (.dockerignore):
+    # a commit that only touches it must not rebuild and redeploy the server.
+    paths-ignore:
+      - 'kobo/**'
   # Weekly rebuild so a fresh yt-dlp reaches the server without needing a code
   # push. YouTube breaks extraction far more often than this repo changes.
   schedule:

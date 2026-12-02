@@ -46,6 +46,28 @@ Example: `curl https://listen.iamareuben.xyz/logs/e62f9c10-c8a7-4809-9b60-b951ef
   `tests/test_contract.py` replays `tests/fixture_data.py` against main's
   populated database snapshot: every recorded device/agent field must survive.
 
+## The e-reader app: `kobo/`
+
+`kobo/` is the Kobo Libra Colour reading app (Go), its runtime kit, the dev
+loop and the reubenOS boot scripts: the lead client of the reading system.
+It was the separate `kobo-pkm` repository until December 2026 and came in
+with its history. **Read `kobo/CLAUDE.md` before touching anything under
+it**; it has its own rules (the simulator first, the e-ink golden rules, the
+feature spec).
+
+- It is not part of the server: `.dockerignore` keeps it out of the image and
+  the build workflow ignores `kobo/**`, so a commit that only touches `kobo/`
+  deploys nothing. A commit that touches both deploys the server as usual.
+- `kobo/FEATURES.md` is the spec the web reader (`templates/reader.html`) is
+  built from. A change to what the Kobo does and the web's catching up can
+  now be one commit; the *Web today* lines there are kept current.
+- The device contract is `kobo_sync.py` on this side and `kobo/app/sync.go`
+  on that one. Change them together, and run both test suites
+  (`pytest tests`; `cd kobo/app && go test -tags sim .`).
+- Kobo builds reach the device with `kobo/dev/dev run|publish listenlater`.
+  `kobo/dev/.state/` (ssh key, device token, the update signing key) is
+  git-ignored and must never be committed.
+
 ## Common Issues
 
 ### "Invalid duration format" in RSS feed

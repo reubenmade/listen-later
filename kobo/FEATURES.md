@@ -3,7 +3,7 @@
 This file describes what the Kobo reading app (`app/`, deployed as
 `listenlater`) does, feature by feature, precisely enough that someone who has
 never held the device could build a matching client. It is the document the
-web reader (`listen-later` repository, `templates/reader.html`, served at
+web reader (`templates/reader.html` at the top of this repository, served at
 `/read`) is built from. The Kobo is the lead client: features are designed
 there first and the web reader follows.
 
@@ -38,7 +38,7 @@ finished, the feature says so.
      including the Today feed, the title block, the footer figure and chapter
      list, row details, the picture viewer and pen ink. It is documented here
      so a later batch has something to build from.
-   When a batch is done, an agent working in the listen-later repository
+   When a batch is done, whoever built it
    reads this file, changes `templates/reader.html`, and the *Web today* line
    of every feature it touched and §13 are updated here.
 4. A feature marked **e-ink only** is device plumbing and has no web

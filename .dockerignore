@@ -19,3 +19,6 @@ audio/
 .gitignore
 README.md
 .DS_Store
+# the e-reader app: built on a Mac and sent to the device, never part of the server image
+kobo/
+.github/
