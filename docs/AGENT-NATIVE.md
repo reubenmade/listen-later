@@ -251,8 +251,9 @@ the owner put it.
 **Feed composition** (`pkm.cards.rank_feed`, the one function to tune):
 eligible = active, not removed, agent not revoked, inside
 `[not_before, expires_at)`; order = pinned first, then priority, then most
-recently updated; caps = **4 per agent, 8 in total** (a capped card makes room
-for the next agent's).
+recently updated; cap = **8 in total**, none per agent (`FEED_PER_AGENT` is
+`None`; set a number to bring a per-agent cap back). `card_upsert` returns a
+`hint` when a card is long for the e-reader (`pkm.cards.fit_hint`).
 
 ### Events
 
@@ -468,7 +469,7 @@ exactly as before. Contract version: `"schema": 2` (absent = 1).
 }
 ```
 
-`feed` is already ordered and capped (≤ 8; ≤ 4 per agent). Show it in order.
+`feed` is already ordered and capped (≤ 8). Show it in order.
 **Card** (as served):
 
 | field | type | notes |
