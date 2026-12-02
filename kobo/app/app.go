@@ -46,10 +46,12 @@ const (
 type Touch struct {
 	Kind     TouchKind
 	X, Y     int
-	Pressure int  // 0..4096 normalized (0 when the device has no pressure axis)
-	Eraser   bool // pen tail eraser held
-	Button   bool // pen side button held
-	Pen      bool // the stylus, not a finger
+	Pressure int   // 0..4096 normalized (0 when the device has no pressure axis)
+	Eraser   bool  // pen tail eraser held
+	Button   bool  // pen side button held
+	Pen      bool  // the stylus, not a finger
+	T        int64 // when the digitizer reported it, microseconds (0 = unknown)
+	Cancel   bool  // on a TouchUp: called off (a resting hand), not a tap
 }
 
 // KeyEvent is a physical-button press or release. Both edges are delivered
@@ -83,12 +85,12 @@ type App struct {
 	OnGotoNote func(block int)
 	ReturnPage func() int
 	OnReturn   func()
-	Touches  chan Touch
-	Keys     chan KeyEvent // physical button press/release events
-	Store    *Store
-	stack    []Screen
-	modal    Modal
-	Quit     bool
+	Touches    chan Touch
+	Keys       chan KeyEvent // physical button press/release events
+	Store      *Store
+	stack      []Screen
+	modal      Modal
+	Quit       bool
 	// Async carries results of off-thread work (Wi-Fi toggles) back to the UI
 	// thread; the device loop and the sim drain it.
 	Async chan func()
@@ -133,6 +135,9 @@ func (a *App) RequestSleep() {
 // it every step): what depends on time passing, such as a held finger.
 func (a *App) Tick() {
 	if a.modal != nil {
+		if t, ok := a.modal.(interface{ Tick(a *App) }); ok {
+			t.Tick(a)
+		}
 		return
 	}
 	if t, ok := a.top().(interface{ Tick(a *App) }); ok {
@@ -260,7 +265,8 @@ func (a *App) edgeSwipe(t Touch) bool {
 	switch t.Kind {
 	case TouchDown:
 		e.armed, e.active, e.near = false, false, false
-		if a.modal != nil || t.Y < StatusBarH+statusTapSlop {
+		// the pen writes, right up to the edge of the page: it never works the light
+		if a.modal != nil || t.Pen || t.Y < StatusBarH+statusTapSlop {
 			return false
 		}
 		if t.X >= edgeW {
@@ -323,6 +329,18 @@ func (a *App) edgeSwipe(t Touch) bool {
 }
 
 func (a *App) Dispatch(t Touch) {
+	if t.Cancel { // the touch in progress was a resting hand: drop it, act on nothing
+		a.touching = false
+		a.edge.armed, a.edge.active, a.edge.near = false, false, false
+		var target any = a.top()
+		if a.modal != nil {
+			target = a.modal
+		}
+		if c, ok := target.(interface{ TouchCancel(a *App) }); ok {
+			c.TouchCancel(a)
+		}
+		return
+	}
 	switch t.Kind {
 	case TouchDown:
 		a.touching = true

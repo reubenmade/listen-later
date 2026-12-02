@@ -45,7 +45,7 @@ func TestSyncRoundTrip(t *testing.T) {
 
 	// Annotate, then sync again: the queue drains, nothing is re-fetched.
 	store.Add(Highlight{ID: "t-hl-1", Article: art.ID, Start: 2, End: 6, Text: "test highlight", Color: "yellow"})
-	store.AddMargin(MarginInk{ID: "t-mg-1", Article: art.ID, Page: 0, Para: 1, Stroke: [][2]int{{1, 2}, {3, 4}}})
+	store.AddMargin(MarginInk{ID: "t-mg-1", Article: art.ID, Page: 0, Para: 1, Stroke: [][3]int{{1, 2, 30}, {3, 4, 42}}})
 	store.Event("open", art.ID, map[string]any{"pages": 3})
 	res, err = SyncNow(dir)
 	if err != nil {

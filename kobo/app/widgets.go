@@ -215,14 +215,16 @@ func (k *Keyboard) Touch(a *App, t Touch) {
 // wants as input.
 type PenPad struct {
 	Title    string
-	OnDone   func(strokes [][][2]int) // nil strokes on cancel
+	OnDone   func(strokes [][][3]int) // nil strokes on cancel
 	OnSwitch func()                   // optional: switch to typed note
 	OnDelete func()                   // optional: delete the parent highlight
 	rect     image.Rectangle
 	area     image.Rectangle // visible drawing window
-	strokes  [][][2]int      // virtual coords (y includes scroll offset)
-	cur      [][2]int
+	strokes  [][][3]int      // virtual coords (y includes scroll offset)
+	cur      [][3]int
 	last     [2]int
+	nib      Nib
+	pen      inkPen
 	btns     []*Button
 	// Refresh throttling: ink is drawn to the canvas on every move (cheap),
 	// but the e-ink update ioctl (~100ms) runs at most ~16x/sec.
@@ -232,7 +234,7 @@ type PenPad struct {
 	noteH     int // virtual canvas height
 }
 
-func NewPenPad(a *App, title string, initial [][][2]int, onSwitch, onDelete func(), onDone func([][][2]int)) *PenPad {
+func NewPenPad(a *App, title string, initial [][][3]int, onSwitch, onDelete func(), onDone func([][][3]int)) *PenPad {
 	p := &PenPad{Title: title, OnDone: onDone, OnSwitch: onSwitch, OnDelete: onDelete, strokes: initial}
 	p.rect = image.Rect(0, a.H*40/100, a.W, a.H)
 	p.area = image.Rect(20, p.rect.Min.Y+130, a.W-20, a.H-140)
@@ -296,15 +298,9 @@ func (p *PenPad) Render(a *App) {
 	StrokeRect(c, p.area, 2, 0)
 	// strokes intersecting the current view window
 	for _, s := range p.strokes {
-		for i := 1; i < len(s); i++ {
-			y0 := s[i-1][1] - p.yOff
-			y1 := s[i][1] - p.yOff
-			if (y0 < 0 && y1 < 0) || (y0 > p.area.Dy() && y1 > p.area.Dy()) {
-				continue
-			}
-			Line(c, p.area.Min.X+s[i-1][0], p.area.Min.Y+y0,
-				p.area.Min.X+s[i][0], p.area.Min.Y+y1, 6, 0)
-		}
+		InkStroke(c, s, func(q [3]int) (float64, float64) {
+			return float64(p.area.Min.X + q[0]), float64(p.area.Min.Y + q[1] - p.yOff)
+		}, 1, p.area)
 	}
 	// scroll indicator on the right edge
 	if p.noteH > p.area.Dy() {
@@ -332,7 +328,10 @@ func (p *PenPad) Touch(a *App, t Touch) {
 		// Forgiving start zone: anywhere near the pad (but not the buttons).
 		if pt.In(p.area.Inset(-50)) && t.Y < p.btns[0].R.Min.Y-10 {
 			x, y := p.clampToArea(t.X, t.Y)
-			p.cur = [][2]int{{x - p.area.Min.X, y - p.area.Min.Y + p.yOff}}
+			p.nib, p.pen = Nib{}, inkPen{}
+			q := p.nib.Point(x, y, t.Pressure, t.T)
+			p.pen.add(a.D.Canvas(), float64(x), float64(y), inkW(q[2]), p.area)
+			p.cur = [][3]int{{x - p.area.Min.X, y - p.area.Min.Y + p.yOff, q[2]}}
 			p.last = [2]int{x, y}
 		}
 	case TouchMove:
@@ -341,15 +340,14 @@ func (p *PenPad) Touch(a *App, t Touch) {
 			if abs(x-p.last[0])+abs(y-p.last[1]) < 3 {
 				return // jitter filter
 			}
-			Line(a.D.Canvas(), p.last[0], p.last[1], x, y, 6, 0)
-			seg := image.Rect(p.last[0], p.last[1], x, y).Canon().Inset(-8)
-			p.dirty = p.dirty.Union(seg)
-			if time.Since(p.lastFlush) >= 60*time.Millisecond {
+			q := p.nib.Point(x, y, t.Pressure, t.T)
+			p.dirty = p.dirty.Union(p.pen.add(a.D.Canvas(), float64(x), float64(y), inkW(q[2]), p.area))
+			if time.Since(p.lastFlush) >= inkFlushEvery {
 				a.D.Refresh(p.dirty, RefreshPen)
 				p.dirty = image.Rectangle{}
 				p.lastFlush = time.Now()
 			}
-			p.cur = append(p.cur, [2]int{x - p.area.Min.X, y - p.area.Min.Y + p.yOff})
+			p.cur = append(p.cur, [3]int{x - p.area.Min.X, y - p.area.Min.Y + p.yOff, q[2]})
 			p.last = [2]int{x, y}
 		}
 	case TouchUp:
@@ -359,6 +357,7 @@ func (p *PenPad) Touch(a *App, t Touch) {
 				log.Printf("pen: stroke done, %d points (%d strokes total)", len(p.cur), len(p.strokes))
 			}
 			p.cur = nil
+			p.dirty = p.dirty.Union(p.pen.end(a.D.Canvas(), p.area))
 			if !p.dirty.Empty() {
 				a.D.Refresh(p.dirty, RefreshPen)
 				p.dirty = image.Rectangle{}

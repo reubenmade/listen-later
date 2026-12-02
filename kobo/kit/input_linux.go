@@ -251,6 +251,12 @@ func (t *TouchReader) Run(out chan<- Touch) {
 	keyLog := logEach{}
 	absLog := logEach{}
 	auxLogged := 0
+	// Palm rejection. penWrote is when the pen was last in contact (event
+	// time); a finger that lands within palmQuiet of that is ignored.
+	// lastX, lastY: where the primary contact last was.
+	const palmQuiet = 1500 * 1000 // microseconds
+	var penWrote int64
+	lastX, lastY := 0, 0
 	frames := 0
 	lastDbg := ""
 
@@ -275,6 +281,8 @@ func (t *TouchReader) Run(out chan<- Touch) {
 			typ := binary.LittleEndian.Uint16(buf[off+8:])
 			code := binary.LittleEndian.Uint16(buf[off+10:])
 			val := int32(binary.LittleEndian.Uint32(buf[off+12:]))
+			// the event's own time: seconds and microseconds, 32 bits each on this ARM
+			evT := int64(binary.LittleEndian.Uint32(buf[off:]))*1e6 + int64(binary.LittleEndian.Uint32(buf[off+4:]))
 			switch typ {
 			case evAbs:
 				switch code {
@@ -383,7 +391,24 @@ func (t *TouchReader) Run(out chan<- Touch) {
 								slots[i].pressure, slots[i].dist, state)
 						}
 					}
+					pen := slots[i].tool == 1
+					if pen && is {
+						penWrote = evT
+					}
 					switch {
+					case is && !was && !pen && primary == -1 && penWrote != 0 && evT-penWrote < palmQuiet:
+						// A hand landing while the pen is writing (it was on
+						// the page a moment ago) is the hand that holds it.
+						// It is not a touch.
+						active[i] = true
+					case is && !was && pen && primary != -1 && primary != i && slots[primary].tool != 1:
+						// The pen comes down while something else has the
+						// screen: that was the heel of the hand arriving
+						// first. Call its touch off and give the pen the page.
+						active[i] = true
+						out <- Touch{Kind: TouchUp, X: lastX, Y: lastY, Cancel: true, T: evT}
+						primary = i
+						out <- Touch{Kind: TouchDown, X: mx, Y: my, Pressure: p, Eraser: eraser, Button: button, Pen: true, T: evT}
 					case is && !was:
 						active[i] = true
 						if primary == -1 {
@@ -392,19 +417,20 @@ func (t *TouchReader) Run(out chan<- Touch) {
 								t.logged++
 								log.Printf("input: down raw=(%d,%d) mapped=(%d,%d) p=%d", slots[i].x, slots[i].y, mx, my, p)
 							}
-							out <- Touch{Kind: TouchDown, X: mx, Y: my, Pressure: p, Eraser: eraser, Button: button, Pen: slots[i].tool == 1}
+							out <- Touch{Kind: TouchDown, X: mx, Y: my, Pressure: p, Eraser: eraser, Button: button, Pen: slots[i].tool == 1, T: evT}
 						}
 					case is && was && i == primary:
-						out <- Touch{Kind: TouchMove, X: mx, Y: my, Pressure: p, Eraser: eraser, Button: button, Pen: slots[i].tool == 1}
+						lastX, lastY = mx, my
+						out <- Touch{Kind: TouchMove, X: mx, Y: my, Pressure: p, Eraser: eraser, Button: button, Pen: slots[i].tool == 1, T: evT}
 					case !is && was:
 						active[i] = false
 						if i == primary {
 							primary = -1
-							out <- Touch{Kind: TouchUp, X: mx, Y: my, Pressure: p, Eraser: eraser, Button: button, Pen: slots[i].tool == 1}
+							out <- Touch{Kind: TouchUp, X: mx, Y: my, Pressure: p, Eraser: eraser, Button: button, Pen: slots[i].tool == 1, T: evT}
 						}
 						// Secondary contacts (a resting palm) are dropped.
 					case tracked && !is && primary == -1:
-						out <- Touch{Kind: TouchHover, X: mx, Y: my, Eraser: eraser, Button: button, Pen: slots[i].tool == 1}
+						out <- Touch{Kind: TouchHover, X: mx, Y: my, Eraser: eraser, Button: button, Pen: slots[i].tool == 1, T: evT}
 					}
 				}
 			}

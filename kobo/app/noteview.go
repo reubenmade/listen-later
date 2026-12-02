@@ -46,11 +46,30 @@ type NoteView struct {
 	lastAt     time.Time
 
 	// where things landed at the last draw, for the pen
-	endY   int         // screen y just below the last block
-	inkTop map[int]int // ink block index -> screen y of its top
-	stroke [][2]int    // the stroke being drawn (screen coordinates)
-	dirty  image.Rectangle
-	flush  time.Time
+	endY     int         // screen y just below the last block
+	inkTop   map[int]int // ink block index -> screen y of its top
+	stroke   [][3]int    // the stroke being drawn (screen coordinates, with widths)
+	nib      Nib
+	pen      inkPen
+	fingerAt image.Point // where the finger now down landed
+	scrolled bool        // the owner has placed the note by hand: see layBody
+	// "del" in the bar, held: since when, when it next deletes, whether it has
+	delHeld, delNext time.Time
+	delRan           bool
+	// "send" (the scratchpad): what the header says about it, and when it
+	// was sent while no one has picked it up yet
+	sent      string
+	sentAt    time.Time
+	sentPoll  time.Time
+	replyPoll time.Time
+	// a change not yet written to disk, and when it was made (see Tick)
+	unsaved   bool
+	changedAt time.Time
+	ink       image.Rectangle // where the pen may write: the body, out to both edges of the screen
+	settle    image.Rectangle // ink written since the last settling pass
+	penAt     time.Time       // when the pen last lifted
+	dirty     image.Rectangle
+	flush     time.Time
 }
 
 // The scratchpad: one note of the device's own, reached from the control
@@ -97,7 +116,7 @@ func (s *Article) openNote(a *App, h Highlight) {
 }
 
 // inkBlock wraps strokes as a block, measuring how tall they are.
-func inkBlock(strokes [][][2]int, w int) NoteBlock {
+func inkBlock(strokes [][][3]int, w int) NoteBlock {
 	b := NoteBlock{T: "ink", Strokes: strokes, W: w}
 	for _, st := range strokes {
 		for _, p := range st {
@@ -128,6 +147,7 @@ func (n *NoteView) tail() string {
 func (n *NoteView) mark(kind string) {
 	run := kind == "type" && n.lastEdit == "type" && time.Since(n.lastAt) < 3*time.Second
 	n.lastEdit, n.lastAt = kind, time.Now()
+	n.unsaved, n.changedAt = true, time.Now()
 	if run {
 		return
 	}
@@ -148,6 +168,7 @@ func (n *NoteView) restore(from, to *[]string) bool {
 	n.blocks = nil
 	json.Unmarshal([]byte(last), &n.blocks)
 	n.lastEdit, n.follow = "", true
+	n.unsaved, n.changedAt = true, time.Now()
 	return true
 }
 
@@ -204,7 +225,7 @@ func (n *NoteView) save(a *App) {
 		return
 	}
 	var texts []string
-	var strokes [][][2]int
+	var strokes [][][3]int
 	for i := range n.blocks {
 		b := &n.blocks[i]
 		if b.T == "text" {
@@ -319,6 +340,14 @@ func (n *NoteView) Render(a *App) {
 		}
 		n.btns = []*Button{{R: image.Rect(a.W-noteM-160, r.Min.Y+14, a.W-noteM, r.Min.Y+78), Label: "done", Bold: true,
 			OnTap: func() { n.close(a) }}}
+		if n.pad { // hand the page to whoever is listening on the dev loop
+			n.btns = append(n.btns, &Button{R: image.Rect(a.W-noteM-340, r.Min.Y+14, a.W-noteM-180, r.Min.Y+78), Label: "send",
+				OnTap: func() { n.send(a) }})
+			if n.sent != "" && n.mic.status == "" {
+				x := noteM + Measure(H2, "Scratchpad") + 30
+				DrawStringTop(c, Small, fitText(Small, n.sent, a.W-noteM-370-x), x, y+12, 0)
+			}
+		}
 		n.swatches = n.swatches[:0]
 		y = r.Min.Y + 92
 		HLine(c, noteM, a.W-noteM, y, 1, 150)
@@ -334,6 +363,8 @@ func (n *NoteView) Render(a *App) {
 	}
 	bar := image.Rect(0, bottom-noteBarH, a.W, bottom)
 	n.body = image.Rect(noteM, y+14, a.W-noteM, bar.Min.Y-8)
+	// the pen is not held to the text's margins: it writes edge to edge
+	n.ink = image.Rect(0, n.body.Min.Y, a.W, n.body.Max.Y)
 
 	// left: the three keys worth having without the keyboard; right: the ways in
 	bx := noteM
@@ -471,9 +502,18 @@ type noteLine struct {
 // drawBody sets the note — paragraphs in the reader's own face, handwriting
 // where it was written — showing the end of it when it is longer than the
 // space. Returns the area drawn.
-func (n *NoteView) drawBody(a *App) image.Rectangle {
+func (n *NoteView) drawBody(a *App) image.Rectangle { return n.layBody(a, true) }
+
+// layBody lays the note out (where each line and patch of ink is: inkTop,
+// endY, the scroll position) and, with paint, draws it. Without paint it
+// only brings that bookkeeping up to date, for when what is on the screen
+// is already right: ink just written.
+func (n *NoteView) layBody(a *App, paint bool) image.Rectangle {
 	c := a.D.Canvas()
-	FillRect(c, image.Rect(n.body.Min.X-6, n.body.Min.Y, a.W, n.body.Max.Y), 255)
+	if !paint {
+		c = image.NewRGBA(image.Rectangle{}) // every drawing call clips to nothing
+	}
+	FillRect(c, n.ink, 255)
 	f := rdBody
 	gap := f.Line / 2
 	var lines []noteLine
@@ -516,7 +556,7 @@ func (n *NoteView) drawBody(a *App) image.Rectangle {
 		DrawStringTop(c, Small, "Speak (mic), type (keys), or just write here with the pen.", n.body.Min.X,
 			n.body.Min.Y+6+Body.Line+4, 110)
 		n.endY, n.overflow = n.body.Min.Y, false
-		return n.body
+		return n.ink
 	}
 	total := 0
 	for _, l := range lines {
@@ -534,7 +574,12 @@ func (n *NoteView) drawBody(a *App) image.Rectangle {
 			n.top = end
 		}
 	}
-	n.top = clamp(n.top, 0, max(total-n.body.Dy()/2, 0))
+	// by hand the note can be taken further: until its last line is near the top
+	if n.scrolled {
+		n.top = clamp(n.top, 0, max(total-f.Line*2, 0))
+	} else {
+		n.top = clamp(n.top, 0, max(total-n.body.Dy()/2, 0))
+	}
 	off := n.top
 	y := n.body.Min.Y - off
 	for _, l := range lines {
@@ -542,7 +587,9 @@ func (n *NoteView) drawBody(a *App) image.Rectangle {
 		if l.ink >= 0 {
 			top := y + gap/2
 			n.inkTop[l.ink] = top
-			n.drawInk(a, &n.blocks[l.ink], top)
+			if paint {
+				n.drawInk(a, &n.blocks[l.ink], top)
+			}
 		} else if y+l.h-f.Line >= n.body.Min.Y && y+l.h <= n.body.Max.Y {
 			DrawStringTop(c, f, l.s, n.body.Min.X, y+l.h-f.Line, l.g)
 		}
@@ -555,7 +602,7 @@ func (n *NoteView) drawBody(a *App) image.Rectangle {
 	if total-off > n.body.Dy() { // and more below
 		FillRect(c, image.Rect(a.W-noteM+12, n.body.Max.Y-40, a.W-noteM+16, n.body.Max.Y), 0)
 	}
-	return image.Rect(n.body.Min.X-6, n.body.Min.Y, a.W, n.body.Max.Y)
+	return n.ink
 }
 
 // An ink block remembers the width it was written at; shown at another
@@ -572,17 +619,21 @@ func (n *NoteView) inkHeight(b *NoteBlock) int { return int(float64(b.H)*n.inkSc
 func (n *NoteView) drawInk(a *App, b *NoteBlock, top int) {
 	c := a.D.Canvas()
 	sc := n.inkScale(b)
-	at := func(p [2]int) (float64, float64) {
+	at := func(p [3]int) (float64, float64) {
 		return float64(n.body.Min.X) + float64(p[0])*sc, float64(top) + float64(p[1])*sc
 	}
 	for _, st := range b.Strokes {
-		InkStroke(c, st, at, InkWidth, n.body)
+		InkStroke(c, st, at, sc, n.ink)
 	}
 }
 
 // penStroke adds a finished stroke (screen coordinates) to the note: onto
 // the handwriting it continues, or as a new patch after the text.
-func (n *NoteView) penStroke(stroke [][2]int) {
+//
+// It reports whether the stroke joined a patch, and where on the screen
+// that patch's top then is: if the layout agrees, the ink is already drawn
+// where it belongs and nothing needs repainting.
+func (n *NoteView) penStroke(stroke [][3]int) (joined bool, top int) {
 	last := len(n.blocks) - 1
 	if last >= 0 && n.blocks[last].T == "ink" {
 		b := &n.blocks[last]
@@ -597,20 +648,24 @@ func (n *NoteView) penStroke(stroke [][2]int) {
 				}
 			}
 		}
-		var rel [][2]int
+		var rel [][3]int
 		for _, p := range stroke {
-			rel = append(rel, [2]int{int(float64(p[0]-n.body.Min.X) / sc), int(float64(p[1]-top) / sc)})
+			w := p[2]
+			if w > 0 { // the patch is drawn at sc: store the width it has at full size
+				w = clamp(int(float64(w)/sc+0.5), 1, 255)
+			}
+			rel = append(rel, [3]int{int(float64(p[0]-n.body.Min.X) / sc), int(float64(p[1]-top) / sc), w})
 		}
 		*b = inkBlock(append(b.Strokes, rel), b.W)
 		n.top += n.inkTop[last] - top // the patch grew upward: keep the page still
-		return
+		return sc == 1, top
 	}
-	top := n.endY + 8
+	top = n.endY + 8
 	for _, p := range stroke {
 		top = min(top, p[1]-8)
 	}
 	top = max(top, n.endY) // a new patch starts below what is already written
-	var rel [][2]int
+	var rel [][3]int
 	shift := 0
 	for _, p := range stroke {
 		if p[1]-top < 8 {
@@ -618,9 +673,10 @@ func (n *NoteView) penStroke(stroke [][2]int) {
 		}
 	}
 	for _, p := range stroke {
-		rel = append(rel, [2]int{p[0] - n.body.Min.X, p[1] - top + shift})
+		rel = append(rel, [3]int{p[0] - n.body.Min.X, p[1] - top + shift, p[2]})
 	}
-	n.blocks = append(n.blocks, inkBlock([][][2]int{rel}, n.body.Dx()))
+	n.blocks = append(n.blocks, inkBlock([][][3]int{rel}, n.body.Dx()))
+	return false, 0
 }
 
 // erase removes the strokes the eraser end touches.
@@ -633,7 +689,7 @@ func (n *NoteView) erase(pt image.Point) bool {
 			continue
 		}
 		sc := n.inkScale(b)
-		var keep [][][2]int
+		var keep [][][3]int
 		for _, st := range b.Strokes {
 			near := false
 			for _, p := range st {
@@ -679,6 +735,97 @@ func (n *NoteView) Type(a *App, text, key string) {
 	a.D.Refresh(n.drawBody(a), RefreshPen)
 }
 
+// send hands the scratchpad to the development loop: the note is saved and
+// a marker written beside it; `dev listen` on the Mac is waiting for that
+// marker, takes the note and answers with pad-ack, which Tick is watching
+// for. It travels over ssh, so the radio is raised if it is down. Nothing
+// goes to the server by this.
+func (n *NoteView) send(a *App) {
+	n.unsaved = false
+	n.save(a)
+	now := time.Now()
+	if err := writeFileAtomic(filepath.Join(a.Store.dir, "pad-sent"), []byte(now.UTC().Format(time.RFC3339Nano)+"\n")); err != nil {
+		n.sent = "Couldn't send: " + shortErr(err)
+		n.repaintHead(a)
+		return
+	}
+	n.sent, n.sentAt, n.sentPoll = "Sent "+now.Format("15:04")+" · waiting to be picked up", now, now
+	wifiTouch()
+	if !WifiUp() {
+		wifiSet(a, true, nil)
+	}
+	n.repaintHead(a)
+}
+
+// repaintHead redraws the strip above the note's body.
+func (n *NoteView) repaintHead(a *App) {
+	if a.modal != Modal(n) {
+		return
+	}
+	n.Render(a)
+	a.D.Refresh(image.Rect(0, n.rect.Min.Y, a.W, n.body.Min.Y), RefreshAuto)
+}
+
+// TouchCancel: the finger that was down was the hand holding the pen.
+func (n *NoteView) TouchCancel(a *App) {
+	n.delHeld, n.delRan = time.Time{}, false
+	n.fingerAt = image.Pt(-1, -1)
+	if n.keys != nil {
+		n.keys.Cancel(a)
+	}
+}
+
+// Tick: once the pen has stopped, the ink just written gets its grey pass.
+//
+// And a note is saved two seconds after it was last changed, not only when
+// it is closed: what is written must survive the device restarting, the
+// battery going or the app being replaced underneath it.
+func (n *NoteView) Tick(a *App) {
+	if !n.delHeld.IsZero() && a.touching && time.Now().After(n.delNext) && len(n.blocks) > 0 {
+		n.delRan, n.delNext = true, time.Now().Add(90*time.Millisecond)
+		n.del(1)
+		a.D.Refresh(n.drawBody(a), RefreshFast)
+	}
+	if n.pad && time.Since(n.replyPoll) > time.Second { // a message written back from the Mac (dev reply)
+		n.replyPoll = time.Now()
+		path := filepath.Join(a.Store.dir, "pad-reply")
+		if data, err := os.ReadFile(path); err == nil {
+			os.Remove(path)
+			if msg := strings.TrimSpace(string(data)); msg != "" {
+				n.mark("word")
+				if len(n.blocks) > 0 {
+					n.addRaw("\n")
+				}
+				n.addRaw(msg)
+				n.unsaved, n.sent = false, "Reply "+time.Now().Format("15:04")
+				n.save(a)
+				n.repaint(a)
+			}
+		}
+	}
+	if !n.sentAt.IsZero() && time.Since(n.sentPoll) > time.Second {
+		n.sentPoll = time.Now()
+		if st, err := os.Stat(filepath.Join(a.Store.dir, "pad-ack")); err == nil && !st.ModTime().Before(n.sentAt.Add(-time.Second)) {
+			n.sentAt, n.sent = time.Time{}, "Picked up "+time.Now().Format("15:04")
+			n.repaintHead(a)
+		} else if time.Since(n.sentAt) > 45*time.Second {
+			n.sentAt, n.sent = time.Time{}, "Sent, but no one is listening"
+			n.repaintHead(a)
+		}
+	}
+	if n.unsaved && n.stroke == nil && time.Since(n.changedAt) > 2*time.Second {
+		n.unsaved = false
+		n.save(a)
+	}
+	if !inkSoft {
+		n.settle = image.Rectangle{}
+	}
+	if !n.settle.Empty() && n.stroke == nil && time.Since(n.penAt) > inkSettleAfter {
+		a.D.Refresh(n.settle.Inset(-4).Intersect(n.ink), RefreshAuto)
+		n.settle = image.Rectangle{}
+	}
+}
+
 func (n *NoteView) Touch(a *App, t Touch) {
 	pt := image.Pt(t.X, t.Y)
 	if n.keys != nil && (pt.In(n.keys.Rect) || n.keys.path != nil) && n.stroke == nil {
@@ -686,12 +833,18 @@ func (n *NoteView) Touch(a *App, t Touch) {
 		return
 	}
 	// the pen writes in the note
-	if (t.Pen || n.stroke != nil) && !t.Eraser && (pt.In(n.body) || n.stroke != nil) {
+	if (t.Pen || n.stroke != nil) && !t.Eraser && (pt.In(n.ink) || n.stroke != nil) {
 		c := a.D.Canvas()
-		x, y := clamp(t.X, n.body.Min.X, n.body.Max.X-1), clamp(t.Y, n.body.Min.Y, n.body.Max.Y-1)
+		x, y := clamp(t.X, n.ink.Min.X+3, n.ink.Max.X-4), clamp(t.Y, n.ink.Min.Y, n.ink.Max.Y-1)
 		switch t.Kind {
 		case TouchDown:
-			n.stroke = [][2]int{{x, y}}
+			n.nib, n.pen = Nib{}, inkPen{}
+			p := n.nib.Point(x, y, t.Pressure, t.T)
+			n.stroke = [][3]int{p}
+			// the pen marks the page the moment it lands
+			d := n.pen.add(c, float64(x), float64(y), inkW(p[2]), n.ink)
+			a.D.Refresh(d.Intersect(a.D.Bounds()), RefreshPen)
+			n.settle = n.settle.Union(d)
 			n.dirty, n.flush = image.Rectangle{}, time.Now()
 		case TouchMove:
 			if n.stroke == nil {
@@ -701,33 +854,64 @@ func (n *NoteView) Touch(a *App, t Touch) {
 			if abs(x-last[0])+abs(y-last[1]) < 2 {
 				return
 			}
-			InkLine(c, float64(last[0]), float64(last[1]), float64(x), float64(y), InkWidth, n.body)
-			n.dirty = n.dirty.Union(image.Rect(min(last[0], x)-4, min(last[1], y)-4, max(last[0], x)+4, max(last[1], y)+4))
-			n.stroke = append(n.stroke, [2]int{x, y})
-			if time.Since(n.flush) >= 60*time.Millisecond {
+			p := n.nib.Point(x, y, t.Pressure, t.T)
+			d := n.pen.add(c, float64(x), float64(y), inkW(p[2]), n.ink)
+			n.dirty, n.settle = n.dirty.Union(d), n.settle.Union(d)
+			n.stroke = append(n.stroke, p)
+			if time.Since(n.flush) >= inkFlushEvery {
 				a.D.Refresh(n.dirty.Intersect(a.D.Bounds()), RefreshPen)
 				n.dirty, n.flush = image.Rectangle{}, time.Now()
 			}
 		case TouchUp:
 			stroke := n.stroke
 			n.stroke = nil
-			if len(stroke) > 2 {
-				n.mark("ink")
-				n.penStroke(stroke)
+			if stroke == nil {
+				return
 			}
+			// the line trails the pen by half a step: bring it up (a single
+			// point becomes a dot — the one on an i, a full stop)
+			n.dirty = n.dirty.Union(n.pen.end(c, n.ink))
+			n.settle = n.settle.Union(n.dirty)
+			n.mark("ink")
+			joined, top := n.penStroke(stroke)
+			n.layBody(a, false)
+			if joined && n.inkTop[len(n.blocks)-1] == top {
+				// It is on the screen already, where it belongs: writing
+				// costs no repaint. The grey settling pass comes when the
+				// pen has stopped (Tick).
+				a.D.Refresh(n.dirty.Intersect(a.D.Bounds()), RefreshPen)
+				n.dirty, n.penAt = image.Rectangle{}, time.Now()
+				return
+			}
+			n.settle = image.Rectangle{}
 			a.D.Refresh(n.drawBody(a), RefreshAuto)
 		}
 		return
 	}
-	if t.Eraser && pt.In(n.body) {
+	if t.Eraser && pt.In(n.ink) {
 		before := n.encode()
 		if n.erase(pt) {
 			n.undo, n.redo, n.lastEdit = append(n.undo, before), nil, ""
+			n.unsaved, n.changedAt = true, time.Now()
 			a.D.Refresh(n.drawBody(a), RefreshAuto)
 		}
 		return
 	}
+	if t.Kind == TouchDown {
+		n.fingerAt = pt
+		n.delHeld, n.delRan = time.Time{}, false
+		for _, b := range n.btns { // "del" held down keeps deleting (Tick)
+			if b.Label == "del" && pt.In(b.R) {
+				n.delHeld, n.delNext = time.Now(), time.Now().Add(450*time.Millisecond)
+			}
+		}
+	}
 	if t.Kind != TouchUp {
+		return
+	}
+	held := n.delRan
+	n.delHeld, n.delRan = time.Time{}, false
+	if held { // it has been deleting all along: lifting is not one more tap
 		return
 	}
 	if !pt.In(n.rect) {
@@ -735,6 +919,15 @@ func (n *NoteView) Touch(a *App, t Touch) {
 		return
 	}
 	if hitButtons(a, t, n.btns) {
+		return
+	}
+	// a finger dragged up or down the note moves it by that much — also on
+	// past its end, which is how to bring the place to write up from the
+	// bottom of the screen, where a hand has nowhere to rest
+	if dy := pt.Y - n.fingerAt.Y; n.fingerAt.In(n.ink) && abs(dy) > 50 && abs(dy) > 2*abs(pt.X-n.fingerAt.X) {
+		n.top -= dy
+		n.scrolled = true
+		a.D.Refresh(n.drawBody(a), RefreshAuto)
 		return
 	}
 	for i, box := range n.swatches {

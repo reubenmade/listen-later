@@ -336,6 +336,19 @@ func (k *Keys) Touch(a *App, t Touch) bool {
 	return false
 }
 
+// Cancel drops a touch in progress (a resting hand): no key, no word.
+func (k *Keys) Cancel(a *App) {
+	swiped, down := k.swiping, k.down
+	k.down, k.path, k.swiping = nil, nil, false
+	switch {
+	case swiped: // wipe the trail it drew
+		k.Render(a)
+		a.D.Refresh(k.Rect, RefreshFast)
+	case down != nil: // the key was shown pressed
+		a.D.Refresh(down.R, RefreshFast)
+	}
+}
+
 // tap acts on one key press.
 func (k *Keys) tap(a *App, key *kbKey) {
 	hadSugg := len(k.sugg) > 0

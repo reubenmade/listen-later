@@ -78,4 +78,12 @@ type Touch struct {
 	Eraser   bool
 	Button   bool
 	Pen      bool // the contact is the stylus (ABS_MT_TOOL_TYPE 1), not a finger
+	// T is when the digitizer reported it, in microseconds (the kernel's
+	// event time, not when the app got round to it — events queue while a
+	// screen update is sent). 0 where there is no such clock (the sim).
+	T int64
+	// Cancel, on a TouchUp: the touch is called off, not completed — it
+	// turned out to be the hand holding the pen. Whatever it had begun
+	// should be dropped, and its lifting must not count as a tap.
+	Cancel bool
 }

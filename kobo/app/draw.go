@@ -163,38 +163,3 @@ func InkLine(c *image.RGBA, x0, y0, x1, y1, width float64, clip image.Rectangle)
 		}
 	}
 }
-
-// InkStroke draws a whole pen stroke through pts, rounding the corners
-// between samples so that it reads as a curve and not a run of straight
-// pieces. at maps a stored point to the canvas.
-func InkStroke(c *image.RGBA, pts [][2]int, at func(p [2]int) (float64, float64), width float64, clip image.Rectangle) {
-	if len(pts) == 0 {
-		return
-	}
-	x0, y0 := at(pts[0])
-	if len(pts) == 1 {
-		InkLine(c, x0, y0, x0, y0, width, clip)
-		return
-	}
-	px, py := x0, y0 // where the pen is
-	for i := 1; i < len(pts); i++ {
-		cx, cy := at(pts[i])
-		if i == len(pts)-1 {
-			InkLine(c, px, py, cx, cy, width, clip)
-			break
-		}
-		nx, ny := at(pts[i+1])
-		ex, ey := (cx+nx)/2, (cy+ny)/2 // curve to the midpoint, bending toward the sample
-		const steps = 4
-		for s := 1; s <= steps; s++ {
-			t := float64(s) / steps
-			qx := (1-t)*(1-t)*px + 2*(1-t)*t*cx + t*t*ex
-			qy := (1-t)*(1-t)*py + 2*(1-t)*t*cy + t*t*ey
-			InkLine(c, px, py, qx, qy, width, clip)
-			px, py = qx, qy
-		}
-	}
-}
-
-// InkWidth is the pen's line width on this panel.
-const InkWidth = 3.4

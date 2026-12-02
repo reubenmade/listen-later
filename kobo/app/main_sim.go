@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"image"
 	"log"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -22,6 +23,14 @@ func main() {
 	out := "simout"
 	if len(os.Args) > 1 {
 		out = os.Args[1]
+	}
+	if out == "note" { // ll-sim note scratchpad.json OUT.png: the whole note as one picture
+		renderNoteFile(os.Args[2:])
+		return
+	}
+	if out == "inkbench" { // ll-sim inkbench TRACE OUT.png: see inkbench_sim.go
+		inkBench(os.Args[2:])
+		return
 	}
 	InitFonts()
 	d := NewSimDisplay(out, 1264, 1680) // Libra panel
@@ -82,13 +91,32 @@ func main() {
 		a.Dispatch(Touch{Kind: TouchUp, X: x1, Y: y1})
 	}
 	// scribble: a small zigzag "handwriting" gesture around (x, y)
+	// It is written as a hand would: samples a few pixels apart with the
+	// time and the pressure of each, light at both ends, heavier on the
+	// downstrokes and slower in the turns, so the line has its widths.
+	simT := int64(1e6)
 	scribble := func(x, y, w, h int) {
-		pts := [][2]int{{0, h}, {w / 4, 0}, {w / 2, h}, {3 * w / 4, 0}, {w, h}}
-		a.Dispatch(Touch{Kind: TouchDown, X: x, Y: y + h, Pen: true})
-		for _, p := range pts {
-			a.Dispatch(Touch{Kind: TouchMove, X: x + p[0], Y: y + p[1], Pen: true})
+		const n = 90
+		at := func(i int) (int, int) {
+			u := float64(i) / n
+			return x + int(u*float64(w)+0.12*float64(h)*math.Sin(u*4*2*math.Pi)), y + h/2 - int(0.5*float64(h)*math.Cos(u*4*2*math.Pi))
 		}
-		a.Dispatch(Touch{Kind: TouchUp, X: x + w, Y: y + h, Pen: true})
+		px, py := at(0)
+		for i := 0; i <= n; i++ {
+			cx, cy := at(i)
+			u := float64(i) / n
+			p := 1500 + 1300*float64(cy-py)/math.Max(1, math.Hypot(float64(cx-px), float64(cy-py))) // down is heavy
+			p *= math.Min(1, math.Min(u, 1-u)*12+0.08)                                              // the pen lands and lifts
+			simT += 6000
+			kind := TouchMove
+			if i == 0 {
+				kind = TouchDown
+			}
+			a.Dispatch(Touch{Kind: kind, X: cx, Y: cy, Pen: true, Pressure: int(math.Max(40, p)), T: simT})
+			px, py = cx, cy
+		}
+		a.Dispatch(Touch{Kind: TouchUp, X: px, Y: py, Pen: true, T: simT})
+		simT += 400000
 	}
 	press := func(code int) { // short press
 		a.DispatchKey(KeyEvent{Code: code, Press: true})

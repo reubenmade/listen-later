@@ -13,6 +13,9 @@
 #   config [KEY VALUE [APP]]   show / set a key in an app's config.cfg on the device
 #   battery [HOURS|raw]   drain awake vs asleep per app+build (kit battery ledger)
 #   ssh [CMD...]     shell / one-off command on the device
+#   listen [MIN]     wait (20 min) for "send" on the scratchpad; fetch the note as
+#                    a picture (dev/.state/pad.png) and mark it picked up
+#   reply TEXT       write a message back into the scratchpad
 #   status           what is running, Wi-Fi, battery
 #   host [NAME|IP]   show / pin the device address (default kobo.local)
 #   agent-update     push a rebuilt kobod over ssh and restart it
@@ -313,6 +316,44 @@ ssh)
 '; exec ssh $(ssh_opts) -o BatchMode=no -t "root@$HOST" )
     fi
     kssh "$@"
+    ;;
+
+listen)
+    # Wait for "send" on the device's scratchpad (app/noteview.go), then fetch
+    # the note, draw it as one picture and tell the device it was picked up.
+    # dev listen [MINUTES]   exits 0 with the paths, 3 if nothing came.
+    mins="${1:-20}"
+    mkdir -p "$STATE"
+    D="$ADDS/listenlater/data"
+    seen="$(cat "$STATE/pad-seen" 2>/dev/null || true)"
+    end=$(( $(date +%s) + mins * 60 ))
+    echo "listening for the scratchpad's send button for $mins min…" >&2
+    while [ "$(date +%s)" -lt "$end" ]; do
+        got="$(kssh "cat $D/pad-sent 2>/dev/null" 2>/dev/null || true)"
+        if [ -n "$got" ] && [ "$got" != "$seen" ]; then
+            kssh "cat $D/scratchpad.json" > "$STATE/pad.json"
+            # draw it first: it counts as picked up only once it can be read
+            ( cd "$ROOT/app" && go build -tags sim -o build/ll-sim . && ./build/ll-sim note "$STATE/pad.json" "$STATE/pad.png" ) ||
+                die "the note came but could not be drawn (left in $STATE/pad.json)"
+            kssh "touch $D/pad-ack"
+            echo "$got" > "$STATE/pad-seen"
+            echo "sent $got"
+            echo "$STATE/pad.png"
+            echo "$STATE/pad.json"
+            exit 0
+        fi
+        sleep 4
+    done
+    echo "nothing was sent in $mins min" >&2
+    exit 3
+    ;;
+
+reply)
+    # Write a message back into the scratchpad: it appears in the note within
+    # a second if it is open, or the next time it is opened.
+    [ $# -gt 0 ] || die "usage: dev reply TEXT"
+    printf '%s\n' "$*" | kssh "cat > $ADDS/listenlater/data/pad-reply.tmp && mv $ADDS/listenlater/data/pad-reply.tmp $ADDS/listenlater/data/pad-reply"
+    echo "reply left for the scratchpad"
     ;;
 
 status)

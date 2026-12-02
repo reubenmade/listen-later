@@ -75,10 +75,15 @@ type Article struct {
 	downAt    image.Point
 
 	// in-flight margin ink stroke (screen coords)
-	inkCur   [][2]int
+	inkCur   [][3]int // the stroke being written: x, y, width (nib.go)
 	inkLast  [2]int
+	nib      Nib
+	pen      inkPen
 	inkDirty image.Rectangle
 	inkFlush time.Time
+	// ink written since the last settling pass, and when the pen last lifted
+	inkSettle image.Rectangle
+	inkAt     time.Time
 
 	// side-button swipe (push a paragraph's margin) and eraser bookkeeping
 	chrome  bool // status bar + running head are showing (set by the pager)
@@ -616,9 +621,7 @@ func (s *Article) Render(a *App) {
 	// saved margin ink on this page
 	for _, mi := range a.Store.MarginForArticle(s.def.ID) {
 		for _, pts := range s.inkOnPage(a, mi) {
-			for i := 1; i < len(pts); i++ {
-				InkLine(c, float64(pts[i-1][0]), float64(pts[i-1][1]), float64(pts[i][0]), float64(pts[i][1]), InkWidth, c.Bounds())
-			}
+			InkStroke(c, pts, func(p [3]int) (float64, float64) { return float64(p[0]), float64(p[1]) }, 1, c.Bounds())
 		}
 	}
 	s.drawAgentNotes(a)
@@ -1060,14 +1063,14 @@ func (s *Article) wordOnLine(lineY, x int) *pageWord {
 //     paragraph's edge if it is in a margin;
 //   - a stroke written straight after another, beside it, is part of the
 //     same note and takes the same anchor.
-func (s *Article) inkToWords(a *App, stroke [][2]int, box image.Rectangle) ([][5]int, inkAnchor, bool) {
+func (s *Article) inkToWords(a *App, stroke [][3]int, box image.Rectangle) ([][6]int, inkAnchor, bool) {
 	start, ok := s.wordNear(stroke[0][0], stroke[0][1])
 	if !ok {
 		return nil, inkAnchor{}, false
 	}
 	lh := max(start.R.Dy(), 1)
 	box = box.Inset(8) // inkBox is padded by the brush
-	out := make([][5]int, len(stroke))
+	out := make([][6]int, len(stroke))
 
 	cx := (box.Min.X + box.Max.X) / 2
 	l, r := s.column(a, start.Para)
@@ -1082,8 +1085,8 @@ func (s *Article) inkToWords(a *App, stroke [][2]int, box image.Rectangle) ([][5
 		line, _ := s.wordNear(cx, (box.Min.Y+box.Max.Y)/2-lh*45/100)
 		for i, p := range stroke {
 			w := s.wordOnLine(line.R.Min.Y, p[0])
-			out[i] = [5]int{w.Idx, 0, clamp((p[0]-w.R.Min.X)*1000/max(w.R.Dx(), 1), 0, 1000),
-				(p[1] - w.R.Min.Y) * 1000 / max(w.R.Dy(), 1), w.R.Min.Y}
+			out[i] = [6]int{w.Idx, 0, clamp((p[0]-w.R.Min.X)*1000/max(w.R.Dx(), 1), 0, 1000),
+				(p[1] - w.R.Min.Y) * 1000 / max(w.R.Dy(), 1), w.R.Min.Y, p[2]}
 		}
 		return out, inkAnchor{word: line.Idx, kind: 0, lineY: line.R.Min.Y, lh: lh}, true
 	}
@@ -1115,7 +1118,7 @@ func (s *Article) inkToWords(a *App, stroke [][2]int, box image.Rectangle) ([][5
 		case 2:
 			u = p[0] - r
 		}
-		out[i] = [5]int{anc.word, anc.kind, u, (p[1] - w.R.Min.Y) * 1000 / anc.lh, anc.lineY}
+		out[i] = [6]int{anc.word, anc.kind, u, (p[1] - w.R.Min.Y) * 1000 / anc.lh, anc.lineY, p[2]}
 	}
 	return out, anc, true
 }
@@ -1123,29 +1126,29 @@ func (s *Article) inkToWords(a *App, stroke [][2]int, box image.Rectangle) ([][5
 // inkOnPage maps a saved stroke to screen coordinates on the current page,
 // as one or more polylines (an underline that now wraps comes back in
 // pieces). Nothing comes back when the stroke belongs to another page.
-func (s *Article) inkOnPage(a *App, mi MarginInk) [][][2]int {
+func (s *Article) inkOnPage(a *App, mi MarginInk) [][][3]int {
 	if len(mi.Pts) == 0 { // older ink: page-absolute, or tied to a line by Y only
 		if !mi.Anchored {
 			if mi.Page == s.cur && a.D.Turn() == 0 {
-				return [][][2]int{mi.Stroke}
+				return [][][3]int{mi.Stroke}
 			}
 			return nil
 		}
 		for _, w := range s.pages[s.cur].words {
 			if w.Idx == mi.AnchorWord {
-				pts := make([][2]int, len(mi.Stroke))
+				pts := make([][3]int, len(mi.Stroke))
 				for i, p := range mi.Stroke {
-					pts[i] = [2]int{clamp(p[0], 4, a.W-4), p[1] + w.R.Min.Y}
+					pts[i] = [3]int{clamp(p[0], 4, a.W-4), p[1] + w.R.Min.Y, p[2]}
 				}
-				return [][][2]int{pts}
+				return [][][3]int{pts}
 			}
 		}
 		return nil
 	}
 	idx := s.pageWordIndex()
 	lh := max(mi.LH, 1)
-	var segs [][][2]int
-	var cur [][2]int
+	var segs [][][3]int
+	var cur [][3]int
 	flush := func() {
 		if len(cur) > 1 {
 			segs = append(segs, cur)
@@ -1176,7 +1179,7 @@ func (s *Article) inkOnPage(a *App, mi MarginInk) [][][2]int {
 		default:
 			x = w.R.Min.X + p[2]*dy/lh
 		}
-		cur = append(cur, [2]int{x, w.R.Min.Y + p[3]*dy/1000})
+		cur = append(cur, [3]int{x, w.R.Min.Y + p[3]*dy/1000, p[5]})
 		prevLine, prevY = p[4], w.R.Min.Y
 	}
 	flush()
@@ -1354,6 +1357,13 @@ const fingerHold = 450 * time.Millisecond
 // opens the dictionary card for the word instead (lookup.go).
 func (s *Article) Tick(a *App) {
 	defer s.selFlushNow(a, false) // the selection, as far as the touches read so far took it
+	if !inkSoft {
+		s.inkSettle = image.Rectangle{}
+	}
+	if !s.inkSettle.Empty() && s.inkCur == nil && time.Since(s.inkAt) > inkSettleAfter {
+		a.D.Refresh(s.inkSettle.Intersect(a.D.Bounds()), RefreshAuto)
+		s.inkSettle = image.Rectangle{}
+	}
 	if s.holdAt.IsZero() || time.Since(s.holdAt) < fingerHold {
 		return
 	}
@@ -1366,6 +1376,22 @@ func (s *Article) Tick(a *App) {
 	s.btnMode, s.btnAt = btnHighlight, s.holdPt
 	s.fingerSel, s.selMoved = true, false
 	s.selBegin(a, w.Idx)
+}
+
+// TouchCancel: the finger that was down was the hand holding the pen. A
+// hold that had not yet become a selection never does; one that had is
+// taken back.
+func (s *Article) TouchCancel(a *App) {
+	s.holdAt = time.Time{}
+	if s.btnMode == btnHighlight && s.fingerSel && s.selAnchor >= 0 {
+		before := s.bands(s.pages[s.cur], s.shownHighlights(a))
+		s.selAnchor = -1
+		s.selTouched(a, before)
+		s.selFlushNow(a, true)
+	}
+	if s.fingerSel {
+		s.btnMode, s.fingerSel, s.selMoved = btnNone, false, false
+	}
 }
 
 func (s *Article) Touch(a *App, t Touch) {
@@ -1480,7 +1506,10 @@ func (s *Article) Touch(a *App, t Touch) {
 			s.holdAt, s.holdPt = time.Now(), pt
 		}
 		if t.Pen && pt.Y >= s.top-20 && pt.Y <= s.bottom+20 {
-			s.inkCur = [][2]int{{t.X, t.Y}}
+			s.nib, s.pen = Nib{}, inkPen{}
+			s.inkAt = time.Now() // writing again: the settling pass waits
+			p := s.nib.Point(t.X, t.Y, t.Pressure, t.T)
+			s.inkCur = [][3]int{p} // not drawn until the pen moves: a pen tap must leave the page clean
 			s.inkLast = [2]int{t.X, t.Y}
 			s.inkBox = image.Rect(t.X, t.Y, t.X+1, t.Y+1)
 		}
@@ -1497,24 +1526,40 @@ func (s *Article) Touch(a *App, t Touch) {
 		if abs(x-s.inkLast[0])+abs(y-s.inkLast[1]) < 3 {
 			return // jitter filter
 		}
-		InkLine(a.D.Canvas(), float64(s.inkLast[0]), float64(s.inkLast[1]), float64(x), float64(y), InkWidth, a.D.Bounds())
-		seg := image.Rect(s.inkLast[0], s.inkLast[1], x, y).Canon().Inset(-8)
-		s.inkDirty = s.inkDirty.Union(seg)
-		s.inkBox = s.inkBox.Union(seg)
-		if time.Since(s.inkFlush) >= 60*time.Millisecond {
+		if s.pen.n == 0 { // the stroke's first point, held back at pen-down
+			f := s.inkCur[0]
+			s.inkDirty = s.inkDirty.Union(s.pen.add(a.D.Canvas(), float64(f[0]), float64(f[1]), inkW(f[2]), a.D.Bounds()))
+		}
+		p := s.nib.Point(x, y, t.Pressure, t.T)
+		s.inkDirty = s.inkDirty.Union(s.pen.add(a.D.Canvas(), float64(x), float64(y), inkW(p[2]), a.D.Bounds()))
+		s.inkBox = s.inkBox.Union(image.Rect(s.inkLast[0], s.inkLast[1], x, y).Canon().Inset(-8))
+		if time.Since(s.inkFlush) >= inkFlushEvery {
 			a.D.Refresh(s.inkDirty, RefreshPen)
 			s.inkDirty = image.Rectangle{}
 			s.inkFlush = time.Now()
 		}
-		s.inkCur = append(s.inkCur, [2]int{x, y})
+		s.inkCur = append(s.inkCur, p)
 		s.inkLast = [2]int{x, y}
 
 	case TouchUp:
 		s.holdAt = time.Time{}
 		stroke := s.inkCur
 		s.inkCur = nil
-		// a real stroke travels; anything smaller was a tap with the pen
-		if len(stroke) > 1 && s.inkBox.Dx()+s.inkBox.Dy() > 40 {
+		// A real stroke travels; anything smaller was a tap with the pen —
+		// unless it comes straight after ink and right beside it: then it is
+		// the dot on an i or a full stop, and part of what is being written.
+		prev := s.lastInk
+		dot := stroke != nil && prev.lh > 0 && prev.page == s.cur && time.Since(prev.at) < 2500*time.Millisecond &&
+			!s.inkBox.Inset(-8).Intersect(prev.box.Inset(-prev.lh*2)).Empty()
+		if (len(stroke) > 1 && s.inkBox.Dx()+s.inkBox.Dy() > 40) || dot {
+			// the line trails the pen by half a step: bring it up (a single
+			// point becomes a dot)
+			if s.pen.n == 0 {
+				f := stroke[0]
+				s.inkDirty = s.inkDirty.Union(s.pen.add(a.D.Canvas(), float64(f[0]), float64(f[1]), inkW(f[2]), a.D.Bounds()))
+			}
+			s.inkDirty = s.inkDirty.Union(s.pen.end(a.D.Canvas(), a.D.Bounds()))
+			s.inkBox = s.inkBox.Union(s.inkDirty)
 			mi := MarginInk{Article: s.def.ID, Page: s.cur,
 				Para: s.nearestPara(stroke[0][1]), Stroke: stroke}
 			// tie the stroke to the words it sits on or beside, so it
@@ -1533,8 +1578,12 @@ func (s *Article) Touch(a *App, t Touch) {
 				a.D.Refresh(s.inkDirty, RefreshPen)
 				s.inkDirty = image.Rectangle{}
 			}
-			// settle pass so A2-rendered ink gets a clean grayscale redraw
-			a.D.Refresh(s.inkBox.Inset(-12).Intersect(a.D.Bounds()), RefreshAuto)
+			// The settling pass (the fast waveform is black and white; the
+			// line's soft edge needs the grey one) waits until the pen has
+			// stopped: sent now it would hold up the next stroke, which
+			// lands right beside this one. See Tick.
+			s.inkSettle = s.inkSettle.Union(s.inkBox.Inset(-12))
+			s.inkAt = time.Now()
 			return
 		}
 		if len(stroke) > 1 { // a dot of ink from a pen tap: clean it off
@@ -1867,7 +1916,7 @@ func (s *Article) showSelectionActions(a *App, lo, hi int, edit *Highlight) {
 					}
 					m.save("", &Note{Type: "text", Text: text})
 				}))
-			}, nil, func(strokes [][][2]int) {
+			}, nil, func(strokes [][][3]int) {
 				if strokes == nil {
 					s.selAnchor = -1
 					a.Render(RefreshAuto)
@@ -1944,7 +1993,7 @@ func (s *Article) openNoteEditor(a *App, h Highlight) {
 	}
 	title = "“" + title + "”"
 
-	var initial [][][2]int
+	var initial [][][3]int
 	initText := ""
 	if h.Note != nil {
 		if h.Note.Type == "pen" {
@@ -1971,7 +2020,7 @@ func (s *Article) openNoteEditor(a *App, h Highlight) {
 		a.ShowModal(kb)
 	}
 	openPen := func() {
-		pen := NewPenPad(a, title, initial, openKb, del, func(strokes [][][2]int) {
+		pen := NewPenPad(a, title, initial, openKb, del, func(strokes [][][3]int) {
 			if strokes == nil {
 				a.Render(RefreshAuto)
 				return

@@ -83,10 +83,13 @@ func (h *handler) CanLightSleep() bool {
 func (h *handler) Orient(turn int) { h.app.Orient(turn) }
 
 func (h *handler) Touch(t kit.Touch) {
+	penTraceNote(t)
+	t0 := time.Now()
 	h.app.Dispatch(Touch{
 		Kind: TouchKind(t.Kind), X: t.X, Y: t.Y,
-		Pressure: t.Pressure, Eraser: t.Eraser, Button: t.Button, Pen: t.Pen,
+		Pressure: t.Pressure, Eraser: t.Eraser, Button: t.Button, Pen: t.Pen, T: t.T, Cancel: t.Cancel,
 	})
+	penLagNote(t, t0)
 }
 
 // Key: kit delivers +code on press, -code on release, and keeps the power
@@ -205,6 +208,11 @@ func main() {
 	LoadReaderSettings(filepath.Join(base, "data"))
 	LoadFooter(filepath.Join(base, "data"))
 	LoadWifiPolicy(filepath.Join(base, "data"))
+	penTraceInit(base)
+	inkSoft = cfg.Str("ink_edge", "hard") == "soft"
+	if ms := cfg.Int("ink_flush_ms", 0); ms >= 5 && ms <= 500 {
+		inkFlushEvery = time.Duration(ms) * time.Millisecond
+	}
 	LoadDeviceSettings(filepath.Join(base, "data"))
 	initMic(base)
 	if os.Getenv("REUBENOS") != "" && !cfg.AutoSleepSet {

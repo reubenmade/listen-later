@@ -1332,9 +1332,10 @@ the view moving under the nib); otherwise a new patch starts below the last
 text. A finger does not draw. Strokes are drawn as they are made and the view
 never scrolls while the pen is writing.
 
-**Data.** An ink block: `{"t": "ink", "strokes": [[[x, y], ...], ...], "w":
+**Data.** An ink block: `{"t": "ink", "strokes": [[[x, y, w], ...], ...], "w":
 <width it was written at>, "h": <height>}`. Points are pixels relative to the
-patch's top-left corner; `w` is the body width at the time (1152 in portrait on
+patch's top-left corner, with the line's width `w` (INK-04; older points are
+`[x, y]`); `w` is the body width at the time (1152 in portrait on
 the Kobo); `h` is the lowest point plus 16. To show a patch at another width,
 scale every coordinate (and `h`) by `display width / w`.
 
@@ -1741,6 +1742,8 @@ follows its words through any re-layout (font size, margins, rotation):
 - a stroke made within 2.5 seconds of the previous one and close beside it
   takes the same anchor, so a written note moves as one piece.
 
+**The line** (INK-04) is as wide as the hand makes it.
+
 A note written in a wider margin than the current layout has (landscape to
 portrait, or a smaller margin step) pushes its paragraph in to make room
 (INK-03), up to six tab stops, never narrowing the text below 520 pixels; if it
@@ -1748,7 +1751,8 @@ still does not fit, it slides onto the text.
 
 **Data.** `{"op": "add-margin", "data": MarginInk}`, with
 `MarginInk = {id: "mg-<nanoseconds>", article, page, para, anchor_word, lh,
-pts: [[word, kind, u, v, line], ...], created_at}`. In each point: `word` is a
+pts: [[word, kind, u, v, line, w], ...], created_at}`. `w` is the line's width
+at that point (INK-04; added 2026-12-02, absent in older ink). In each point: `word` is a
 global word index; `kind` 0 = on the text, flowing (`u` = thousandths across
 that word), 1 = left margin (`u` = pixels left of the paragraph's left edge),
 2 = right margin (`u` = pixels right of its right edge), 3 = rigid on the text
@@ -1756,7 +1760,8 @@ that word), 1 = left margin (`u` = pixels left of the paragraph's left edge),
 height below the top of the word's line; `line` = the y of that line when drawn
 (used to spot a re-wrap); pixel values are at line height `lh` and scale with
 the line height. Older strokes carry absolute `stroke: [[x, y], ...]` with
-`page`, or `anchored: true` and `anchor_word`.
+`page`, or `anchored: true` and `anchor_word` (points there may also be
+`[x, y, w]`).
 
 **Applies to.** Touch equivalent needed. The intent: write in the book's
 margins as on paper. **Suggested web equivalent:** with Apple Pencil, the same
@@ -1770,6 +1775,42 @@ coordinates (`stroke` with `page`, or `anchored`) are skipped. No writing
 
 **Screens.** `reader-annotations.png` (margin notes beside the second
 paragraph; a cross written over the third).
+
+### INK-04 The line: a nib, not a plotter
+
+**Behaviour** (added 2026-12-02; before that all ink was one width, 3.4
+pixels). A pen stroke is as wide as the hand makes it, everywhere the pen
+writes (on the page, in a note, on the scratchpad):
+
+- width follows pressure, from 2.0 pixels at the lightest touch to 6.0 when
+  leaning on the pen (300 dpi panel), coming on early and easing off
+  (exponent 0.8 between raw pressures 150 and 3000 of 4096);
+- speed thins it, by up to 30 % at 2.2 pixels per millisecond and beyond;
+- the width follows the hand smoothly (each sample moves it 45 % of the way to
+  its target), so a stroke starts and ends as the pressure does: it lands
+  fine, swells, and trails off;
+- the line runs through the midpoints between samples, bending toward each
+  one, so it is a curve, not a run of straight pieces.
+
+The width is worked out once, while writing, and **stored with each point**:
+the ink is what was written, and a later change to the nib does not rewrite
+old notes. A stroke is drawn by the same code while it is written and on
+every later redraw, so nothing changes when the pen lifts. These numbers are
+first settings, not yet tuned against recorded handwriting (`pen-trace.on`,
+`ll-sim inkbench`).
+
+**Data.** Every ink point gains a last element `w`: the width there in tenths
+of a pixel, 1 to 255 (`[x, y, w]` in note strokes and old margin strokes,
+`[word, kind, u, v, line, w]` in margin ink). Absent or 0 means the old single
+width. In an ink block shown at another width (NOTE-03), `w` scales with the
+coordinates but the line is never drawn finer than 2.0 pixels. A reader that
+takes a point as `[x, y]` keeps working and draws one width.
+
+**Applies to.** Every client that shows ink should draw the stored widths; a
+client that makes ink (Apple Pencil) should store them, from its own pressure.
+
+**Web today.** *Lacks.* Ink is drawn at one width; ink made on the web has no
+`w`.
 
 ### INK-02 The eraser end
 

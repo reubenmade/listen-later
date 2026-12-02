@@ -832,6 +832,14 @@ func (p *Pager) Tick(a *App) {
 	}
 }
 
+// TouchCancel: the finger that was down was the hand holding the pen.
+func (p *Pager) TouchCancel(a *App) {
+	p.swiping = false
+	if t := p.top(); t != nil && t.Art != nil {
+		t.Art.TouchCancel(a)
+	}
+}
+
 func (p *Pager) Touch(a *App, t Touch) {
 	top := p.top()
 

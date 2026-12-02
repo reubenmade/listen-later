@@ -14,9 +14,13 @@ import (
 // Note attached to a highlight. Pen notes keep raw strokes so the server
 // can run handwriting-to-text on them later.
 type Note struct {
-	Type    string     `json:"type"` // "text" | "pen"
-	Text    string     `json:"text,omitempty"`
-	Strokes [][][2]int `json:"strokes,omitempty"` // every pen stroke in the note
+	Type string `json:"type"` // "text" | "pen"
+	Text string `json:"text,omitempty"`
+	// Every pen stroke in the note. A point is [x, y, w]: w is the line's
+	// width there in tenths of a pixel (nib.go), absent or 0 in ink made
+	// before 2026-12-02, which is drawn at one width. Readers that take a
+	// point as [x, y] keep working.
+	Strokes [][][3]int `json:"strokes,omitempty"`
 	// Blocks is the note as it was made: text and handwriting in order.
 	// Text and Strokes above are kept alongside for readers that want one
 	// plain text (the server, agents) — Blocks is what the device draws.
@@ -28,7 +32,7 @@ type Note struct {
 type NoteBlock struct {
 	T       string     `json:"t"` // "text" | "ink"
 	Text    string     `json:"text,omitempty"`
-	Strokes [][][2]int `json:"strokes,omitempty"`
+	Strokes [][][3]int `json:"strokes,omitempty"` // points are [x, y, w], as in Note
 	W       int        `json:"w,omitempty"`
 	H       int        `json:"h,omitempty"`
 }
@@ -59,10 +63,10 @@ type MarginInk struct {
 	// and belong to Page.
 	Anchored   bool     `json:"anchored,omitempty"`
 	AnchorWord int      `json:"anchor_word,omitempty"`
-	Stroke     [][2]int `json:"stroke"`
+	Stroke     [][3]int `json:"stroke"` // [x, y, w]: see Note.Strokes
 	// Word-relative ink (Pts set): every point is tied to a word, so the
 	// stroke survives any re-layout — rotation, font size, pushed margins.
-	// A point is {word, kind, u, v, line}:
+	// A point is {word, kind, u, v, line, w}:
 	//   kind 0  on the text, flowing: u = permille across that word. Used for
 	//           underlines and strike-throughs, which re-wrap with the words.
 	//   kind 1  left margin:  u = px left of the paragraph's left edge
@@ -70,8 +74,10 @@ type MarginInk struct {
 	//   kind 3  rigid, on the text: u = px right of the word's left edge
 	//   v       permille of the line height below the top of the word's line
 	//   line    which line the point was on when drawn (to spot a re-wrap)
+	//   w       the line's width there, tenths of a pixel (0 or absent: the
+	//           plain width; see Note.Strokes)
 	// px values are in LH-sized lines and scale with the line height.
-	Pts       [][5]int `json:"pts,omitempty"`
+	Pts       [][6]int `json:"pts,omitempty"`
 	LH        int      `json:"lh,omitempty"`
 	CreatedAt string   `json:"created_at"`
 }
@@ -81,7 +87,7 @@ type PonderInk struct {
 	ID        string   `json:"id"`
 	Pondering int      `json:"pondering"`
 	Page      int      `json:"page"` // 0 = the summary card itself
-	Stroke    [][2]int `json:"stroke"`
+	Stroke    [][3]int `json:"stroke"`
 	CreatedAt string   `json:"created_at"`
 }
 

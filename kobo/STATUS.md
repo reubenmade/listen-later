@@ -261,6 +261,16 @@ device and agent tokens.
   processes and the kernel's wlan/wmt lines; the panel then says the radio
   is probably stuck instead of "not in range"; the scan waits for results
   (up to 12 s, asking again) instead of reading them after a fixed 4 s.
+- **The nib** (`app/nib.go`, FEATURES INK-04): ink is as wide as pressure and
+  speed make it, the width stored with every point (`[x, y, w]`, old points
+  read as the old single width), one renderer for live and redrawn ink. The
+  constants are first guesses: **not yet seen on the device and not tuned
+  against real handwriting.** To tune: `touch pen-trace.on` beside the binary
+  (records every pen event with the digitizer's own time to `pen-trace.txt`),
+  write, pull the file, `build/ll-sim inkbench pen-trace.txt out.png` (draws
+  it with the current nib, grey and 1-bit, and prints the pressure, speed and
+  sample-gap distributions). Known gaps: the note view still drops strokes of
+  1–2 samples (dots on i, full stops); the web reader draws one width.
 - **Wi-Fi policy** (`app/wifipolicy.go`): the radio is off by default and
   raised only for a sync (launch, a wake after 30+ minutes, "Sync now"), then
   dropped 90s later. The Wi-Fi panel toggles "kept on" for
