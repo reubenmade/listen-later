@@ -337,11 +337,20 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 			if aw != nil {
 				alarm = aw.NextAlarm()
 			}
-			w := suspendRitual(cfg, beat, abort, alarm)
+			var w woke
+			unplugged := false
+			if isCharging() {
+				w, unplugged = pretendSleep(beat, keys, touches, coverKnown, coverClosed, byCover, alarm)
+			} else {
+				w = suspendRitual(cfg, beat, abort, alarm)
+			}
 			if first == nil {
 				first = &w
 			} else {
 				first.slept = first.slept || w.slept
+			}
+			if unplugged { // off the charger with the sleep screen still up: now sleep for real
+				continue
 			}
 			if w.slept && !w.byAlarm {
 				// Awake, and the cover is still shut with no press of the
@@ -490,12 +499,11 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 		}
 		if cfg.AutoSleepMin > 0 && time.Since(lastInput) >= time.Duration(cfg.AutoSleepMin)*time.Minute {
 			lastInput = wallNow()
-			if !isCharging() { // suspend is refused while charging; don't flash a sleep screen for nothing
-				log.Printf("auto-sleep: %d min without input", cfg.AutoSleepMin)
-				doSleep(false)
-				powerGrace = time.Now().Add(3 * time.Second)
-				lastInput = wallNow()
-			}
+			// on charge this is the pretend sleep (pretendSleep): screen and light off, nothing more
+			log.Printf("auto-sleep: %d min without input", cfg.AutoSleepMin)
+			doSleep(false)
+			powerGrace = time.Now().Add(3 * time.Second)
+			lastInput = wallNow()
 		}
 	drain:
 		for {

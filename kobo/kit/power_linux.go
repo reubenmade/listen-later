@@ -36,6 +36,66 @@ type woke struct {
 	slept      bool // the kernel did suspend
 }
 
+// pretendSleep is sleep while on charge, where this kernel must not be
+// suspended (it hangs). To the person holding it the device is asleep: the
+// sleep screen is up (the caller put it there), the light goes out, touches
+// and tilts do nothing. Underneath, everything keeps running.
+//
+// It ends as a real sleep would: the power button, a page button while the
+// cover is open, or the cover opening after having been shut. It also ends
+// when the alarm falls due (byAlarm, as from the ritual), and when the
+// charger is pulled out (unplugged: the caller goes on to suspend for real,
+// the sleep screen still showing).
+func pretendSleep(beat func(), keys <-chan int, touches <-chan Touch, coverKnown, coverClosed func() bool,
+	byCover bool, alarm time.Time) (w woke, unplugged bool) {
+	w.light, w.hadLight = FrontlightPercent()
+	if w.hadLight {
+		SetFrontlight(0)
+	}
+	log.Printf("suspend: charging — pretending (light off, input ignored)")
+	t0 := time.Now()
+	wasShut := byCover
+	for {
+		beat()
+		if !isCharging() {
+			log.Printf("suspend: charger removed after %s — sleeping for real", time.Since(t0).Round(time.Second))
+			return w, true
+		}
+		if !alarm.IsZero() && !wallNow().Before(alarm) {
+			w.byAlarm = true
+			return w, false
+		}
+		if coverKnown() {
+			shut := coverClosed()
+			if wasShut && !shut {
+				log.Printf("wake: cover opened (pretend sleep, %s)", time.Since(t0).Round(time.Second))
+				w.slept = true // to the caller a sleep like any other: the light is put back as it was
+				return w, false
+			}
+			wasShut = wasShut || shut
+		}
+	pump:
+		for {
+			select {
+			case <-touches: // asleep: a touch is nothing
+			case code := <-keys:
+				// The press that put it to sleep is still being let go.
+				if code <= 0 || code == KeyCoverClosed || time.Since(t0) < time.Second {
+					continue
+				}
+				if code == KeyPower || !coverClosed() {
+					log.Printf("wake: key %d (pretend sleep, %s)", code, time.Since(t0).Round(time.Second))
+					w.slept = true
+					return w, false
+				}
+			default:
+				break pump
+			}
+		}
+		time.Sleep(80 * time.Millisecond)
+	}
+}
+
 const rtcAlarm = "/sys/class/rtc/rtc0/wakealarm"
 
 func suspendRitual(cfg Config, beat func(), abort func() bool, alarm time.Time) (w woke) {

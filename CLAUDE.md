@@ -230,11 +230,14 @@ Optional:
 
 ## Deployment
 
-Auto-deployment is configured via GitHub Actions:
-1. Push to `main` triggers Docker image build
-2. After successful build, the `deploy.yml` workflow runs on self-hosted runner
-3. Config files are synced from repo
-4. `docker compose pull && docker compose up -d` is executed
+1. A push to `main` that touches anything outside `kobo/` builds the Docker
+   image and pushes it to the registry (`.github/workflows/docker-build.yml`).
+2. The server watches the registry and pulls and restarts on a new image by
+   itself. Nothing in this repository deploys: there is no deploy workflow
+   (the old one, on a self-hosted runner, was removed in December 2026).
 
-Self-hosted runner is tagged: `reuben-homeserver`
+So production follows the push by a few minutes, and a green build is not
+proof the new version is serving: probe the site. `docker-compose.yml`,
+`Caddyfile` and `Dockerfile.caddy` are no longer copied to the server by a
+workflow; a change to them has to be put there by hand.
 Project directory on server: `~/listen-later`

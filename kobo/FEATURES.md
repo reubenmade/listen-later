@@ -1900,7 +1900,14 @@ left out. Each is **e-ink only**; *Web today* is *N/A* for all of them.
   sleeps. (`sleep-screen.png`)
 - **DEV-06 Light sleep, auto-sleep and waking**: dozes after 4 seconds of quiet
   on any screen with nothing open (a touch, the pen, a button or a tilt ends
-  the doze); sleeps after 10 idle minutes; never while charging. In the real
+  the doze, never while charging); sleeps after 10 idle minutes. **On charge
+  the sleep is a pretence** (added 2026-12-02): this kernel hangs if suspended
+  while charging, so the cover, the power button, "Sleep" and the idle timer
+  put the sleep screen up, turn the light off and ignore touches and tilts,
+  while everything underneath keeps running. It ends like a real sleep (power
+  button, a page button with the cover open, the cover opening), with the
+  light put back as it was; pulling the charger out turns it into a real
+  sleep without touching the screen. In the real
   sleep (cover, power button, "Sleep", idle) the power button, the cover, a
   page button and the morning alarm wake the device; a touch on the screen or
   a tilt does bring the processor up for a moment, but the app sees what woke
@@ -1934,7 +1941,8 @@ left out. Each is **e-ink only**; *Web today* is *N/A* for all of them.
   clock's alarm, raises Wi-Fi, syncs, redraws the sleep screen with the new
   feed and sleeps again — the screen never shows anything but the sleep
   screen and the light stays off. The power button during it wakes the device
-  normally. Awake at that time (it does not sleep on charge), it simply syncs.
+  normally. Pretending to sleep on charge (DEV-06), the same happens at the
+  same time without the clock's alarm. Awake at that time, it simply syncs.
 - **DEV-07 Rotation** (READ-14) and **DEV-08 page-turn refresh** (READ-13).
 - **DEV-09 Switching to the stock Kobo software** ("Kobo" tile).
 

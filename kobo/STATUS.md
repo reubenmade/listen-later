@@ -212,7 +212,7 @@ device and agent tokens.
 - **Books**: chapter headings (level 1–2) start a new page.
 - **Auto-sleep**: suspends after 10 idle minutes (`auto_sleep_min` in
   `config.cfg`; kit default is off, the app turns it on under reubenOS).
-  Never while charging.
+  Never while charging (the 10-minute sleep on charge is a pretence: FEATURES DEV-06).
 - **Agent-native server + home feed** (listen-later `pkm/`, `docs/AGENT-NATIVE.md`;
   device: `app/feed.go`, `app/notes.go`). The home screen is a feed of cards
   the server composes from what agents write (brief, list, agenda, document,
@@ -329,9 +329,9 @@ device and agent tokens.
 
 ### Server
 - **Every push to `main` that touches anything outside `kobo/` deploys to production**, and the
-  deploy lags the push by several minutes. The "Deploy to Server" Actions
-  runs sit at "queued" forever even though production does update (something
-  else pulls the new image), so their status says nothing — don't wait on it. Probing "is the new version live?"
+  deploy lags the push by several minutes: the server watches the registry
+  and pulls the new image itself (there is no deploy workflow), so a green
+  build is not proof it is serving. Probing "is the new version live?"
   with a request that has side effects on the *old* version creates mess (a
   duplicate book, here). Make the request self-cleaning instead (check the reply, undo if the
   old version answered).
