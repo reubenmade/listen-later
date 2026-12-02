@@ -27,12 +27,22 @@ def test_rank_windows_and_states():
     assert [c['key'] for c in cards.rank_feed(cs, NOW)] == ['now']
 
 
-def test_rank_caps_per_agent_and_total():
+def test_rank_caps_total_and_optionally_per_agent():
     cs = [card('spam', f's{i}', 99) for i in range(10)] + [card(f'q{i}', 'one', 10) for i in range(10)]
     out = cards.rank_feed(cs, NOW)
     assert len(out) == cards.FEED_TOTAL
-    assert sum(1 for c in out if c['agent'] == 'spam') == cards.FEED_PER_AGENT
-    assert len(cards.rank_feed(cs, NOW, total=50)) == cards.FEED_PER_AGENT + 10
+    assert cards.FEED_PER_AGENT is None          # no per-agent cap: one agent may fill the screen
+    assert all(c['agent'] == 'spam' for c in out)
+    capped = cards.rank_feed(cs, NOW, total=50, per_agent=3)
+    assert sum(1 for c in capped if c['agent'] == 'spam') == 3 and len(capped) == 13
+
+
+def test_fit_hint_for_long_cards():
+    assert cards.fit_hint('brief', {'text': 'All quiet.'}) is None
+    long = 'One chapter is enough. ' * 20                                  # ~460 chars, 8 lines
+    assert 'lines on the e-reader' in cards.fit_hint('brief', {'text': long})
+    assert cards.fit_hint('list', {'items': [{'text': str(i)} for i in range(9)]}).startswith('9 items')
+    assert cards.fit_hint('weather', {'now': {'temp': 3}}) is None
 
 
 @pytest.mark.parametrize('kind,body,title', [
@@ -90,7 +100,7 @@ def test_every_kind_and_device_actions(app_module, client, device_headers):
     assert made['agenda']['text'] == '09:30 Standup'
     sync = client.get('/api/kobo/sync', headers=device_headers).get_json()
     mine = [c for c in sync['feed'] if c['agent'] == p.id]
-    assert 1 <= len(mine) <= cards.FEED_PER_AGENT
+    assert len(mine) == len(made)                                   # no per-agent cap: all six show
     cursor = events.since(p, 0, ['no.such.kind'])['next_cursor']   # = the head of the log
     push(client, device_headers, [
         {'id': 'chk-' + made['list']['id'], 'op': 'card-action', 'data': {'card': made['list']['id'], 'action': 'check', 'item': 'x'}},

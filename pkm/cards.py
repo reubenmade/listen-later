@@ -43,7 +43,7 @@ MAX_ACTIVE_PER_AGENT = 20
 MAX_PINNED_PER_AGENT = 2
 
 FEED_TOTAL = 8          # cards on the home screen at most
-FEED_PER_AGENT = 4      # from any one agent at most (a brief, a day, a list and the weather)
+FEED_PER_AGENT = None   # from any one agent at most; None = no cap (the owner's call, 2026-12-02)
 
 DEFAULT_ACTIONS = {
     'brief': ['dismiss'],
@@ -313,6 +313,34 @@ def remove(principal, key, cur=None):
     return {'id': r['id'], 'key': key, 'removed': True}
 
 
+# How much room a card takes on the e-reader's Today page, roughly: a line of
+# card text holds about 60 characters at full width, a page about 22 lines,
+# and the device shows at most 14 lines of a brief. Agents are told when a
+# card runs long, in the tool result, so they can learn the space.
+LINE_CHARS = 60
+FIT_LINES = 6
+
+
+def fit_hint(kind, body):
+    """A sentence for the agent when a card is long for the home screen, else None."""
+    body = body or {}
+    if kind in ('brief', 'document'):
+        text = body.get('text') if kind == 'brief' else body.get('reason')
+        paras = [p for p in str(text or '').split('\n') if p.strip()]
+        lines = sum(-(-len(p) // LINE_CHARS) for p in paras)
+        if lines > FIT_LINES:
+            return (f'This card is about {lines} lines on the e-reader (a Today page holds about 22; a brief '
+                    f'is cut at 14). Cards of {FIT_LINES} lines or fewer (about {FIT_LINES * LINE_CHARS - 10} '
+                    'characters) read best and can sit two to a row. Say the one thing that matters; put several '
+                    'questions or steps in a list card; send anything longer as a document (document_add).')
+    if kind in ('list', 'agenda'):
+        rows = body.get('items') if kind == 'list' else body.get('rows')
+        if isinstance(rows, list) and len(rows) > 6:
+            return (f'{len(rows)} {"items" if kind == "list" else "rows"} is a lot for one home-screen card; '
+                    '6 or fewer read best. Keep the ones that matter today.')
+    return None
+
+
 def mine(principal, include_inactive=True):
     principal.need('read')
     with store.read() as cur:
@@ -326,8 +354,9 @@ def mine(principal, include_inactive=True):
 def rank_feed(cards, now, total=FEED_TOTAL, per_agent=FEED_PER_AGENT):
     """THE ranking. cards: card views. Eligible: active, not removed, inside
     its [not_before, expires_at) window. Order: pinned first, then priority,
-    then most recently updated. Caps: at most `per_agent` from one agent and
-    `total` overall; a capped card leaves room for the next agent's."""
+    then most recently updated. Caps: `total` overall, and at most
+    `per_agent` from one agent when that is not None (a capped card leaves
+    room for the next agent's)."""
     live = [c for c in cards
             if c['state'] == 'active' and not c.get('removed_at')
             and (not c['not_before'] or c['not_before'] <= now)
@@ -336,7 +365,7 @@ def rank_feed(cards, now, total=FEED_TOTAL, per_agent=FEED_PER_AGENT):
     live.sort(key=lambda c: (not c['pinned'], -c['priority']))                # ...after pin and priority (stable)
     out, per = [], {}
     for c in live:
-        if per.get(c['agent'], 0) >= per_agent:
+        if per_agent is not None and per.get(c['agent'], 0) >= per_agent:
             continue
         per[c['agent']] = per.get(c['agent'], 0) + 1
         out.append(c)

@@ -34,10 +34,16 @@ Check the returned "anchor": exact or normalized means it attached to the words;
 document means it did not find them exactly.
 - You can reply to the owner's highlights and notes (note_reply). You can never change \
 or delete theirs.
-- Home-screen cards: prefer updating a card (same key) over adding a new one. Keep them \
-short and plain text -- the screen is small and slow to refresh. A morning brief is one \
-card with key "brief" rewritten each morning, not a new card each day. The server decides \
-what fits on the screen; at most 4 of your cards show at once.
+- Home-screen cards: prefer updating a card (same key) over adding a new one. A morning \
+brief is one card with key "brief" rewritten each morning, not a new card each day. The \
+owner reads them on the e-reader's Today page, which lays cards out over pages, two short \
+cards to a row where they fit. Write for that space: plain text, one idea per card, the \
+point first. A line holds about 60 characters and a page about 22 lines; cards of 6 lines \
+or fewer (about 350 characters) read best, a brief is cut at 14 lines. Use a line break to \
+start a new paragraph. Several questions or steps belong in a list card; anything longer \
+belongs in a document (document_add) with a card pointing to it. When a card runs long, \
+card_upsert says so in "hint". At most 8 cards show at once across all agents, by pin, \
+priority and recency.
 - Poll events_since with the cursor it returns to hear back: list items ticked, \
 questions answered, notes the owner wrote to you (kind "ask": a note starting with "?" or \
 "@your-name"), documents opened, finished, kept or expired.
@@ -84,13 +90,21 @@ EXPIRY = {
 }
 
 CARD_BODY_HELP = '''Kind-specific content (plain text only):
-- brief: {"text": "..."} (<= 600 chars)
+- brief: {"text": "..."} (<= 600 chars; aim for 350 or fewer -- about 6 lines on the e-reader; line breaks start paragraphs)
 - list: {"items": [{"id": "1", "text": "...", "checked": false}], "checkable": true} (1-12 items, <= 120 chars each). Ticks come back as card.checked events.
 - agenda: {"date": "Tue 3 Dec", "rows": [{"time": "09:30", "label": "Standup", "detail": "Room 2"}]} (1-12 rows)
 - document: {"article_id": "<id>", "reason": "why now"} (<= 200 chars)
 - quote: {"article_id": "<id>", "text": "the passage", "annotation_id": "<optional highlight id>", "note": "optional"}
 - question: {"question": "...", "choices": ["Yes", "No"], "allow_text": false} (<= 6 choices of <= 40 chars; allow_text lets them write an answer). The answer comes back as a card.answered event.
 - weather: {"place": "Wellington", "unit": "C", "now": {"temp": 14, "condition": "showers", "feels_like": 11}, "today": {"high": 16, "low": 9, "rain_chance": 70, "summary": "Showers easing by evening"}, "hours": [{"time": "12", "temp": 15, "condition": "showers", "rain_chance": 60}], "days": [{"day": "Wed", "high": 17, "low": 10, "condition": "partly_cloudy"}], "updated": "07:10"}. Only now is required; up to 8 hours and 5 days. condition is one of: clear, partly_cloudy, cloudy, fog, drizzle, rain, showers, storm, snow, wind (the e-reader draws an icon for each -- map your source onto these). Keep one weather card (key "weather") and rewrite it; give it an expiry so a stale forecast does not sit there.'''
+
+
+def _card_upsert(p, a):
+    out = cards.upsert(p, a['key'], a['kind'], a['title'], a.get('text'), a.get('body'),
+                       a.get('priority', 50), a.get('pinned', False), a.get('not_before'),
+                       a.get('expires_at'), a.get('ttl'), a.get('actions'))
+    hint = cards.fit_hint(out['kind'], out.get('body'))
+    return {**out, 'hint': hint} if hint else out
 
 
 def _search(p, a):
@@ -249,7 +263,7 @@ TOOLS = [
          _obj({'article_id': DOC_ID, 'reason': {'type': 'string', 'maxLength': 200}}, ['article_id', 'reason']),
          lambda p, a: organise.propose_archive(p, a['article_id'], a['reason']), title='Propose archiving'),
     Tool('feed_get', 'read', 'The e-reader home screen as the owner sees it now: the composed, ordered cards from '
-         'every agent (pinned first, then priority, then recency; at most 8, at most 4 per agent). Also returns '
+         'every agent (pinned first, then priority, then recency; at most 8). Also returns '
          'your own cards including ones not shown, done or dismissed, with the owner\'s responses.',
          _obj({}), lambda p, a: {'feed': cards.feed(p), 'mine': cards.mine(p)['cards']}, read_only=True,
          title='Get the home-screen feed'),
@@ -257,7 +271,7 @@ TOOLS = [
          'the same key (preferred over adding new ones). Plain text only. title <= 80 chars; text (<= 280) is the '
          'fallback a simple client shows -- derived from the body if omitted. priority 0-100 (50 normal). '
          'not_before / expires_at (or ttl) bound when it shows. Rewriting a dismissed card with changed content '
-         'shows it again.\n' + CARD_BODY_HELP,
+         'shows it again. The result carries a "hint" when the card is long for the screen.\n' + CARD_BODY_HELP,
          _obj({'key': {'type': 'string', 'description': 'Your stable name for this card, e.g. "brief" or "todo-today".'},
                'kind': {'type': 'string', 'enum': list(cards.KINDS)}, 'title': {'type': 'string', 'maxLength': 80},
                'text': {'type': 'string', 'maxLength': 280}, 'body': {'type': 'object'},
@@ -265,10 +279,7 @@ TOOLS = [
                'not_before': S, 'expires_at': S, 'ttl': S,
                'actions': {'type': 'array', 'items': {'type': 'string', 'enum': list(cards.ACTIONS)}}},
               ['key', 'kind', 'title', 'body']),
-         lambda p, a: cards.upsert(p, a['key'], a['kind'], a['title'], a.get('text'), a.get('body'),
-                                   a.get('priority', 50), a.get('pinned', False), a.get('not_before'),
-                                   a.get('expires_at'), a.get('ttl'), a.get('actions')),
-         title='Write a home-screen card'),
+         _card_upsert, title='Write a home-screen card'),
     Tool('card_remove', 'feed:write', 'Take one of your cards off the home screen.',
          _obj({'key': S}, ['key']), lambda p, a: cards.remove(p, a['key']), title='Remove a card'),
     Tool('events_since', 'read', 'What happened since your last look, oldest first. Start with cursor 0 (or omit it) '
