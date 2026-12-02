@@ -1,0 +1,3 @@
+# <glob relative to app/>  <dest dir under .adds/listenlater>
+# The dictionary is generated, not committed: go run ./tools/mkdict -wn <WordNet>/dict
+assets/dict/*.zip  dict

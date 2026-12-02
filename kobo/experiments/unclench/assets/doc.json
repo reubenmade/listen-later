@@ -1,0 +1,7759 @@
+{
+ "title": "How to Unclench",
+ "byline": "written by Jonny Miller",
+ "flows": {
+  "card-amplify-joy": [
+   {
+    "type": "h2",
+    "runs": [
+     {
+      "t": "Amplify Joy"
+     }
+    ]
+   },
+   {
+    "type": "meta",
+    "runs": [
+     {
+      "t": "emotional  ·  energizing  ·  10 MIN"
+     }
+    ]
+   },
+   {
+    "type": "pullout",
+    "runs": [
+     {
+      "t": "A visualization exercise to intensify and anchor positive emotions in the body."
+     }
+    ]
+   },
+   {
+    "type": "meta",
+    "runs": [
+     {
+      "t": "Guided audio practice — listen on howtounclench.com (no audio on the device)"
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "Why"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "By strengthening your nervous system’s capacity to experience and sustain positive states, you create reliable access to your physical and emotional resources and build resilience."
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "Tips"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "The key is to work with a memory that effortlessly evokes joy rather than one you think “should” make you happy. Many find that small, ordinary moments carry surprisingly strong joy signatures in the body. Track where and how joy manifests in your system. Repeat as many times as you wish to create a positive feedback loop between your attention and the embodied sense of joy."
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "Research \u0026 literature"
+     }
+    ]
+   },
+   {
+    "type": "li",
+    "runs": [
+     {
+      "t": "The effects of gratitude interventions: a systematic review and meta-analysis",
+      "b": true
+     },
+     {
+      "t": " — Boggiss et al.",
+      "i": true
+     }
+    ],
+    "indent": 1,
+    "marker": "–"
+   }
+  ],
+  "card-expanding-awareness": [
+   {
+    "type": "h2",
+    "runs": [
+     {
+      "t": "Expanding Awareness"
+     }
+    ]
+   },
+   {
+    "type": "meta",
+    "runs": [
+     {
+      "t": "awareness  ·  calming  ·  grounding  ·  4 MIN"
+     }
+    ]
+   },
+   {
+    "type": "pullout",
+    "runs": [
+     {
+      "t": "A meditation to create calm and spaciousness by connecting to the six directions around you."
+     }
+    ]
+   },
+   {
+    "type": "meta",
+    "runs": [
+     {
+      "t": "Guided audio practice — listen on howtounclench.com (no audio on the device)"
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "Why"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "During moments of mental constriction or overwhelm, a felt sense of spaciousness reduces anxiety."
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "Tips"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Start with your eyes closed to establish the feeling, then open them while maintaining your expanded awareness. If you notice yourself contracting in any direction, simply re-expand there. After some practice, explore with your eyes open."
+     }
+    ]
+   }
+  ],
+  "card-i-am-willing": [
+   {
+    "type": "h2",
+    "runs": [
+     {
+      "t": "\"I Am Willing\""
+     }
+    ]
+   },
+   {
+    "type": "meta",
+    "runs": [
+     {
+      "t": "emotional  ·  calming  ·  grounding  ·  5 MIN"
+     }
+    ]
+   },
+   {
+    "type": "pullout",
+    "runs": [
+     {
+      "t": "A mindfulness practice to cultivate acceptance of difficult emotions through gentle self-permission."
+     }
+    ]
+   },
+   {
+    "type": "meta",
+    "runs": [
+     {
+      "t": "Guided audio practice — listen on howtounclench.com (no audio on the device)"
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "Why"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Granting permission to parts of your psyche that may have resisted welcoming emotions or sensations in the past allows emotional fluidity and release."
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "Tips"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "The key is allowing difficult emotions rather than trying to resist or \"fix\" them. It's not about making emotions go away—it's about being with whatever is present. Willingness doesn't mean you have to like or want what's happening, just that you're open to experiencing it. This activity pairs well with Somatic Surfing."
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "Research \u0026 literature"
+     }
+    ]
+   },
+   {
+    "type": "li",
+    "runs": [
+     {
+      "t": "Mindfulness and Emotion Regulation: Insights from Neurobiological, Psychological, and Clinical Studies",
+      "b": true
+     },
+     {
+      "t": " — Tang et al.",
+      "i": true
+     }
+    ],
+    "indent": 1,
+    "marker": "–"
+   }
+  ],
+  "card-nsdr": [
+   {
+    "type": "h2",
+    "runs": [
+     {
+      "t": "Non-Sleep Deep Rest (NSDR)"
+     }
+    ]
+   },
+   {
+    "type": "meta",
+    "runs": [
+     {
+      "t": "body-based  ·  calming  ·  17 MIN"
+     }
+    ]
+   },
+   {
+    "type": "pullout",
+    "runs": [
+     {
+      "t": "A guided relaxation practice (also known as Yoga Nidra) that increases dopamine, reduces cortisol, and can partially compensate for lost sleep while you remain conscious."
+     }
+    ]
+   },
+   {
+    "type": "meta",
+    "runs": [
+     {
+      "t": "Guided audio practice — listen on howtounclench.com (no audio on the device)"
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "Why"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Non-Sleep Deep Rest (also known as Yoga Nidra) allows your nervous system to enter a deeply restorative state while remaining conscious. Research shows it increases dopamine, reduces cortisol, and can partially compensate for lost sleep. It’s one of the most efficient ways to recover and restore."
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "Tips"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Practice lying down in a comfortable position. It’s okay if you fall asleep—your body may need it. Even 10–20 minutes can provide significant benefits. Many find this practice most effective in the early afternoon or after intense focus work."
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "Research \u0026 literature"
+     }
+    ]
+   },
+   {
+    "type": "li",
+    "runs": [
+     {
+      "t": "Increased dopamine tone during meditation-induced change of consciousness",
+      "b": true
+     },
+     {
+      "t": " — Kjaer et al.",
+      "i": true
+     }
+    ],
+    "indent": 1,
+    "marker": "–"
+   },
+   {
+    "type": "li",
+    "runs": [
+     {
+      "t": "Functional connectivity changes during yoga nidra practice",
+      "b": true
+     },
+     {
+      "t": " — Ferrarelli et al.",
+      "i": true
+     }
+    ],
+    "indent": 1,
+    "marker": "–"
+   }
+  ],
+  "card-one-tenth-the-effort": [
+   {
+    "type": "h2",
+    "runs": [
+     {
+      "t": "1/10th the Effort"
+     }
+    ]
+   },
+   {
+    "type": "meta",
+    "runs": [
+     {
+      "t": "awareness  ·  calming  ·  grounding  ·  4 MIN"
+     }
+    ]
+   },
+   {
+    "type": "pullout",
+    "runs": [
+     {
+      "t": "A body-mind exercise to reduce tension by finding the minimum effort you need for daily tasks."
+     }
+    ]
+   },
+   {
+    "type": "meta",
+    "runs": [
+     {
+      "t": "Guided audio practice — listen on howtounclench.com (no audio on the device)"
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "Why"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "When you switch from putting excessive effort into your daily activities to instead using the \"minimum effective dose,\" your chronic tension patterns will be released."
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "Tips"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "The key is discovering how much of our daily tension is unnecessary and counterproductive. Many find that dramatically reducing effort maintains or improves their performance."
+     }
+    ]
+   }
+  ],
+  "card-progressive-muscle-relaxation": [
+   {
+    "type": "h2",
+    "runs": [
+     {
+      "t": "Progressive Muscle Relaxation"
+     }
+    ]
+   },
+   {
+    "type": "meta",
+    "runs": [
+     {
+      "t": "body-based  ·  calming  ·  4 MIN"
+     }
+    ]
+   },
+   {
+    "type": "pullout",
+    "runs": [
+     {
+      "t": "A physical relaxation technique to reduce tension through systematic muscle release."
+     }
+    ]
+   },
+   {
+    "type": "meta",
+    "runs": [
+     {
+      "t": "Guided audio practice — listen on howtounclench.com (no audio on the device)"
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "Why"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Systematically tensing and relaxing muscle groups calms the nervous system, promotes deep relaxation and aids in muscle recovery by increasing circulation."
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "Tips"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Practice this before sleep for enhanced benefits. If time is limited, you can shorten the practice to 3–4 major muscle groups."
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "Research \u0026 literature"
+     }
+    ]
+   },
+   {
+    "type": "li",
+    "runs": [
+     {
+      "t": "Efficacy of Progressive Muscle Relaxation in Adults for Stress, Anxiety, and Depression: A Systematic Review",
+      "b": true
+     },
+     {
+      "t": " — Luberto et al.",
+      "i": true
+     }
+    ],
+    "indent": 1,
+    "marker": "–"
+   }
+  ],
+  "card-reparenting-protocol": [
+   {
+    "type": "h2",
+    "runs": [
+     {
+      "t": "Reparenting Protocol"
+     }
+    ]
+   },
+   {
+    "type": "meta",
+    "runs": [
+     {
+      "t": "emotional  ·  calming  ·  grounding  ·  10 MIN"
+     }
+    ]
+   },
+   {
+    "type": "pullout",
+    "runs": [
+     {
+      "t": "A guided inner child practice for healing attachment wounds by learning to meet your own emotional needs with compassion, building secure attachment from within."
+     }
+    ]
+   },
+   {
+    "type": "meta",
+    "runs": [
+     {
+      "t": "Guided audio practice — listen on howtounclench.com (no audio on the device)"
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "Why"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "This practice helps heal attachment wounds by developing a nurturing internal relationship with yourself. By learning to meet your own emotional needs with compassion, you build secure attachment from within and reduce dependence on external validation."
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "Tips"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "This practice can bring up strong emotions—that’s normal and often a sign of healing. Go slowly and be gentle with yourself. Some find it helpful to use a photo of themselves as a child during this practice."
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "Research \u0026 literature"
+     }
+    ]
+   },
+   {
+    "type": "li",
+    "runs": [
+     {
+      "t": "Self-Compassion and Psychological Well-being: A Meta-Analysis",
+      "b": true
+     },
+     {
+      "t": " — Zessin et al.",
+      "i": true
+     }
+    ],
+    "indent": 1,
+    "marker": "–"
+   }
+  ],
+  "card-single-breath-hum": [
+   {
+    "type": "h2",
+    "runs": [
+     {
+      "t": "Single-Breath Hum"
+     }
+    ]
+   },
+   {
+    "type": "meta",
+    "runs": [
+     {
+      "t": "body-based  ·  calming  ·  3 MIN"
+     }
+    ]
+   },
+   {
+    "type": "pullout",
+    "runs": [
+     {
+      "t": "A simple breathing technique to release tension using a two-part humming exhale."
+     }
+    ]
+   },
+   {
+    "type": "meta",
+    "runs": [
+     {
+      "t": "Guided audio practice — listen on howtounclench.com (no audio on the device)"
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "Why"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Single-breath humming dispels the emotional ‘charge’ you feel when there’s frustration, stress, or overwhelm running through your nervous system."
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "Tips"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "We have parasympathetic neuron receptors in both our lower belly and around our throat. When we breathe or stimulate these areas, it activates our relaxation response. Humming creates a 15-fold increase in the release of nitric oxide, increasing blood flow and lowering blood pressure (Side note: VOO-HUM is also highly effective for finding calm while in an ice bath)."
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "Research \u0026 literature"
+     }
+    ]
+   },
+   {
+    "type": "li",
+    "runs": [
+     {
+      "t": "The Polyvagal Perspective",
+      "b": true
+     },
+     {
+      "t": " — Stephen Porges",
+      "i": true
+     }
+    ],
+    "indent": 1,
+    "marker": "–"
+   },
+   {
+    "type": "li",
+    "runs": [
+     {
+      "t": "Humming as a Stress Buster: A Holter-Based Study to Analyze Heart Rate Variability",
+      "b": true
+     },
+     {
+      "t": " — Trivedi et al.",
+      "i": true
+     }
+    ],
+    "indent": 1,
+    "marker": "–"
+   },
+   {
+    "type": "li",
+    "runs": [
+     {
+      "t": "Humming Greatly Increases Nasal Nitric Oxide",
+      "b": true
+     },
+     {
+      "t": " — Weitzberg \u0026 Lundberg",
+      "i": true
+     }
+    ],
+    "indent": 1,
+    "marker": "–"
+   }
+  ],
+  "card-somatic-surfing": [
+   {
+    "type": "h2",
+    "runs": [
+     {
+      "t": "Somatic Surfing"
+     }
+    ]
+   },
+   {
+    "type": "meta",
+    "runs": [
+     {
+      "t": "emotional  ·  grounding  ·  23 MIN"
+     }
+    ]
+   },
+   {
+    "type": "pullout",
+    "runs": [
+     {
+      "t": "An exercise to build resilience through gentle somatic exploration of challenging emotions."
+     }
+    ]
+   },
+   {
+    "type": "meta",
+    "runs": [
+     {
+      "t": "Guided audio practice — listen on howtounclench.com (no audio on the device)"
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "Why"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Building your capacity to stay present with challenging emotions develops your emotional fluidity and prevents emotional debt."
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "Tips"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Like learning to surf, start with “small waves” (mild emotions) before building to more intense ones. Many find soft instrumental music helpful for maintaining presence. Remember: most emotional waves, when fully felt, last only 10–20 seconds."
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "Research \u0026 literature"
+     }
+    ]
+   },
+   {
+    "type": "li",
+    "runs": [
+     {
+      "t": "Somatic experiencing: using interoception and proprioception as core elements of trauma therapy",
+      "b": true
+     },
+     {
+      "t": " — Payne et al.",
+      "i": true
+     }
+    ],
+    "indent": 1,
+    "marker": "–"
+   },
+   {
+    "type": "li",
+    "runs": [
+     {
+      "t": "Somatic Experiencing for PTSD: A Randomized Controlled Outcome Study",
+      "b": true
+     },
+     {
+      "t": " — Brom et al.",
+      "i": true
+     }
+    ],
+    "indent": 1,
+    "marker": "–"
+   }
+  ],
+  "card-welcome-everything": [
+   {
+    "type": "h2",
+    "runs": [
+     {
+      "t": "Welcome Everything"
+     }
+    ]
+   },
+   {
+    "type": "meta",
+    "runs": [
+     {
+      "t": "emotional  ·  calming  ·  grounding  ·  4 MIN"
+     }
+    ]
+   },
+   {
+    "type": "pullout",
+    "runs": [
+     {
+      "t": "A gentle practice to help you access your inner wisdom and guidance."
+     }
+    ]
+   },
+   {
+    "type": "meta",
+    "runs": [
+     {
+      "t": "Guided audio practice — listen on howtounclench.com (no audio on the device)"
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "Why"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Accessing your internal wisdom is particularly useful and calming during times of uncertainty or conflict."
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "Tips"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "We have an ever-present awareness that can help guide us during times of uncertainty or emotional distress. This practice removes obstacles to our accessing it."
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "Research \u0026 literature"
+     }
+    ]
+   },
+   {
+    "type": "li",
+    "runs": [
+     {
+      "t": "Mindfulness and Emotion Regulation: Insights from Neurobiological, Psychological, and Clinical Studies",
+      "b": true
+     },
+     {
+      "t": " — Tang et al.",
+      "i": true
+     }
+    ],
+    "indent": 1,
+    "marker": "–"
+   }
+  ],
+  "detour-1": [
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "Open the theoretical neuroscience rabbit hole"
+     }
+    ]
+   },
+   {
+    "type": "meta",
+    "runs": [
+     {
+      "t": "NERDY DETOUR (6 minute read)"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "The most compelling explanation I know of comes from theoretical neuroscientist Mike Johnson, whose "
+     },
+     {
+      "t": "vasocomputation",
+      "link": "https://opentheory.net/2023/07/principles-of-vasocomputation-a-unification-of-buddhist-phenomenology-active-inference-and-physical-reflex-part-i/"
+     },
+     {
+      "t": " model proposes that vascular clenching allows your nervous system to physically "
+     },
+     {
+      "t": "hold a prediction in place",
+      "b": true
+     },
+     {
+      "t": "."
+     },
+     {
+      "t": "",
+      "note": "stabilising"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "In a recent paper, neuroscientist Ruben Laukkonen "
+     },
+     {
+      "t": "tracked brain dynamics",
+      "link": "https://www.biorxiv.org/content/10.64898/2026.08.07.743470v1"
+     },
+     {
+      "t": " during unclenching and showed that unclenching practice (the researchers called it ‘effortless awareness’) leads to what can be measured as ‘criticality’ on the level of the brain. Ruben describes this as:"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "“A system at criticality is exquisitely poised: neither rigid nor chaotic, neither stuck in what it was nor dissolving into noise. It is maximally sensitive, flexible, and synergistic. It efficiently processes what comes next”",
+      "i": true
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "One interpretation is that clenching opposes this flexible, sensitive, flow-like state. We have already made up our minds; our thinking has hardened; we no longer look for a third door."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "When I was a kid at school, there was a teacher who was teased for ‘"
+     },
+     {
+      "t": "having a stick up her butt",
+      "i": true
+     },
+     {
+      "t": "’. It wasn’t kind, but they were accurately observing that she had physical tension and also overly rigid beliefs."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Clenching swaps flexibility for short-term stability. By stiffening the body and narrowing available responses, it makes uncertainty easier to manage."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "This offers a biological mechanism for the old idea that "
+     },
+     {
+      "t": "humans prefer the certainty of misery to the misery of uncertainty",
+      "b": true
+     },
+     {
+      "t": "."
+     }
+    ]
+   },
+   {
+    "type": "img",
+    "src": "img/romeo-stevens-tweet-900.dat",
+    "w": 900,
+    "h": 491,
+    "alt": "A post by Romeo Stevens about a child tensing into the higher ice-cream-probability shape"
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Some clenches last only a moment, like a flinch. Others become habitual: the same protective response comes even after the situation has changed."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "According to Mike's theory, there are two different types of clenching:"
+     }
+    ]
+   },
+   {
+    "type": "li",
+    "runs": [
+     {
+      "t": "Short-term clenching:",
+      "b": true
+     },
+     {
+      "t": " vascular smooth muscle constricts, reducing circulation to nearby neurons and their capacity to update."
+     }
+    ],
+    "indent": 1,
+    "marker": "1."
+   },
+   {
+    "type": "li",
+    "runs": [
+     {
+      "t": "Long-Term 'Latches'",
+      "b": true
+     },
+     {
+      "t": ": When a clench is held for long enough, the smooth muscle tissue glues itself into a contracted state ("
+     },
+     {
+      "t": "latch-bridge mechanism",
+      "link": "https://pmc.ncbi.nlm.nih.gov/articles/PMC2278007/"
+     },
+     {
+      "t": "), a state that could last for days, months, or even decades. Partial contraction becomes the new default."
+     }
+    ],
+    "indent": 1,
+    "marker": "2."
+   },
+   {
+    "type": "img",
+    "src": "img/vascular-smooth-muscle-1136.dat",
+    "w": 1136,
+    "h": 634,
+    "alt": "Hand-drawn cross-sections of two blood vessels: an unclenched vessel with a wide channel and thin smooth-muscle ring, and a clenched, latched vessel where the thick muscle ring squeezes the channel narrow"
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "These latches can cause numbness or greatly reduced sensation because the tissue receives less blood."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Latches are harder to release because muscle tissue has been "
+     },
+     {
+      "t": "chemically glued",
+      "link": "https://www.researchgate.net/publication/7436999_The_Latch-bridge_Hypothesis_of_Smooth_Muscle_Contraction"
+     },
+     {
+      "t": " "
+     },
+     {
+      "t": "into a contracted state. Mike hypothesizes that this is how trauma is physically stored in the body.",
+      "b": true
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "It’s likely that addictive substances hook us precisely because they temporarily unclench the vascular system, and people come to depend on that relief."
+     }
+    ]
+   }
+  ],
+  "detour-2": [
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "Try the 60-second unclenching loop"
+     }
+    ]
+   },
+   {
+    "type": "meta",
+    "runs": [
+     {
+      "t": "OPTIONAL EXPERIMENT (60 seconds)"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Every loop has the same four steps: notice a clench, try a move (soften it, or tighten and release it), track what changes, then keep what worked and drop what didn’t. Here's a basic loop you can run in 60 seconds."
+     }
+    ]
+   },
+   {
+    "type": "li",
+    "runs": [
+     {
+      "t": "Make a clenched fist with your hand → unclench/open it → notice how that feels."
+     }
+    ],
+    "indent": 1,
+    "marker": "1."
+   },
+   {
+    "type": "li",
+    "runs": [
+     {
+      "t": "Hold your hands up on either side of you, so you can just about see them in your peripheral vision. Relax your gaze and then very gradually move them backwards until they fade from your view."
+     }
+    ],
+    "indent": 1,
+    "marker": "2."
+   },
+   {
+    "type": "li",
+    "runs": [
+     {
+      "t": "Drop your lower jaw away from your upper jaw by about one-eighth of an inch so the teeth aren't touching."
+     }
+    ],
+    "indent": 1,
+    "marker": "3."
+   },
+   {
+    "type": "li",
+    "runs": [
+     {
+      "t": "Notice a different part of your body that feels tight (maybe the face or belly) → see if you can relax in the same way."
+     }
+    ],
+    "indent": 1,
+    "marker": "4."
+   },
+   {
+    "type": "li",
+    "runs": [
+     {
+      "t": "Hang out here, track how you feel and whether you spontaneously yawn or sigh, which indicates that your system is unclenching."
+     }
+    ],
+    "indent": 1,
+    "marker": "5."
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "As you learn the basic moves, you can continue to look for increasingly subtle layers of clenching (eventually also including your perception and awareness) and run experiments when it doesn't come easily.",
+      "i": true
+     }
+    ]
+   }
+  ],
+  "detour-3": [
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "Where to Find Human Connection Loops"
+     }
+    ]
+   },
+   {
+    "type": "meta",
+    "runs": [
+     {
+      "t": "CONNECTION PRACTICES"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Across nine cohorts of "
+     },
+     {
+      "t": "Nervous System Mastery",
+      "link": "https://nsmastery.com"
+     },
+     {
+      "t": ", we’ve found that students who report life-changing outcomes are almost always those who engage in our Relational Dojo practice. This practice can be summarized as unclenching while in connection with another."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "There are several flavors of structured human connection loops.",
+      "b": true
+     },
+     {
+      "t": "",
+      "note": "connection-practices"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "They all follow the same principle: practicing with another person makes unclenching easier and more sustainable."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "You can also vividly imagine someone you care about, wish them well, picture them thriving, then intensify the image and the feelings it evokes."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "I personally prefer practicing in person when possible. However, I've been pleasantly surprised by how powerful practice over Zoom can be."
+     },
+     {
+      "t": "",
+      "note": "connection-coaches"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Why is human connection so powerful? In part, because it helps shame dissolve, and shame is often what keeps a clench in place."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Connection also reduces a core pitfall of self-exploration: "
+     },
+     {
+      "t": "it is surprisingly easy to bullshit yourself without external feedback",
+      "b": true
+     },
+     {
+      "t": ", and eventually you reach limits of exploring solo."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "If you’d like a structured way to practise this with others, this is part of what we do in ",
+      "i": true
+     },
+     {
+      "t": "Nervous System Mastery",
+      "b": true,
+      "i": true
+     },
+     {
+      "t": ", my five-week cohort-based training. ",
+      "i": true
+     },
+     {
+      "t": "Learn more →",
+      "b": true,
+      "i": true,
+      "link": "https://nsmastery.com"
+     }
+    ]
+   }
+  ],
+  "detour-4": [
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "A Cheat Sheet for Feeling Anger"
+     }
+    ]
+   },
+   {
+    "type": "meta",
+    "runs": [
+     {
+      "t": "PRACTICAL GUIDE"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Anger Is Essential",
+      "b": true
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "If you always clench against anger, you will find it difficult to say no, set boundaries or advocate for your needs. Essentially, people won’t trust you, you’ll fall into people pleasing tendencies and likely accumulate resentment over time."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Signs of Clenched Anger",
+      "b": true
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Possible signs include resentment of others, an active inner critic (anger turned inwards), a lack of aliveness or a sense of dullness (as if you’re living behind a pane of glass), or difficulty saying no to others’ requests."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "How to Prepare",
+      "b": true
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Set aside 15-25 minutes, find a private space (unless you have a friend or loved one who is open to holding space and witnessing). Ground yourself, drop into your body, and if you can, connect to the care/presence that the anger is protecting — and specifically where you feel the anger in your body."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Prioritise safety and remove any sharp objects, hard surfaces, etc. Optional but helpful: play an activating track or music (here’s a",
+      "b": true
+     },
+     {
+      "t": " "
+     },
+     {
+      "t": "track",
+      "b": true,
+      "link": "https://open.spotify.com/track/1form6XxaJCcp9CoU3Qxos?si=dbda8a92b52e4d34"
+     },
+     {
+      "t": " "
+     },
+     {
+      "t": "I use)",
+      "b": true
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "How to Feel Anger",
+      "b": true
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Once you’re connected to the sensation, there are three approaches to try:"
+     }
+    ]
+   },
+   {
+    "type": "li",
+    "runs": [
+     {
+      "t": "Setting a boundary or saying ‘no’, which can be done by pushing as hard as you can against a wall with sound/growling etc."
+     }
+    ],
+    "indent": 1,
+    "marker": "1."
+   },
+   {
+    "type": "li",
+    "runs": [
+     {
+      "t": "The ‘it’s not fair/tantrum’ which can be done lying on your back (on a mattress) and pounding the bed/pillows with your fists."
+     }
+    ],
+    "indent": 1,
+    "marker": "2."
+   },
+   {
+    "type": "li",
+    "runs": [
+     {
+      "t": "Using a tennis racquet or striking with your forearms onto a pillow whilst making loud sound or saying ‘fuck you’ (surprisingly effective but be careful with your vocal cords)"
+     }
+    ],
+    "indent": 1,
+    "marker": "3."
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Watch out for shame/judgement arising as you’re doing this. You can try the phrase ‘I am loved in my anger’ or ‘I love my anger’ (whatever feels most supportive to you). Typically, especially in the beginning, either it'll feel fake or the anger will come out kinked. That’s great. You can keep acting angry until it feels real."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "You will likely oscillate between being in your head/story and connecting to the somatic sensations. This is also totally fine + normal. Also, lower-pitched sounds or growls (from lower down in the belly) tend to be just as effective but do not cause vocal cord impact in the way that higher-pitched screams can. With practice, the heartfelt sensations of anger will be easier to access, as will the deep sense of care that it comes from."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "You will know when something has shifted, as there will typically be either relief, or another emotion will surface (potentially heartbreak, or helplessness) that the anger is guarding against."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Failure Modes to Avoid",
+      "b": true
+     }
+    ]
+   },
+   {
+    "type": "li",
+    "runs": [
+     {
+      "t": "Being aggressive towards others. If you’re blaming someone else, you’re not taking responsibility but projecting how you feel onto someone else."
+     }
+    ],
+    "indent": 1,
+    "marker": "1."
+   },
+   {
+    "type": "li",
+    "runs": [
+     {
+      "t": "Disembodied raging/screaming which may feel cathartic but likely won’t create the associations of safety you’re looking for. Rather let the movement arise from the core of your body (often the belly)."
+     }
+    ],
+    "indent": 1,
+    "marker": "2."
+   },
+   {
+    "type": "li",
+    "runs": [
+     {
+      "t": "Overriding yourself ~ the goal is to re-pattern your system so that anger is safe to express, and that you are loved in your anger."
+     }
+    ],
+    "indent": 1,
+    "marker": "3."
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Core takeaway: the more grounded and connected to yourself (or to the care that your anger is protecting) you can feel before, during and after the practice, the more naturally anger may flow over time.",
+      "b": true
+     }
+    ]
+   }
+  ],
+  "level-1-0": [
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "Level 1: Default Mode"
+     }
+    ]
+   },
+   {
+    "type": "img",
+    "src": "img/level-1-default-mode-900.dat",
+    "w": 900,
+    "h": 521,
+    "alt": "Pixel-art adventurer slumped on a sofa in a chaotic room, saying 'I feel stuck'"
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Default Mode Stage",
+      "b": true
+     },
+     {
+      "t": " → running on default mode where reactivity runs the show. You don't realise you're in a game. Others perceive you as emotionally volatile, distant or shut down."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Internal narrative",
+      "b": true
+     },
+     {
+      "t": " → \""
+     },
+     {
+      "t": "why is the world so unfair? What did I do to deserve this? It's the fault of [external person or situation]",
+      "i": true
+     },
+     {
+      "t": "\""
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Relationships",
+      "b": true
+     },
+     {
+      "t": " → attract partners that mirror reactive tendencies. Reactive tendencies clench against intimacy, meaning that lasting fulfilling relationships are challenging."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Strategies",
+      "b": true
+     },
+     {
+      "t": " → addictive coping strategies provide temporary relief from clench-induced suffering, but don’t last. There will likely be many crutches, either in the form of substances or behaviors "
+     },
+     {
+      "t": "(porn, sugary food etc.)",
+      "i": true
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Core Challenge",
+      "b": true
+     },
+     {
+      "t": " → there's insufficient curiosity about what's happening internally. The pain hasn't yet been enough to provoke real change. Unfortunately, often it takes a burnout, breakup, personal loss or a health crisis to create sufficient humility."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "How to Progress",
+      "b": true
+     },
+     {
+      "t": " → empowering practices and discipline help at this stage to increase a sense of '"
+     },
+     {
+      "t": "self-authorship",
+      "i": true
+     },
+     {
+      "t": "' as well as sincere inquiry along the lines of asking '"
+     },
+     {
+      "t": "how might I be complicit in creating the conditions I say I don't want",
+      "i": true
+     },
+     {
+      "t": "'."
+     }
+    ]
+   }
+  ],
+  "level-1-1": [
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "Level 2: Unclenching Novice"
+     }
+    ]
+   },
+   {
+    "type": "img",
+    "src": "img/level-2-novice-900.dat",
+    "w": 900,
+    "h": 521,
+    "alt": "Pixel-art adventurer in a desert landscape, saying 'I'm onto myself!'"
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Early Agency Stage",
+      "b": true
+     },
+     {
+      "t": " → you start to realise that you can influence your internal state. The first crack of awareness appears. Still reactive, but "
+     },
+     {
+      "t": "now there's a witness",
+      "b": true
+     },
+     {
+      "t": ". This creates more confidence and amplifies curiosity."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Internal narrative",
+      "b": true
+     },
+     {
+      "t": " → \""
+     },
+     {
+      "t": "wait... maybe I'm contributing to the clenching. Maybe I can do something about it. Perhaps I don't have to believe everything I think",
+      "i": true
+     },
+     {
+      "t": ".\""
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Others perceive you as",
+      "b": true
+     },
+     {
+      "t": " → still reactive... but there are moments of self-awareness that weren't there before. People notice you sometimes catch yourself mid-clench."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Relationships",
+      "b": true
+     },
+     {
+      "t": " → you begin taking responsibility for your side of conflict, even if you still sometimes blame first. After an argument, you notice: \""
+     },
+     {
+      "t": "Aha… my reaction was disproportionate to what actually happened. Was I clenched",
+      "i": true
+     },
+     {
+      "t": "?\" As a result, repair conversations and moments of intimacy are more accessible."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Strategies",
+      "b": true
+     },
+     {
+      "t": " → you recognise the tension in your body as you're doom-scrolling. The half-life of reactivity is still long, but you can see it happening. The more you notice, the more the auto-clench reflex starts to break down."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Core Challenge",
+      "b": true
+     },
+     {
+      "t": " → awareness without change. You can see the pattern but can't reliably interrupt it "
+     },
+     {
+      "t": "(which feels frustrating and adds to the clenching)",
+      "i": true
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "How to Progress",
+      "b": true
+     },
+     {
+      "t": " → move from noticing to actively running experiments (see above). Try one body-based practice and track what happens. The shift to Level 3 happens when curiosity overtakes frustration."
+     }
+    ]
+   }
+  ],
+  "level-1-2": [
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "Level 3: Unclenching Practitioner"
+     }
+    ]
+   },
+   {
+    "type": "img",
+    "src": "img/level-3-practitioner-900.dat",
+    "w": 900,
+    "h": 519,
+    "alt": "Pixel-art adventurer on a mountain path, saying 'I can unclench!'"
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Active Experimentation Stage →",
+      "b": true
+     },
+     {
+      "t": " Now you're "
+     },
+     {
+      "t": "actively running unclenching loops for yourself",
+      "b": true
+     },
+     {
+      "t": ". You track which practices actually work for you "
+     },
+     {
+      "t": "(maybe cold showers help, but meditation before coffee makes you anxious).",
+      "i": true
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Internal narrative →",
+      "b": true
+     },
+     {
+      "t": " \"Wow, this is fascinating, look at all the various ways I've been reacting and defending against my emotions. I wonder what else there is to discover.\""
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Others perceive you as →",
+      "b": true
+     },
+     {
+      "t": " More grounded, but also sometimes more sensitive to environments or humans that lead to dysregulation. At times, this can feel disorienting and you might seem like you're \"going through something\" to others."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Relationships →",
+      "b": true
+     },
+     {
+      "t": " You can catch clenching at 2/10 instead of 9/10. During a heated conversation, you notice and say to yourself: "
+     },
+     {
+      "t": "\"Oh, I'm getting defensive.",
+      "i": true
+     },
+     {
+      "t": "\" The Reactivity "
+     },
+     {
+      "t": "half-life is dropping from days/weeks to hours.",
+      "b": true
+     },
+     {
+      "t": " You might need to pause in conversation more often, but when you come back, you're more present."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Strategies",
+      "b": true
+     },
+     {
+      "t": " → Coping mechanisms become conscious choices rather than automatic defaults. You have a growing toolkit and know which practices work for specific situations."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Core Challenge →",
+      "b": true
+     },
+     {
+      "t": " It sometimes feels like you're going backwards. More sensitivity means more feeling, and less guarding means more vulnerability. The increased awareness can be overwhelming before integration and capacity catch up."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "How to Progress →",
+      "b": true
+     },
+     {
+      "t": " begin to explore and embrace underlying feelings that are being clenched against. Grounding practices help but eventually you need to make the move towards welcoming and feeling the underlying emotions."
+     }
+    ]
+   }
+  ],
+  "level-1-3": [
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "Level 4: Unclenching Adept"
+     }
+    ]
+   },
+   {
+    "type": "img",
+    "src": "img/level-4-adept-900.dat",
+    "w": 900,
+    "h": 516,
+    "alt": "Pixel-art adventurer in a glowing forest, saying 'Life is pretty awesome, actually'"
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Integration Stage →",
+      "b": true
+     },
+     {
+      "t": " the unclenching skills that once required conscious effort are becoming automatic. Your default state is easeful and the underlying emotions are generally welcomed. You notice increased sensory clarity and unexpected ripples of joy in ordinary moments and your half-life of reactivity has shrunk to minutes."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Internal narrative →",
+      "b": true
+     },
+     {
+      "t": " "
+     },
+     {
+      "t": "“I feel like good things just seem to be happening, but I don’t know if I can take the credit”",
+      "i": true
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Others perceive you as",
+      "b": true
+     },
+     {
+      "t": " → calm yet warm, present but not intense. People feel safe around you and remark that you're \""
+     },
+     {
+      "t": "grounding to be around",
+      "i": true
+     },
+     {
+      "t": "\""
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Relationships →",
+      "b": true
+     },
+     {
+      "t": " you can hold space for others' activation without getting pulled into it. Conflicts become opportunities for deeper connection and aliveness rather than threats to be avoided."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Strategies →",
+      "b": true
+     },
+     {
+      "t": " unclenching that once required conscious effort now happens automatically. Someone might deliver harsh feedback but you’re able to receive it with appreciation."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Core Challenge →",
+      "b": true
+     },
+     {
+      "t": " subtle identification with being \""
+     },
+     {
+      "t": "the unclenched one",
+      "i": true
+     },
+     {
+      "t": "\" — a new (superior) identity can form around your progress that itself becomes surface area for reactivity. You may also avoid situations that threaten your hard-won equilibrium."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "How to Progress →",
+      "b": true
+     },
+     {
+      "t": " let go of the identity of being ‘unclenched’. The shift to Level 5 involves loosening your identification and reducing the surface area of self so there's less to defend."
+     }
+    ]
+   }
+  ],
+  "level-1-4": [
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "Level 5: Unclenching Master"
+     }
+    ]
+   },
+   {
+    "type": "img",
+    "src": "img/level-5-master-900.dat",
+    "w": 900,
+    "h": 517,
+    "alt": "Older pixel-art adventurer on a snowy summit beneath the aurora, saying 'I f*cking love my emotions'"
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Master Stage →",
+      "b": true
+     },
+     {
+      "t": " emotions arise, are felt fully moment to moment and pass through without leaving residue, such that there’s almost no lag between experience and integration. You have opened into secure attachment with reality."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Internal narrative →",
+      "b": true
+     },
+     {
+      "t": " \""
+     },
+     {
+      "t": "Everything is workable. I can’t believe that I get to have this experience. What a privilege.",
+      "i": true
+     },
+     {
+      "t": "\""
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Others perceive you as",
+      "b": true
+     },
+     {
+      "t": " → people can't quite articulate what's different, but they feel the aura and wish to be around you."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Relationships →",
+      "b": true
+     },
+     {
+      "t": " deep intimacy with everyone and everything. You can be fully seen without flinching because there’s no longer anything to defend or clench against or story about what it means."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Strategies →",
+      "b": true
+     },
+     {
+      "t": " there's less surface area of identification to be caught in. Perhaps you notice excitement when something challenging arises, because you know that the other side holds even more freedom."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Core Challenge →",
+      "b": true
+     },
+     {
+      "t": " the work at this stage is staying open and continuing to deepen in devotion to the people, work and place around you and it feels like a constant joy."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "How to Progress →",
+      "b": true
+     },
+     {
+      "t": " There is no final destination and progress is inevitable. In the moments when subtle clenching still arises it is understood that the suffering itself is a dense bundle of love."
+     }
+    ]
+   }
+  ],
+  "main": [
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "I’ve spent the better part of a decade teaching nervous system regulation to thousands of people, and I’ve realized that most of what I teach distills down to one word:",
+      "i": true
+     },
+     {
+      "t": " "
+     },
+     {
+      "t": "unclench.",
+      "b": true,
+      "i": true
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Picture the moment you step into a cold shower."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "If you’re anything like me, you brace against the icy water."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "But once you’re in, perhaps you gradually let go of this clenching."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "And surprisingly, it’s not as bad as expected."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Possibly even enjoyable."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "This essay is about the life-changing impact of applying that same unclenching move to the rest of your life, in increasingly subtle ways."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "We’ll explore how clenching keeps us stuck, practices for letting go, the freedom that lies on the other side and "
+     },
+     {
+      "t": "what progress looks like",
+      "link": "#iv-what-does-progress-look-like"
+     },
+     {
+      "t": "."
+     }
+    ]
+   },
+   {
+    "type": "rule"
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "1. The Pain of Clenching"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "In 2001, Scott Boswell was seven years into his professional cricket career, enjoying one of his best seasons yet and gearing up for the biggest match of his life: a cup final at Lord’s."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "\"It was,\" he told a journalist, \"going to be one of the best days of my life.\"",
+      "i": true
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "The night before, his coach told him, “"
+     },
+     {
+      "t": "Don’t fuck up.",
+      "b": true,
+      "i": true
+     },
+     {
+      "t": "” This buried into his mind, and during his first over ("
+     },
+     {
+      "t": "for American readers, this is like pitching in baseball",
+      "i": true
+     },
+     {
+      "t": ") he noticed his muscles start to clench. His fingers became so tense that he wasn’t able to release the ball."
+     }
+    ]
+   },
+   {
+    "type": "img",
+    "src": "img/Pasted%20image%2020260831153307-1136.dat",
+    "w": 1136,
+    "h": 762,
+    "alt": "Cricketer Scott Boswell mid-delivery during the 2001 cup final at Lord's, visibly tense"
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "The next over, he bowled wide. His muscles contracted tighter still, attempting to shut out humiliating jeers from the crowd."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "He bowled wide again, and again, and again eight more times… his mouth was dry, he felt like he couldn’t move. By the end, he was barely able to walk three meters to pick up a water bottle and asked his teammate to fetch it. It was one of the worst bowling performances ever recorded on live television."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Boswell was sacked by his club days later, fell into a depression, turned to alcohol and spent the next ten years recovering."
+     }
+    ]
+   },
+   {
+    "type": "rule"
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "This is an extreme case, and likely you’re not a professional athlete, but what has clenching (holding more tension in your body than necessary) cost you in your life?"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "I don’t mean just physical discomfort, but "
+     },
+     {
+      "t": "what opportunities have you squandered due to clenching?",
+      "b": true
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "I recall a student whose small intestine tightened like a ratchet as he defensively said words that ended an otherwise great relationship."
+     },
+     {
+      "t": "",
+      "note": "anxiety-ango"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "And it’s not just the big moments — clenching affects us in subtle ways. If you’re anything like me, it looks like over-thinking a text reply, holding my breath whilst replying to email ("
+     },
+     {
+      "t": "so-called ‘screen apnea",
+      "i": true
+     },
+     {
+      "t": "’), refreshing my Instagram feed, or overlooking creative third doors that would have unlocked serendipitous opportunities."
+     }
+    ]
+   },
+   {
+    "type": "img",
+    "src": "img/Pasted%20image%2020260901093841-1136.dat",
+    "w": 1136,
+    "h": 763,
+    "caption": [
+     {
+      "t": "Research shows about 80% of people hold their breath when looking at a screen."
+     }
+    ],
+    "alt": "Sketch of a woman frowning at a laptop, holding her breath while replying to email"
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "I received an email recently in which the self-aware sender described his default-clenched state in the following way:"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "\"One of my biggest struggles is what I can only describe as ",
+      "i": true
+     },
+     {
+      "t": "the castration of my agency",
+      "b": true,
+      "i": true
+     },
+     {
+      "t": ". The ultimate contrast is that ",
+      "i": true
+     },
+     {
+      "t": "I have an MBA, yet I’m driving a bus",
+      "b": true,
+      "i": true
+     },
+     {
+      "t": ", which, as you likely know, is perfectly logical from the perspective of a stuck nervous system. My capacity is there, but my system won't let me access it.\"",
+      "i": true
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "I remember",
+      "b": true
+     },
+     {
+      "t": " one particularly painful moment: "
+     },
+     {
+      "t": "walking",
+      "b": true
+     },
+     {
+      "t": " "
+     },
+     {
+      "t": "into a subway station in London feeling like a",
+      "b": true
+     },
+     {
+      "t": " "
+     },
+     {
+      "t": "zombie, as if",
+      "b": true
+     },
+     {
+      "t": " there was a pane of glass between my life and my "
+     },
+     {
+      "t": "actual",
+      "i": true
+     },
+     {
+      "t": " "
+     },
+     {
+      "t": "experience",
+      "i": true
+     },
+     {
+      "t": " of life."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "If you pay attention, in the moments when you are procrastinating on an important task, saying something your future self will regret or compulsively over-thinking, you are almost certainly sitting at the clenched end of this spectrum below."
+     },
+     {
+      "t": "",
+      "note": "unclenching-behaviours"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "The more clenched you are, the fewer options you will perceive ("
+     },
+     {
+      "t": "see the interactive slider below",
+      "i": true
+     },
+     {
+      "t": ")"
+     }
+    ]
+   },
+   {
+    "type": "widget",
+    "id": "optionality",
+    "title": "Interactive perceived optionality diagram"
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "drag the slider above to explore the visualization"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "If you’re watching someone’s voice go high on stage while their posture stiffens, yep, that’s clenching nuking their charisma."
+     },
+     {
+      "t": "",
+      "note": "thief-of-joy"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "In my experience it’s not only more difficult to feel emotions when I’m clenched, but extra difficult to receive compliments, accept help, express gratitude, celebrate wins or even spend money on themselves because it feels ‘"
+     },
+     {
+      "t": "indulgent",
+      "i": true
+     },
+     {
+      "t": "’."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Try it for yourself as you’re reading this",
+      "b": true
+     },
+     {
+      "t": ": deliberately clench your entire body like you're trying to vacuum-seal yourself from the inside. Now, try to feel an emotion: joy, pleasure, or anything at all."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "You almost certainly won’t be able to. That’s because clenching drastically reduces the range of options and feelings available. It’s like paying an invisible tax on your experience: "
+     },
+     {
+      "t": "dulling aliveness and reducing perceived options",
+      "b": true
+     },
+     {
+      "t": "."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Here's Oliver Burkeman, author of Four Thousand Weeks, describing his experience of the clench tax:"
+     }
+    ]
+   },
+   {
+    "type": "pullout",
+    "runs": [
+     {
+      "t": "“Clenching seems to be my default response to uncertainty or overwhelm…to tighten up against them so as to hold them at bay – when in fact that leads only to paralysis and a sense of sterility.”",
+      "b": true,
+      "i": true
+     }
+    ]
+   },
+   {
+    "type": "rule"
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "Four Years of Clenching"
+     }
+    ],
+    "box": true
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "On the left is Evgeny Kobytev in 1941, the day he left for the front lines. On the right is the same man "
+     },
+     {
+      "t": "just four years later",
+      "b": true
+     },
+     {
+      "t": ", aged thirty-four. Between the photographs: a wound, capture, two years in the Khorol pit ("
+     },
+     {
+      "t": "a camp where roughly 90,000 prisoners died",
+      "i": true
+     },
+     {
+      "t": "), an escape, and a return to combat."
+     }
+    ],
+    "box": true
+   },
+   {
+    "type": "img",
+    "box": true,
+    "src": "img/kobytev-1941-1945-860.dat",
+    "w": 860,
+    "h": 572,
+    "alt": "Evgeny Kobytev photographed in 1941 before leaving for the front, and again in 1945 after four years of war"
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "The museum that displays these photos puts it like this: ‘"
+     },
+     {
+      "t": "the first portrait looks at you, the second looks through you’.",
+      "i": true
+     }
+    ],
+    "box": true
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "During those four years his whole body went from feeling default safe (he worked as an artist) to default unsafe. The muscles in his face clenched to re-organize around the prediction that something bad was about to happen. Even long after the war ended, the clenches in his face and body remained firm."
+     }
+    ],
+    "box": true
+   },
+   {
+    "type": "rule"
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "2. Why Do We Clench?"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "The working definition I have for clenching is: "
+     },
+     {
+      "t": "unconsciously holding tension in a way that narrows your capacity to feel and respond.",
+      "b": true
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "And I mean this "
+     },
+     {
+      "t": "literally",
+      "i": true
+     },
+     {
+      "t": "—clenching muscle tissue constricts blood flow, which prevents neurons from being updated."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Try this thought experiment:",
+      "b": true
+     },
+     {
+      "t": " imagine an alien neuroscientist studying your behaviour on an ordinary Tuesday. He understands little about human culture, but he knows that mammals contract their muscles when preparing for danger."
+     }
+    ]
+   },
+   {
+    "type": "img",
+    "src": "img/alien-neuroscientist-crayon-transparent-v2-900.dat",
+    "w": 737,
+    "h": 1100,
+    "alt": "A hand-drawn alien neuroscientist observing human clenching"
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "His field report might read something like:"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "8:12 a.m.",
+      "b": true,
+      "i": true
+     },
+     {
+      "t": " Repeated threats detected from a glowing rectangle.",
+      "i": true
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "10:43 a.m.",
+      "b": true,
+      "i": true
+     },
+     {
+      "t": " Defensive contraction observed in proximity to another member of the species.",
+      "i": true
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "4:57 p.m.",
+      "b": true,
+      "i": true
+     },
+     {
+      "t": " Muscular defenses activated anticipating critical feedback, apparently preparing to be punched by the future.",
+      "i": true
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "He might conclude that Earth is perpetually hostile. Alternatively, he might wonder why human physiology defends itself in the absence of an external threat."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "The alien might reasonably ask: why do humans do this? What is their adaptive reason?"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "While there’s no established scientific explanation for why these patterns persist, I’ve come to view clenching as the biological system making a prediction – shrinking the uncertainty aperture on your experience to reduce overwhelming sensory input."
+     },
+     {
+      "t": "",
+      "note": "huxley-mescaline"
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "Explain Unclenching Like I'm Five"
+     }
+    ],
+    "box": true
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "The five-year-old version:",
+      "b": true
+     },
+     {
+      "t": " imagine a protective character called ‘"
+     },
+     {
+      "t": "Big Clench",
+      "i": true
+     },
+     {
+      "t": "’ who offers to protect the highly sensitive nervous system, aka ‘"
+     },
+     {
+      "t": "Little Feel",
+      "i": true
+     },
+     {
+      "t": "’, from imminent danger."
+     }
+    ],
+    "box": true
+   },
+   {
+    "type": "img",
+    "box": true,
+    "src": "img/Pasted%20image%2020260829101956-860.dat",
+    "w": 860,
+    "h": 430,
+    "alt": "Cartoon of Big Clench, a large protective figure, standing guard over Little Feel, a small glowing nervous system"
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Little Feel accepts the offer because it feels safer in the moment. But as the clenching accumulates, Little Feel’s life-force gets constricted: there’s less room for her to feel, play or follow impulses."
+     }
+    ],
+    "box": true
+   },
+   {
+    "type": "rule"
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "One common question I hear is: isn’t saying ‘",
+      "b": true
+     },
+     {
+      "t": "unclenched",
+      "b": true,
+      "i": true
+     },
+     {
+      "t": "’ just another word for ‘",
+      "b": true
+     },
+     {
+      "t": "relaxed",
+      "b": true,
+      "i": true
+     },
+     {
+      "t": "’?",
+      "b": true
+     },
+     {
+      "t": " Nope. They’re different dimensions. You can be deeply relaxed (low-arousal, parasympathetic) and still highly clenched: depression and freeze live here. And a glass of pinot can unclench you without lowering your energy at all."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "You can also be in a high-energy + unclenched state: this is where we typically experience creative flow, pleasure or expansive states like awe and wonder."
+     }
+    ]
+   },
+   {
+    "type": "img",
+    "src": "img/energy-clenching-matrix-handdrawn-900.dat",
+    "w": 900,
+    "h": 502,
+    "alt": "A hand-drawn four-quadrant map from clenched to unclenched and low to high energy: anxiety, flow, depression and rest"
+   },
+   {
+    "type": "detour",
+    "id": "detour-1",
+    "title": "Open the theoretical neuroscience rabbit hole",
+    "desc": "A speculative model outlining how clenches get stuck and a proposed mechanism for how trauma is stored in the body",
+    "info": "NERDY DETOUR (6 minute read)"
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "3. Clenching Protects Us From Feelings"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Here’s a surprisingly deep question: why can't I just decide to unclench when I want to, in the same way that I can choose to unclench my fist?"
+     }
+    ]
+   },
+   {
+    "type": "img",
+    "src": "img/dfwtee-tweet-900.dat",
+    "w": 900,
+    "h": 329,
+    "caption": [
+     {
+      "t": "@dfwtee expresses this frustration in an unironically clenched fashion."
+     }
+    ],
+    "alt": "A post by @dfwtee_ about staying anxious in the body even after deciding mentally not to care"
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Your body is making a reasonable adaptive choice."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "For example, if, like me, you got angry at teachers as a kid, you were likely punished. Or if you cried on the playground, the other kids teased you."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Because we are social mammals, both experiences can lock in an adaptive clench. The next time the same emotions arise, we associate them with bad things, so push them back down to avoid the pain."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "I would go as far as to say that most people have never fully experienced an emotion without clenching against it. If I could put one idea on a billboard for a billion people, it would be this:"
+     }
+    ]
+   },
+   {
+    "type": "img",
+    "src": "img/billboard-negative-emotion-1136.dat",
+    "w": 1136,
+    "h": 762,
+    "alt": "A Times Square billboard repeating three times: There is no such thing as a negative emotion."
+   },
+   {
+    "type": "pullout",
+    "runs": [
+     {
+      "t": "Feeling a feeling isn’t what makes an experience unbearable. Our suffering comes from clenching against what we feel.",
+      "b": true
+     }
+    ]
+   },
+   {
+    "type": "rule"
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Here are five specific examples of common defensive patterns that arise due to clenching, along with the emotions being resisted, and the ‘"
+     },
+     {
+      "t": "brilliant logic",
+      "i": true
+     },
+     {
+      "t": "’ that keeps the strategy of the clench in place."
+     }
+    ]
+   },
+   {
+    "type": "widget",
+    "id": "upstream",
+    "title": "Interactive map of clenches upstream of common life challenges"
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "This may sound abstract, so here’s a story from the first time I experienced unclenching into an intense emotion I had been avoiding.",
+      "b": true
+     },
+     {
+      "t": "",
+      "note": "grief-stages"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Back in 2017, my former fiancée, who was working as a junior doctor in the UK, had an anxiety attack at work, and proceeded to take her own life by overdosing on her SSRI medication."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "The emotions were so intense that I unconsciously clenched against them. First came numbness, then guilt towards myself and anger at the medical system."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "I felt ambushed by memories of our time together. I felt guilty even for laughing. I watched our shared dreams of the future self-combust into the abyss."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Six months later I found myself walking towards her memorial bench on a windy pebble beach. I could feel a flood of grief about to roll through."
+     }
+    ]
+   },
+   {
+    "type": "img",
+    "src": "img/sophies-bench-1136.dat",
+    "w": 1136,
+    "h": 721,
+    "caption": [
+     {
+      "t": "Sophie's memorial bench."
+     }
+    ],
+    "alt": "Sophie's memorial bench on the pebble beach"
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "I sank onto my hands and knees, my forehead touching the sand, and allowed myself to be taken by it. The tears gathered in a salty puddle."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Contrary to what I had feared, the grief didn’t crush me. Rather it felt like exquisite tenderness, opening into an overwhelming, primal sense of loving interconnectedness."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "At first the experience confused me. I didn’t get it. I thought grief was supposed to be painful and "
+     },
+     {
+      "t": "bad",
+      "i": true
+     },
+     {
+      "t": ", yet what I experienced was deep love and raw aliveness."
+     },
+     {
+      "t": "",
+      "note": "life-altering"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Then I realised: it wasn’t the grief itself that hurt. It was my "
+     },
+     {
+      "t": "clenching against it that had been so brutally painful",
+      "i": true
+     },
+     {
+      "t": "."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "That moment on the beach changed how I related to my emotions. It wasn't about ‘"
+     },
+     {
+      "t": "staying strong",
+      "i": true
+     },
+     {
+      "t": "’, but instead, letting my protective clenching armor fall away."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "This took many forms, one of which was learning how to set aside my self-reliance—realising I needed friends and community, but that I had been terrible at asking for support."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Leonard Cohen’s lyrics became my daily reminder: "
+     },
+     {
+      "t": "‘...there is a crack, a crack in everything. That's how the light gets in.’",
+      "i": true
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "4. Feeling Good is Our Default State"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "So if clenching leads to making decisions that you will likely regret later, then "
+     },
+     {
+      "t": "how do you become someone your future self will thank you for?",
+      "b": true
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "The mechanics of feeling really good are weird.",
+      "b": true
+     },
+     {
+      "t": " You may believe that parts of your life need fixing because you don’t have enough money or the right partner. That story comes from cultural conditioning: an idea that we must somehow "
+     },
+     {
+      "t": "earn",
+      "i": true
+     },
+     {
+      "t": " the right to feel good."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "By now it’s a trope: a founder sells their company and falls into an existential crisis, or an Olympian wins gold and sinks into depression."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Fame and success simply amplify one’s internal state. Putting more points on your scoreboard of choice rarely creates lasting contentment. Or as Jim Carrey put it:"
+     }
+    ]
+   },
+   {
+    "type": "pullout",
+    "runs": [
+     {
+      "t": "“I think everybody should get rich and famous and do everything they ever dreamed of so they can see that that’s not the answer.”",
+      "b": true,
+      "i": true
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "So how do we learn to feel good?",
+      "b": true
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "The default Western view is that feeling good must somehow be earned by adding things to your life. However, it is my direct experience that "
+     },
+     {
+      "t": "feeling good is our default state… when we remove the clenching",
+      "b": true
+     },
+     {
+      "t": "."
+     },
+     {
+      "t": "",
+      "note": "children"
+     }
+    ]
+   },
+   {
+    "type": "img",
+    "src": "img/happiness-ladder-trapdoor-yellow-gold-light-v2-1136.dat",
+    "w": 1136,
+    "h": 757,
+    "alt": "A crayon drawing contrasting climbing towards fame, achievement and wealth with opening an unclenching trapdoor onto a luminous pale-gold pool"
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Letting go of tension raises the ceiling of happiness higher than most would imagine. The experience of deliberately unclenching feels like sliding into a deliciously-toasty Japanese onsen with an expansive view that you can’t help but go ‘"
+     },
+     {
+      "t": "ahhhhhhh",
+      "i": true
+     },
+     {
+      "t": "’."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Dedicate a few hundred hours to the practice and your baseline of happiness becomes not a little higher but, according to serial unclenchers like "
+     },
+     {
+      "t": "Nick Cammarata",
+      "link": "https://x.com/nickcammarata/status/1314778478642823170"
+     },
+     {
+      "t": ", 30–50 times higher. And these unclenched states can become default traits."
+     },
+     {
+      "t": "",
+      "note": "virtues"
+     }
+    ]
+   },
+   {
+    "type": "img",
+    "src": "img/nick-tweet-transparent-900.dat",
+    "w": 900,
+    "h": 214,
+    "alt": "A post by Nick Cammarata about unclenching and happiness"
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "There’s another enormous benefit I’ve noticed: you stop feeling scarcity around feeling good. This is because if you genuinely believe in your ability to relax into a sense of fundamental wellbeing in less than half an hour, then you stop managing the world around you to make you feel a certain way."
+     }
+    ]
+   },
+   {
+    "type": "rule"
+   },
+   {
+    "type": "h2",
+    "runs": [
+     {
+      "t": "II. The Unclenching Loop"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "If you only take away one thing from this essay, let it be this: "
+     },
+     {
+      "t": "unclenching is a trainable skill.",
+      "b": true
+     },
+     {
+      "t": " But perhaps not in the way that you think."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Unclenching is like falling asleep—you cannot "
+     },
+     {
+      "t": "force",
+      "i": true
+     },
+     {
+      "t": " yourself to do it, but you can "
+     },
+     {
+      "t": "create the conditions for it to arise",
+      "b": true
+     },
+     {
+      "t": "."
+     },
+     {
+      "t": "",
+      "note": "load-bearing-tension"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "How do you create these conditions? By sending signals of safety to your nervous system."
+     },
+     {
+      "t": "",
+      "note": "safety-brain-regions"
+     },
+     {
+      "t": "The most effective way to do this that I have found is by running self-guided experiments, I call these "
+     },
+     {
+      "t": "loops",
+      "i": true
+     },
+     {
+      "t": "."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "I offer these practices with a caveat: unclenching is not yet a hard science. But we do need one."
+     },
+     {
+      "t": "",
+      "note": "song"
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "Unclenching is like stretching"
+     }
+    ],
+    "box": true
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Unclenching resembles stretching your hamstrings. Nothing in your anatomy prevents you from touching your toes, yet your body will not allow the range until it trusts you with it.",
+      "b": true
+     }
+    ],
+    "box": true
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "You can try this by exploring your breath, which is an excellent indicator as to how clenched you are moment to moment."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Pay close attention and you may notice a slight clenching on the inhale and softening on the exhale. After a few minutes, the breath often becomes quieter and the exhale easier to release."
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "1. Run Your First Loop"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "In AI, loops optimize a system. In research, loops run the scientific method. Here, the same logic applies to your mental and emotional life.",
+      "b": true
+     }
+    ]
+   },
+   {
+    "type": "img",
+    "src": "img/unclenching-loop-sketch-900.dat",
+    "w": 900,
+    "h": 603,
+    "alt": "The Unclenching Loop: notice where you feel clenched, run an experiment, check whether it unclenched, repeat"
+   },
+   {
+    "type": "detour",
+    "id": "detour-2",
+    "title": "Try the 60-second unclenching loop",
+    "desc": "Five simple steps to notice what unclenching feels like in your body",
+    "info": "OPTIONAL EXPERIMENT (60 seconds)"
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "2. Self-Exploration Mode"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "The core principle can be framed as ‘"
+     },
+     {
+      "t": "cultivating a secure attachment with reality",
+      "i": true
+     },
+     {
+      "t": "’. Or in plain English, helping your nervous system learn that it can be safe to stop clenching."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "My favourite starting point is this:"
+     }
+    ]
+   },
+   {
+    "type": "pullout",
+    "runs": [
+     {
+      "t": "‘Curious attention will dissolve your tension.’",
+      "b": true
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Exploring what it is like to embody the perspectives of curiosity, playfulness or ease and noticing how your system responds is fertile territory for unclenching exploration."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "And as we covered earlier, clenching can also protect us from feelings. If I were to distill the process down to a single question it would be: "
+     },
+     {
+      "t": "‘If you couldn’t feel clenched right now, what emotion would you have to feel?’",
+      "b": true
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "I remember feeling clenched around a big decision I thought I needed to make in a few weeks. I kept going round in circles."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "I stopped trying to ‘solve’ it and turned my attention to my body. What emotion was I resisting? I noticed a tight knot in my lower belly."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "I put on some instrumental music and brought my awareness to the knot."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Almost immediately, my eyes welled up. My lower body began to shake a little and I allowed myself to soften, with my hands gently placed on my belly to invite ease."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "I stayed with my breathing. It felt like my body was processing fear."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "After a couple of minutes, I felt a constriction around my neck, almost like the experience of being strangled — and so reached for a pillow to make loud sounds into."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "The intensity faded and a deeper layer of tenderness emerged. I wasn’t sure what it was connected to, though it felt linked to early childhood."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Sinking into this I felt a wave of relief and a deep sigh, which was a cue that my body was ready to drop into relaxation. I put on some relaxing music and lay there for a while, letting the experience integrate."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Afterwards, the looping thoughts were gone. My mind was clear and the ‘big decision’ now seemed like a non-issue."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Below is an example loop you can run for yourself:",
+      "i": true
+     }
+    ]
+   },
+   {
+    "type": "img",
+    "src": "img/self-exploration-loop-sketch-900.dat",
+    "w": 702,
+    "h": 1100,
+    "alt": "The Self-Exploration Loop: ground the body, scan for clenching, bring curious awareness, and try gentler experiments when the clench is not ready to open"
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "As you clench less, you become more curious and as you become more curious, you clench less",
+      "b": true
+     },
+     {
+      "t": "."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "If you sense there may be an emotion present you can try listening to either the somatic surfing or the reparenting protocol guided sessions in the "
+     },
+     {
+      "t": "unclenching library",
+      "link": "#i-try-a-practice-now"
+     },
+     {
+      "t": ". Or if you prefer a guided journey, I built an app for unclenching anxiety called Stateshift. You can try it on "
+     },
+     {
+      "t": "iPhone",
+      "b": true,
+      "link": "https://apps.apple.com/us/app/stateshift-overcome-anxiety/id6639612800"
+     },
+     {
+      "t": " or "
+     },
+     {
+      "t": "Android",
+      "b": true,
+      "link": "https://play.google.com/store/apps/details?id=com.stateshift.app"
+     },
+     {
+      "t": "."
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "Disclaimer: Some People Should Skip Self-Exploration Mode"
+     }
+    ],
+    "box": true
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Unclenching can bring intense emotions to the surface. If you have a history of trauma, or being in your body doesn’t feel safe, "
+     },
+     {
+      "t": "I strongly recommend starting with support from another person",
+      "b": true
+     },
+     {
+      "t": ", ideally in person with a trained somatic practitioner. They can help you stay grounded if intense feelings arise and make sense of the experience afterwards. You can return to self-exploration when you feel more able to meet what comes up."
+     }
+    ],
+    "box": true
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "3. Unclenching in Human Connection"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Playing the unclenching game both reveals clenches more quickly and makes them easier to soften."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "When I argue with my wife, good intentions and questions of fault become irrelevant if I’m clenched: I know the conversation will end badly. Most arguments amount to two people saying, ‘I’m clenched, and it’s your fault.’"
+     }
+    ]
+   },
+   {
+    "type": "video",
+    "src": "img/fighting-kelly-poster-900.dat",
+    "w": 640,
+    "h": 360,
+    "alt": "A light-hearted animation illustrating conflict while clenched"
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "When I relax my defensive stance, however, the argument often resolves into deeper connection than we had before it began."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Outside active conflict, connection lets us borrow calm from another body. "
+     },
+     {
+      "t": "In one study",
+      "link": "https://academic.oup.com/scan/article/12/10/1574/3980283"
+     },
+     {
+      "t": ", 110 people faced the threat of electric shock. Holding a stranger’s hand offered no clear benefit; holding a familiar person’s hand reduced distress and the brain’s threat response."
+     },
+     {
+      "t": "",
+      "note": "social-baseline"
+     },
+     {
+      "t": "Co-regulation allows us to borrow nervous system safety from another."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "At the most basic level, you can experience this when you hug or cuddle a partner, close friend or even a pet: you will notice yourself "
+     },
+     {
+      "t": "almost instantly",
+      "b": true,
+      "i": true
+     },
+     {
+      "t": " unclench."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "After a tough day, or when I have clenched myself into functional freeze, a few minutes of cuddling with my wife brings me back to myself. This gift is usually more effective than words."
+     }
+    ]
+   },
+   {
+    "type": "detour",
+    "id": "detour-3",
+    "title": "Where to Find Human Connection Loops",
+    "desc": "Ways to practise with another person, in person or online",
+    "info": "CONNECTION PRACTICES"
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "4. Laughter: An Ancient Unclenching Technology"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "A friend of mine says that \""
+     },
+     {
+      "t": "you can tell how much work someone has done on themselves by the depth of their laughter",
+      "b": true,
+      "i": true
+     },
+     {
+      "t": ".\" Anyone can tell the difference between nervous or awkward laughter and a full, hearty belly laugh. The latter has less tension, less clenching, less defending."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Unsurprisingly, laughter involves cycles of clenching and releasing tension in the body. If you think of someone who is taking themselves too seriously, you will probably picture a curmudgeonly man in a tight suit with RCF ("
+     },
+     {
+      "t": "resting clench face",
+      "i": true
+     },
+     {
+      "t": ")."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "By contrast, someone like the Dalai Lama seems moments from laughter. I can’t verify this, but I would bet that his belly ranks among the world’s most unclenched."
+     }
+    ]
+   },
+   {
+    "type": "img",
+    "src": "img/exec-c3bd92b6-78d2-4d62-a575-a26a66b3e4fc-1136.dat",
+    "w": 1136,
+    "h": 568,
+    "alt": "The Dalai Lama laughing, moments from a belly laugh"
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Also, consider stand-up comedy: hundreds of strangers paying one person to trigger involuntary spasms of the diaphragm. My suspicion is that the enormous comedy industry is, among other things, a cultural technology for collective unclenching."
+     },
+     {
+      "t": "",
+      "note": "orgasm"
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "5. Leverage Temperature Change"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Temperature change, often called contrast therapy, efficiently creates the conditions for unclenching."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "In Finland, there are an estimated 2.4 million saunas for 3.28 million dwellings. That's one sauna for every 1.4 homes. ("
+     },
+     {
+      "t": "probably not unrelated that Finland ranked #1 in the ",
+      "i": true
+     },
+     {
+      "t": "World Happiness Report",
+      "i": true,
+      "link": "https://www.worldhappiness.report/news/world-happiness-report-2026-complex-global-picture-of-social-media-and-happiness/"
+     },
+     {
+      "t": " for the ninth consecutive year.",
+      "i": true
+     },
+     {
+      "t": ")"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "The Finns have a word for the steam that rises when water hits the stones: löyly, from an ancient root meaning breath. An old proverb says to behave in the sauna as you would in church. By the third round, your system has a vivid experience of completing an activation cycle. The heat, much like humming, creates vasodilation ("
+     },
+     {
+      "t": "increased blood flow",
+      "i": true
+     },
+     {
+      "t": ") + exertion followed by cooling and a parasympathetic rebound."
+     }
+    ]
+   },
+   {
+    "type": "img",
+    "src": "img/hats-black-and-white-900.dat",
+    "w": 900,
+    "h": 600,
+    "alt": "Black-and-white photograph of sauna hats hanging on a wooden wall"
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "You can amplify the effect by actively unclenching during hot-cold rounds. After a cold round, sit, remain as still as possible, close your eyes, and unclench. The experience can become psychoactive and deeply enjoyable."
+     },
+     {
+      "t": "",
+      "note": "no-sauna"
+     }
+    ]
+   },
+   {
+    "type": "rule"
+   },
+   {
+    "type": "h2",
+    "runs": [
+     {
+      "t": "III. Unclenching Traps"
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "1. The Not Feeling Much Trap"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Many people, particularly here in the Bay Area, navigate the world almost entirely through intellect."
+     },
+     {
+      "t": "",
+      "note": "intellectual-distance"
+     },
+     {
+      "t": "Clenching has become the water they swim in."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "They may not notice the clench because it is their only reference point, and the world pays them well for the abstract thinking that it enables. As Ken Robinson joked, the body becomes a way of getting their head to meetings."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "If you’re in this category, start with the beliefs or rumination loops that create unease, then notice how they arise alongside tension in the body."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Begin with experiments that bring you into your senses and sharpen your sensitivity to anything that happens below the neck."
+     }
+    ]
+   },
+   {
+    "type": "img",
+    "src": "img/bay-area-interoception-single-panel-1136.dat",
+    "w": 1136,
+    "h": 757,
+    "alt": "A founder checks health metrics when asked what he feels in his body"
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "2. The Feeling Too Much Trap"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Increased sensitivity is a superpower that requires an increased capacity to be with the intensity."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "I think of the scene in Man of Steel, where young Clark Kent’s superhuman hearing switches on in the middle of class. It is so overwhelming that he hides in a janitor’s closet, and his mother talks him down through the door: ‘"
+     },
+     {
+      "t": "Focus on my voice. Make the world small.",
+      "i": true
+     },
+     {
+      "t": "’ With time, he learns to be with the high stimulus and realises that it’s a gift."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "On the positive side, this sensitivity may enhance your intuitive decision making and lower your tolerance for bullshit. It may even become harder to stay in a job you hate or a relationship that isn’t working because you feel the cost so acutely."
+     },
+     {
+      "t": "",
+      "note": "overwhelm-patterns"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "The best skill that those on the more sensitive end of the spectrum can cultivate is grounding, which will build nervous system capacity over time. For this, practices like orienting, extended-exhale breathing and non-sleep deep rest (yoga nidra) are all extremely helpful."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Also on a practical note: being in a low-arousal environment (soft surfaces, warm lighting, plants or nature in view) can also make a substantial difference."
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "3. The Emotional Avoidance Trap"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "I mean, I get it. It's scary. It feels like there might be an endless torrent of tears and you don't know who you'll be on the other side."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "But to paraphrase Anaïs Nin, your life will expand or contract in proportion to your courage. And just twenty seconds of courage can go a long way."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "The sequencing is also important, it’s almost always preferable to start with increasing your nervous system capacity with gratitude, joy or pleasure. And then from this resourced place you can begin to turn your attention to the difficult thing."
+     },
+     {
+      "t": "",
+      "note": "amplify-joy-sequencing"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Something I notice is that most people are comfortable expressing either their sadness or anger, but rarely both. And often many people I work with default to sadness (rather than anger) and need to re-learn how to welcome their anger specifically."
+     }
+    ]
+   },
+   {
+    "type": "detour",
+    "id": "detour-4",
+    "title": "A Cheat Sheet for Feeling Anger",
+    "desc": "How to prepare, feel anger safely, and avoid the common failure modes",
+    "info": "PRACTICAL GUIDE"
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "I've spent the last few years exploring emotional territory that I previously wouldn’t have touched with a ten-foot bargepole. Anger, shame, helplessness, terror… and time and time again these deeply contracted places open up into profoundly meaningful experiences where I feel more connected, more integrated, and more fully myself."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Above all, I’d suggest taking it slowly, being gentle, and trusting that you will be brave enough to meet the moment when you’re ready."
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "4. The Stoicism Trap"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "This is one I see often ("
+     },
+     {
+      "t": "and it was me for a long time",
+      "i": true
+     },
+     {
+      "t": "). Aspiring Stoics or long-term meditators, perhaps practicing with vipassana or Stoic self-control training, have figured out a way to witness emotions at arm’s length. This can often lead to peace, but also a state of feeling less aliveness and being triggered by seemingly small things."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "I call this the "
+     },
+     {
+      "t": "Stoicism trap",
+      "i": true
+     },
+     {
+      "t": ". It’s seductive because it feels like an improvement on being trapped in the existential washing machine. Here’s the key difference: mindfully witnessing an emotion is very different to moving towards it with care and compassion."
+     }
+    ]
+   },
+   {
+    "type": "img",
+    "src": "img/stoicism-trap-marble-philosopher-v3-1136.dat",
+    "w": 1136,
+    "h": 570,
+    "alt": "A marble philosopher says I am observing my sadness with equanimity, then embraces a small blue marble figure representing his sadness"
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Imagine how you would treat your son or daughter if they came to you with a big emotion. You wouldn’t (I hope) just passively observe them from a distance. You’d give them a big hug. Well it’s no different with your own internal feelings."
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "5. The Over-Efforting Trap"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "As my friend Michael Ashcroft likes to say, '"
+     },
+     {
+      "t": "The Appropriate Amount of Effort Is Zero",
+      "link": "https://expandingawareness.org/blog/the-appropriate-amount-of-effort-is-zero/"
+     },
+     {
+      "t": "': the act of ‘efforting’ is itself a form of clenching. Trying harder to unclench is therefore a common pitfall."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "There is a chasm-wide distinction between setting a strong intention and over-efforting. At a high level, action can happen naturally, without trying."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Examine your frame of reference. If you approach the practice thinking, ‘I need this to work’ or ‘What’s wrong with me? Why can’t I do this?’, that frame is itself a form of clenching."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "When the body feels safe and relaxed, the clench opens at its own pace. You can create the conditions, but you cannot force the timing. So if the unclenching practice isn’t helping, you might try asking yourself "
+     },
+     {
+      "t": "‘",
+      "i": true
+     },
+     {
+      "t": "how might I create the conditions for the clench to release effortlessly’",
+      "b": true,
+      "i": true
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Applying the achievement-based orientation toward improving ourselves is part of a wider frame that itself unclenches with time."
+     },
+     {
+      "t": "",
+      "note": "optimization-culture"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "If you’re clenched about being clenched (i.e. frustrated at the pain and then frustrated at your frustration), then turn your attention to the resistance of your resistance."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Or as the poet David Whyte says: "
+     },
+     {
+      "t": "‘start close in, don't take the second step or the third, start with the first thing close in, the step you don't want to take.’",
+      "i": true
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "The principle here is that "
+     },
+     {
+      "t": "you cannot force yourself to let go, but you can let go of forcing yourself.",
+      "b": true
+     },
+     {
+      "t": " It just requires humility and the vulnerability inherent in letting go of control."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Just as you wouldn't judge an oak sapling for not being a 300-foot-tall tree, we are all at our own particular vantage points, growing at different paces and on different trajectories."
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "6. The Midwit Grinding Trap"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Yes, clenching hard, white-knuckling your way through life, especially in the beginning of a career, can get a lot done."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "But this is a “midwit” approach to productivity, and it often ends in burnout years later. I’ve worked with dozens of formerly clenched founders and executives. Enjoyment is a far cleaner fuel source to run on, and will take you to far higher levels of excellence in your craft."
+     }
+    ]
+   },
+   {
+    "type": "img",
+    "src": "img/midwit-transparent-900.dat",
+    "w": 900,
+    "h": 536,
+    "alt": "A bell curve meme about clenching harder versus unclenching"
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Changing the source of your motivation usually involves a transition period. You may feel as though you have lost your edge; I liken this to the process of ‘"
+     },
+     {
+      "t": "deschooling",
+      "i": true
+     },
+     {
+      "t": "’."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Deschooling is the decompression period children undergo after leaving mainstream education. They may do little for weeks or months before their curiosity returns. Then they become super-learners, devouring books and starting projects for fun rather than on command."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Unclenching can be a powerful performance enhancer."
+     },
+     {
+      "t": "",
+      "note": "aoa-episode"
+     },
+     {
+      "t": "Take Alysa Liu, whose father poured $1m+ into her career at age 13. The extreme control and regimen helped to mold a teenage prodigy, but came at the cost of her agency, curiosity, pleasure, or any life beyond skating. So at 16 she got tired of being under the clenched grip of her father and quit for two years to travel, study, play, and learn."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Eventually, her curiosity for skating returned. She agreed to come back only on her own terms: no strict control of her food, and a say in the music and choreography. A few years later, in February 2026, she won Olympic gold in Milan at age twenty, joyfully crushing her competition and treating the ice as her canvas."
+     }
+    ]
+   },
+   {
+    "type": "img",
+    "src": "img/alysa-liu-1136.dat",
+    "w": 1136,
+    "h": 757,
+    "alt": "Alysa Liu mid-routine, skating with visible joy"
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "7. The Unclench Everything Trap"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Unclenching has an optimal pace, yet there is often a temptation to force clenches open before they’re ready. I fall into this trap all the time myself."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "In fact, the urge to unclench everything at once itself comes from a tightly clenched place (",
+      "b": true
+     },
+     {
+      "t": "yes, it’s clenches all the way down",
+      "b": true,
+      "i": true
+     },
+     {
+      "t": ").",
+      "b": true
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Patience and titration work wonders: move gradually, leaving time to integrate and recover."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Sure you can force some clenches open with psychedelics or holotropic breathwork, and this might be extraordinarily beneficial because it gives you a glimpse as to what being unclenched can feel like. But without safety, the clench will return once ordinary consciousness resumes."
+     },
+     {
+      "t": "",
+      "note": "effortless"
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "Unclenching Loops Are Non-Linear"
+     }
+    ],
+    "box": true
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "The idea of progressing 1% every day is a myth. Unclenching will not progress in a linear fashion. It more resembles scientific exploration: many routes end in failure before one produces an apparent breakthrough."
+     }
+    ],
+    "box": true
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "You might also go through a phase when you feel extra clenched. This is common and it's generally a result of increased sensitivity."
+     }
+    ],
+    "box": true
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "The environments and people you like to be around may shift too. This can be challenging, especially if it means relationships coming to an end."
+     }
+    ],
+    "box": true
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "This process may feel destabilizing at times. This is normal and also a signal to be gentle with yourself and if possible work in person with a somatic practitioner to support with integration.",
+      "b": true
+     },
+     {
+      "t": "",
+      "note": "soul-descent"
+     }
+    ],
+    "box": true
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Then one day, you will eventually wake up and notice that vibrancy has leaked back into life, along with a sense of background wellbeing that no-one can take from you. Eventually, you may even look forward to the moment that you feel clenched. You’re excited to get to know it, explore it and creatively love the living daylights out of it, because you’ve seen that it inevitably melts into more joy and freedom."
+     }
+    ],
+    "box": true
+   },
+   {
+    "type": "h2",
+    "runs": [
+     {
+      "t": "IV. What Does Progress Look Like?"
+     }
+    ]
+   },
+   {
+    "type": "carousel",
+    "src": "img/level-1-default-mode-900.dat",
+    "w": 900,
+    "h": 521,
+    "id": "carousel-1",
+    "title": "Five levels of unclenching",
+    "tabs": [
+     {
+      "label": "01 Default",
+      "title": "Level 1: Default Mode",
+      "flow": "level-1-0"
+     },
+     {
+      "label": "02 Novice",
+      "title": "Level 2: Unclenching Novice",
+      "flow": "level-1-1"
+     },
+     {
+      "label": "03 Practitioner",
+      "title": "Level 3: Unclenching Practitioner",
+      "flow": "level-1-2"
+     },
+     {
+      "label": "04 Adept",
+      "title": "Level 4: Unclenching Adept",
+      "flow": "level-1-3"
+     },
+     {
+      "label": "05 Master",
+      "title": "Level 5: Unclenching Master",
+      "flow": "level-1-4"
+     }
+    ]
+   },
+   {
+    "type": "rule"
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "1. Your Relationships Have Greater Depth"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Running unclenching loops can make you more approachable and better able to turn arguments into productive conflict."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Why? Because you’re more able to let in the everyday heartbreaks of any meaningful relationship."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "You may even seem more inviting; strangers may start more conversations with you."
+     },
+     {
+      "t": "",
+      "note": "introversion-theory"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Art of Accomplishment founder and executive coach Joe Hudson talks about the Groundbreakers '"
+     },
+     {
+      "t": "facelift",
+      "b": true
+     },
+     {
+      "t": "': after a week participating in their intensive off-menu retreat, participants look as if they've had a facelift because so much tension has been resolved from their default expression."
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "2. Where Did My Inner Critic Go?"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "As an n-of-one, I’ve spent the past decade running versions of unclenching loops, although I did not call them that at the time. My inner critic has shrunk from an abusive roommate who dominated most days to a presence in less than one percent of my lived experience."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "This is hard to describe, but my thinking has softened. Thoughts feel dialled down, as though they are happening in another room that I may choose to enter. Much of the time my experience is more like having a helpful friend offering the occasional idea or suggestion. I once spent 10 days in a dark room because I now very much enjoy my own inner dialogue."
+     },
+     {
+      "t": "",
+      "note": "river-interview"
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "3. You Can Receive Compliments"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "One of the clearest indicators I know of how unclenched someone is, is the extent to which they are able to receive. By receive I mean receive a compliment, receive appreciation or physical touch or pleasure or gratitude. Not only are these reflections of how much you’re able to let go of needing to control, but it creates a virtuous cycle—the more that you’re able to receive joy or gratitude, the more capacity and safety you will feel, and the more you will continue to unclench."
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "4. Increased Agency"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Running unclenching loops creates a "
+     },
+     {
+      "t": "high agency",
+      "link": "https://www.highagency.com/"
+     },
+     {
+      "t": " virtuous cycle, although it takes some agency to run one in the first place "
+     },
+     {
+      "t": "(as opposed to blaming external circumstances)",
+      "i": true
+     },
+     {
+      "t": "."
+     }
+    ]
+   },
+   {
+    "type": "img",
+    "src": "img/how-to-unclench-compound-paths-transparent-900.dat",
+    "w": 900,
+    "h": 604,
+    "alt": "A hand-drawn timeline where the clenched path stays narrow while unclenching branches into many possible paths"
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Specifically, it develops your ability to run the loop, try different experiments and escape local-optimum traps."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Many agency bottlenecks begin as attempts to avoid emotional discomfort, which then trigger further avoidance and low-agency patterns."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "You may also feel a greater sense of integrity in the system. There are fewer internal tensions created by conflicting parts (part of me wants this, another wants that) and as a result decisions come more naturally."
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "5. You Become the Person Your Future Self Would Be Proud Of"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Imagine that at midnight tonight, the universe forks: two identical versions of you wake up tomorrow. They have exactly the same body, memories, relationships, bank balance and circumstances."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "The only difference is that version B of you clenches ten percent less and dedicates time to running unclenching loops. Nothing changes overnight, but with time version B takes on more challenging conversations, is less likely to get stuck in rumination and finds that connection in relationships feels more effortless. Over a year or a decade, the difference compounds."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Version B takes bigger risks, steps into more difficult conversations, and knows there is a default background of ease available in any moment, whatever else is going on. This is the path to becoming the person your future self would be proud of."
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "Unclenching whilst ordering a burrito"
+     }
+    ],
+    "box": true
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "I’ll end with an anecdote. Last Tuesday, I woke up, sat on the edge of my bed, and ran through a few unclenching loops. I remembered the felt sense of a smile, then allowed it to spread through my body."
+     }
+    ],
+    "box": true
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "I decided to get breakfast at Cat \u0026 Cloud, our favourite nearby cafe. I kept running the loop while driving, and the good feelings intensified. By the time I ordered my burrito, tears of joy were streaming down my face, and the server asked if I was okay."
+     }
+    ],
+    "box": true
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "I nodded and waited outside for the burrito in a state of mild rapture, absurdly grateful to be alive in a world where sublime joy and wonder are accessible to anyone at any time."
+     }
+    ],
+    "box": true
+   },
+   {
+    "type": "h2",
+    "runs": [
+     {
+      "t": "THE END"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "p.s. if you made it this far down you’re likely a very good fit for "
+     },
+     {
+      "t": "this live workshop",
+      "link": "#workshop-after-end"
+     },
+     {
+      "t": " I'm running on September 17 ("
+     },
+     {
+      "t": "last year we had to cap at 1000 people",
+      "i": true
+     },
+     {
+      "t": ")."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "p.p.s. keep scrolling down to explore the Unclenching Library and if you found this essay valuable or enjoyable consider forwarding this on to a friend: "
+     },
+     {
+      "t": "howtounclench.com",
+      "link": "https://how-to-unclench.com"
+     }
+    ]
+   },
+   {
+    "type": "h2",
+    "runs": [
+     {
+      "t": "The Unclenching Library"
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "1. Guided Unclenching Practices"
+     }
+    ]
+   },
+   {
+    "type": "h4",
+    "runs": [
+     {
+      "t": "i. Guided Practices to Explore"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Alongside curiosity, four other qualities help with unclenching. The acronym I created for them is "
+     },
+     {
+      "t": "CRISP",
+      "b": true
+     },
+     {
+      "t": ": "
+     },
+     {
+      "t": "Curiosity + Relaxation + Intimacy + Safety + Playfulness.",
+      "b": true
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "It’s important to connect with the felt sensations associated with each word, not just the abstract concept."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "If you’re not quite sure but do notice other sensations, such as tightness around the diaphragm or tingling in your chest, move your awareness to the area with the most sensation or contraction."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Tap or click one of the cards below to try one of the guided practices and experience a micro-unclenching for yourself."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Progressive Muscle Relaxation",
+      "b": true
+     },
+     {
+      "t": " is an excellent starting point and one of my personal go-to practices."
+     },
+     {
+      "t": "",
+      "note": "clench-release"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "The ‘Somatic Surfing’ and ‘Reparenting’ practices are ideal if you can sense there is emotion to feel. NSDR is great if you’re wired + tired. And amplify joy is good to practice anytime."
+     }
+    ]
+   },
+   {
+    "type": "deck",
+    "title": "Guided unclenching practices",
+    "cards": [
+     {
+      "id": "progressive-muscle-relaxation",
+      "title": "PMR",
+      "sub": "Progressive Muscle Relaxation",
+      "flow": "card-progressive-muscle-relaxation"
+     },
+     {
+      "id": "nsdr",
+      "title": "NSDR",
+      "sub": "Non-Sleep Deep Rest",
+      "flow": "card-nsdr"
+     },
+     {
+      "id": "somatic-surfing",
+      "title": "Somatic Surfing",
+      "flow": "card-somatic-surfing"
+     },
+     {
+      "id": "reparenting-protocol",
+      "title": "Reparenting Protocol",
+      "flow": "card-reparenting-protocol"
+     },
+     {
+      "id": "amplify-joy",
+      "title": "Amplify Joy",
+      "flow": "card-amplify-joy"
+     },
+     {
+      "id": "one-tenth-the-effort",
+      "title": "1/10th the Effort",
+      "flow": "card-one-tenth-the-effort"
+     },
+     {
+      "id": "i-am-willing",
+      "title": "\"I Am Willing\"",
+      "flow": "card-i-am-willing"
+     },
+     {
+      "id": "expanding-awareness",
+      "title": "Expanding Awareness",
+      "flow": "card-expanding-awareness"
+     },
+     {
+      "id": "single-breath-hum",
+      "title": "Single-Breath Hum",
+      "flow": "card-single-breath-hum"
+     },
+     {
+      "id": "welcome-everything",
+      "title": "Welcome Everything",
+      "flow": "card-welcome-everything"
+     }
+    ]
+   },
+   {
+    "type": "h4",
+    "runs": [
+     {
+      "t": "ii. Working with Anxiety + Fear"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "One experiment you can run is noticing how similar fear and excitement are (hint: fear is often just clenched excitement). Next time you’re afraid of something, raise your hands above you like you're celebrating and hop up and down on the spot. Exclaim “"
+     },
+     {
+      "t": "I’m excited, I’m excited, I’m excited",
+      "i": true
+     },
+     {
+      "t": ",” five times and notice what happens."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "I’ll add that for many people clenching creates physical anxiety symptoms. If this is you, then consider trying the guided audio journey I created specifically for unclenching anxiety available in the "
+     },
+     {
+      "t": "Stateshift App: ",
+      "b": true
+     },
+     {
+      "t": "iOS",
+      "b": true,
+      "link": "https://apps.apple.com/us/app/stateshift-overcome-anxiety/id6639612800"
+     },
+     {
+      "t": "/",
+      "b": true
+     },
+     {
+      "t": "Android",
+      "b": true,
+      "link": "https://play.google.com/store/apps/details?id=com.stateshift.app"
+     }
+    ]
+   },
+   {
+    "type": "h4",
+    "runs": [
+     {
+      "t": "iii. The Life Changing Magic of Forgiveness Practice"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "When we hold resentment against another or ourselves, this too is a very common protective clench – keeping us at arm’s length from the underlying heartbreak."
+     },
+     {
+      "t": "",
+      "note": "hooponopono"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "There are many ways to approach forgiveness, but in my experience they all begin from a stance of humility. And from there you can explore asking for forgiveness from someone else, offering it to someone else and then perhaps even more challenging: asking for forgiveness from yourself and then to yourself."
+     },
+     {
+      "t": "",
+      "note": "forgive-the-critic"
+     }
+    ]
+   },
+   {
+    "type": "h4",
+    "runs": [
+     {
+      "t": "iv. Keep a log of your experiments"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "I kept track of my experiments in a Google Doc for several months. Here’s an example entry:"
+     }
+    ]
+   },
+   {
+    "type": "li",
+    "runs": [
+     {
+      "t": "Started with “I don’t know” and felt into the "
+     },
+     {
+      "t": "humility",
+      "b": true
+     },
+     {
+      "t": " and with the intention of loving whatever arises."
+     }
+    ],
+    "indent": 1,
+    "marker": "–"
+   },
+   {
+    "type": "li",
+    "runs": [
+     {
+      "t": "Remembered the game is around noticing subtle mental + physical tension, which arises from "
+     },
+     {
+      "t": "the way in which I’m relating",
+      "b": true,
+      "i": true
+     },
+     {
+      "t": " to it"
+     }
+    ],
+    "indent": 1,
+    "marker": "–"
+   },
+   {
+    "type": "li",
+    "runs": [
+     {
+      "t": "Played with the breath going all the way to imperceptible levels and down into the floor"
+     }
+    ],
+    "indent": 1,
+    "marker": "–"
+   },
+   {
+    "type": "li",
+    "runs": [
+     {
+      "t": "Rode the relaxation into state of deep peace, like being underwater at the bottom of a freediving line."
+     }
+    ],
+    "indent": 1,
+    "marker": "–"
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "Music: The Hidden Therapist"
+     }
+    ],
+    "box": true
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "I have guided thousands of people through breathwork journeys and I'd estimate that 40% of the effect comes from the circular breathing and 60% from the music. In psychedelic research, the music is referred to in one research paper as "
+     },
+     {
+      "t": "'The Hidden Therapist'",
+      "link": "https://www.beckleyfoundation.org/wp-content/uploads/2018/02/Kaelen-et-al-2018-The-Hidden-Therapist.pdf"
+     },
+     {
+      "t": "."
+     }
+    ],
+    "box": true
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "\"the nature of the music experience was significantly predictive of reductions in depression 1 week after psilocybin, whereas general drug intensity was not\"",
+      "i": true
+     }
+    ],
+    "box": true
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "In my experience, there are some tracks like '"
+     },
+     {
+      "t": "On the Nature of Daylight",
+      "link": "https://open.spotify.com/track/56oReVXIfUO9xkX7pHmEU0?si=1b73a1f2d468420c"
+     },
+     {
+      "t": "' by Max Richter or "
+     },
+     {
+      "t": "'Experience'",
+      "link": "https://open.spotify.com/track/1BncfTJAWxrsxyT9culBrj?si=a2e000c4dd7042a4"
+     },
+     {
+      "t": " by Ludovico Einaudi that act almost like precision technologies for eliciting grief."
+     }
+    ],
+    "box": true
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Research is sparse, but "
+     },
+     {
+      "t": "some studies",
+      "link": "https://pmc.ncbi.nlm.nih.gov/articles/PMC3726864/"
+     },
+     {
+      "t": " suggest that rare combination of low threat and high arousal, minor tonality and melodic contours resemble cues found in subdued human speech, allowing the body to soften in the presence of strong emotions."
+     },
+     {
+      "t": "",
+      "note": "my-experience"
+     }
+    ],
+    "box": true
+   },
+   {
+    "type": "h4",
+    "runs": [
+     {
+      "t": "vi. Dancing: more effective than SSRIs?"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Related to the music point above, "
+     },
+     {
+      "t": "one meta-analysis",
+      "link": "https://www.bmj.com/content/384/bmj-2023-075847"
+     },
+     {
+      "t": " that looked at five trials and 107 people found that "
+     },
+     {
+      "t": "dancing",
+      "i": true
+     },
+     {
+      "t": " had a significantly higher clinically important benefit for outcomes in depressed patients. In my own experience I would add that in particular free-flowing expressive movement (ecstatic dance, primal movement etc.) are especially effective and ancient unclenching practices."
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "2. Unclenching FAQ"
+     }
+    ]
+   },
+   {
+    "type": "h4",
+    "runs": [
+     {
+      "t": "Q1. Surely you don’t mean ALL suffering?"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "I don’t think we can say exactly where the line is, but I suspect it’s much further than most people realise. I also don’t wish to withdraw compassion from those who are deeply suffering (quite the opposite) but allow me to share a few examples to illustrate:"
+     }
+    ]
+   },
+   {
+    "type": "li",
+    "runs": [
+     {
+      "t": "What about someone starving of hunger, that’s not clenching. Counter-example: monastics would routinely fast for weeks in order to access very refined states of consciousness."
+     }
+    ],
+    "indent": 1,
+    "marker": "–"
+   },
+   {
+    "type": "li",
+    "runs": [
+     {
+      "t": "What about someone who is experiencing physical pain in real time? Look at the BDSM community, where they learn the practice of transmuting intense pain into intensely pleasurable experiences"
+     }
+    ],
+    "indent": 1,
+    "marker": "–"
+   },
+   {
+    "type": "li",
+    "runs": [
+     {
+      "t": "What about someone dying a painful death? I recall being deeply moved by the Vietnamese monk Thích Quảng Đức rotating a string of wooden prayer beads while a colleague emptied the contents of the petrol container over his head. He then struck a match and dropped it on himself. Flames consumed his robes and flesh, and black oily smoke rose from his burning body. Now I can’t pretend to know his internal experience, but as he burned he never moved a muscle, never uttered a sound; his outward composure in sharp contrast to the wailing people around him. After about ten minutes, Duc’s body was consumed by the fire and it eventually toppled backward onto its back."
+     }
+    ],
+    "indent": 1,
+    "marker": "–"
+   },
+   {
+    "type": "img",
+    "src": "img/burning%20monk%202-1136.dat",
+    "w": 814,
+    "h": 590,
+    "alt": "Thích Quảng Đức seated in meditation during his 1963 self-immolation protest in Saigon"
+   },
+   {
+    "type": "h4",
+    "runs": [
+     {
+      "t": "Q2. Is unclenching practice just meditation? Is there a difference?"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "They are clearly related, and there are many others more qualified to answer this than me, but I speculate (building on Mike Johnson’s ideas) that "
+     },
+     {
+      "t": "there is a network of clenches/latches which hold the priors for a ‘",
+      "b": true
+     },
+     {
+      "t": "separate self",
+      "b": true,
+      "i": true
+     },
+     {
+      "t": "’",
+      "b": true
+     },
+     {
+      "t": ", and that various non-dual pointing out methods are specifically calibrated to creating the conditions for these to unclench – which leads to the experience of your spotlight attention relaxing back into awake awareness."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "It could be that the differences between head vs. heart vs. gut awakenings could connect to different latch networks being opened temporarily, and the degree to which the awakening is abiding is the degree to which the latch networks remain open."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "However, I would like to emphasise a few points:"
+     },
+     {
+      "t": "",
+      "note": "peter-mcewen-distinctions"
+     }
+    ]
+   },
+   {
+    "type": "li",
+    "runs": [
+     {
+      "t": "Mike’s vascular-latch model is still theoretical",
+      "b": true
+     },
+     {
+      "t": " and the exact conditions under which these latches can open remains something of a mystery."
+     }
+    ],
+    "indent": 1,
+    "marker": "1."
+   },
+   {
+    "type": "li",
+    "runs": [
+     {
+      "t": "There is an experiential difference between unclenching large muscle groups vs. unclenching vascular latches associated with the sense of self."
+     }
+    ],
+    "indent": 1,
+    "marker": "2."
+   },
+   {
+    "type": "li",
+    "runs": [
+     {
+      "t": "Complete physiological relaxation is not a prerequisite for recognizing "
+     },
+     {
+      "t": "freedom/realization",
+      "b": true
+     },
+     {
+      "t": ". As non-dual teacher "
+     },
+     {
+      "t": "Michael Taft",
+      "link": "https://x.com/OortCloudAtlas/status/2098075399712600154"
+     },
+     {
+      "t": " points out, having an attitude of ‘"
+     },
+     {
+      "t": "I must be fully relaxed to be in awake awareness",
+      "i": true
+     },
+     {
+      "t": "’ isn’t true and can get in the way."
+     }
+    ],
+    "indent": 1,
+    "marker": "3."
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "This being said, the clench-based approach does open up interesting territory for experimentation: for example does improving metabolic health ("
+     },
+     {
+      "t": "through avoiding seed oils",
+      "i": true
+     },
+     {
+      "t": ") or using breathwork practices increase the odds of opening experiences usually associated with deep meditation practice."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "And yes Siddhartha (the Buddha) articulated closely related insights thousands of years ago: providing an unclenching map towards cessation. Here’s how the ideas overlap:"
+     }
+    ]
+   },
+   {
+    "type": "table",
+    "rows": [
+     [
+      [
+       {
+        "t": "Buddhist term",
+        "b": true
+       }
+      ],
+      [
+       {
+        "t": "Unclenching translation",
+        "b": true
+       }
+      ]
+     ],
+     [
+      [
+       {
+        "t": "vedanā",
+        "i": true
+       }
+      ],
+      [
+       {
+        "t": "A pleasant, unpleasant, or neutral feeling appears"
+       }
+      ]
+     ],
+     [
+      [
+       {
+        "t": "tanhā",
+        "i": true
+       }
+      ],
+      [
+       {
+        "t": "Grabby urge to clench towards/away from it"
+       }
+      ]
+     ],
+     [
+      [
+       {
+        "t": "upādāna",
+        "i": true
+       }
+      ],
+      [
+       {
+        "t": "Clenching intensifies (gripping, identifying or managing)"
+       }
+      ]
+     ],
+     [
+      [
+       {
+        "t": "bhava",
+        "i": true
+       }
+      ],
+      [
+       {
+        "t": "clench turns into a way of being and acting"
+       }
+      ]
+     ],
+     [
+      [
+       {
+        "t": "dukkha",
+        "i": true
+       }
+      ],
+      [
+       {
+        "t": "Resulting experience of reduced aliveness and suffering"
+       }
+      ]
+     ],
+     [
+      [
+       {
+        "t": "nirodha",
+        "i": true
+       }
+      ],
+      [
+       {
+        "t": "Happens when the grabby cycle stops being fed"
+       }
+      ]
+     ]
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "If this frame resonates, wonderful! But Pāli terms such as ‘tanhā’ and ‘dukkha’ may be barriers for modern readers and practitioners."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "I agree with Nick that the ancients already solved these problems but that the main messages got lost in translation along the way"
+     },
+     {
+      "t": "",
+      "note": "nick-translations"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Non-dual meditation pointers are superb for identifying ways in which you might not have realised you were clenched."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "For example set a timer for five minutes and ask yourself: \""
+     },
+     {
+      "t": "Who am I when there is no problem to solve?",
+      "i": true
+     },
+     {
+      "t": "\""
+     },
+     {
+      "t": "",
+      "note": "nondual-guides"
+     }
+    ]
+   },
+   {
+    "type": "h4",
+    "runs": [
+     {
+      "t": "Q3. Can unclenching really feel that good?"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "It’s a wild claim that unclenching loops can produce ecstatic, MDMA-like bliss attractor states ("
+     },
+     {
+      "t": "also called jhanas",
+      "i": true
+     },
+     {
+      "t": ") without any external substances."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "The startup "
+     },
+     {
+      "t": "Jhourney",
+      "link": "https://jhourney.io/"
+     },
+     {
+      "t": " has developed their own unclenching curriculum and report 60%+ of students touch into these blissful states during week-long retreats. More important than the peak state is the realization that a deep reservoir of joy is always available, contingent on nothing outside you."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Stephen Zerfas the founder of Jhourney describes the unclenched jhana states as ‘the opposite of a panic attack’ which I think is an excellent description."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "In my own experience I’ve fallen into multi-hour long states of being that are comparable or even more intensely pleasurable than any drug I’ve taken."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Writer Nadia Asparouhova described her experience: “"
+     },
+     {
+      "t": "like an MDMA roll hitting at the exact moment of a bass drop…I listened to the chorus of frogs croaking in the rain at night and felt happy that they were happy",
+      "i": true
+     },
+     {
+      "t": ".”"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "My own experience has been that my ability to access these altered states acts as a wonderful benchmark for seeing how clenched my system is ("
+     },
+     {
+      "t": "or if there's an emotion I'm avoiding",
+      "i": true
+     },
+     {
+      "t": ")."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "There are times when I'm able to drop into jhana within minutes, and other times ("
+     },
+     {
+      "t": "when I'm under-rested or busy",
+      "i": true
+     },
+     {
+      "t": ") when it takes far longer."
+     },
+     {
+      "t": "",
+      "note": "unclenching-log"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Here’s an exchange between Shinzen Young and a student who asked whether his practice was worth the effort."
+     }
+    ]
+   },
+   {
+    "type": "rule"
+   },
+   {
+    "type": "quote",
+    "runs": [
+     {
+      "t": "If I was given the choice of living one more day experiencing life the way I experience it, or "
+     },
+     {
+      "t": "living 20 more years as a wealthy, healthy, celebrity sexual athlete, beloved by everyone",
+      "b": true
+     },
+     {
+      "t": " but not experiencing what I experience (vis a vis enlightenment), "
+     },
+     {
+      "t": "the decision would be a no-brainer",
+      "b": true
+     },
+     {
+      "t": "--"
+     },
+     {
+      "t": "I'll take the one day of enlightened living",
+      "b": true
+     },
+     {
+      "t": ". "
+     },
+     {
+      "t": "IT'S THAT GOOD, DUDE.",
+      "b": true
+     }
+    ]
+   },
+   {
+    "type": "quote",
+    "runs": [
+     {
+      "t": "All the best,"
+     },
+     {
+      "t": "\n"
+     },
+     {
+      "t": "Shinzen"
+     }
+    ]
+   },
+   {
+    "type": "h4",
+    "runs": [
+     {
+      "t": "Q4. Is unclenching just like doing therapy?"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Again, they are related. Skilled somatic therapists can be superb co-pilots in the unclenching process. I’m an advocate of Hakomi, FBR breathwork, Aletheia Internal Family Systems, NARM, and Somatic Experiencing, although finding a practitioner you trust and feel safe with matters far more than choosing the right modality."
+     }
+    ]
+   },
+   {
+    "type": "h4",
+    "runs": [
+     {
+      "t": "Q5. I still don’t understand the downside of clenching."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "When you clench (in small or large ways), you are expending more energy than is strictly necessary. It's a bit like an insurance policy: you're spending extra energy in exchange for greater predictability. As such, you are also narrowing down your options, meaning that you will likely react in knee-jerk ways."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "I notice it in myself: on clenched days my thinking narrows to binaries, and disagreement starts to feel like threat."
+     }
+    ]
+   },
+   {
+    "type": "h4",
+    "runs": [
+     {
+      "t": "Q6. How is clenching related to addiction?"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "What is addiction? Addiction is a "
+     },
+     {
+      "t": "clenched state",
+      "b": true,
+      "i": true
+     },
+     {
+      "t": " where the thing you’re addicted to provides a temporary means of unclenching. For some people this might be heroin, for others sugar or porn, and for others it could even be "
+     },
+     {
+      "t": "thinking itself",
+      "link": "https://deepfix.substack.com/p/youre-probably-addicted-to-thinking"
+     },
+     {
+      "t": "."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Addiction recovery is successful to the degree that it can provide alternative and sustainable means of unclenching ("
+     },
+     {
+      "t": "often community, spiritual connection, and a willingness to integrate disowned parts of one’s history",
+      "i": true
+     },
+     {
+      "t": ")"
+     }
+    ]
+   },
+   {
+    "type": "h4",
+    "runs": [
+     {
+      "t": "Q7. How is clenching related to desire?"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Naval has this famous pithy tweet:"
+     }
+    ]
+   },
+   {
+    "type": "img",
+    "src": "img/naval-tweet-900.dat",
+    "w": 900,
+    "h": 299,
+    "alt": "A post by Naval Ravikant: desire is a contract you make with yourself to be unhappy until you get what you want"
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "I actually think he’s mistaken. "
+     },
+     {
+      "t": "Clenching onto",
+      "b": true,
+      "i": true
+     },
+     {
+      "t": " desire creates the contract of suffering. You can try this for yourself. If you feel desire in your body it "
+     },
+     {
+      "t": "feels like pleasure",
+      "i": true
+     },
+     {
+      "t": ". The less you grab onto it, the more pleasure you feel."
+     }
+    ]
+   },
+   {
+    "type": "h4",
+    "runs": [
+     {
+      "t": "Q8. How is clenching evolutionarily adaptive?"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "If clenching causes suffering, how did it get passed down through hundreds of thousands of years of evolution?"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "As Darwinians are fond of saying: evolution doesn't care about you; it cares about survival. That seems to be what gets coded in. It's a bold claim but Mike believes that our ability to create clenches and latches might be how humans won the evolutionary game:"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "\"I suspect humans won due to our ability to freeze sensations. A frozen sensation can be combined with others (imagination), or distilled \u0026 given to others (language), or held until it becomes true (Active Inference). But in a world of frozen sensations, there is suffering.\"",
+      "i": true
+     }
+    ]
+   },
+   {
+    "type": "h4",
+    "runs": [
+     {
+      "t": "Q9. What about lifting weights, is that clenching?"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Yes, there is an important nuance here. In this essay we’re referring specifically to "
+     },
+     {
+      "t": "vascular smooth-muscle tension",
+      "i": true
+     },
+     {
+      "t": " – which is different from the skeletal muscle activated by say an olympic squat. In fact the best lifters are able to be maximally contracted but yet relatively unclenched."
+     }
+    ]
+   },
+   {
+    "type": "h4",
+    "runs": [
+     {
+      "t": "Q10. Why do I seem to clench more when I’m tired or hungry?"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Amazing question! The answer is connected to something I didn’t have space to get into but is very relevant: our metabolic system and the ‘energy security model’. When we have less available energy in our system, the nervous system becomes more conservative, increasing the likelihood of protective moves (aka clenching)."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Counter-intuitively, being highly unclenched is a metabolically ‘high-energy’ state."
+     },
+     {
+      "t": "",
+      "note": "fasting-ketosis"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "A manageable energy gap results in sympathetic mobilization (fight/flight) adrenaline, alertness and bracing, also known as hyperarousal. A more prolonged shortfall may produce fatigue, numbness or shutdown (hypoarousal). A clench is actually spending energy to remain clenched, but a latch can be sustained at a "
+     },
+     {
+      "t": "metabolic discount",
+      "link": "https://pubmed.ncbi.nlm.nih.gov/16333357/"
+     },
+     {
+      "t": "."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "So sometimes yes, the right approach is to just get some good rest and a protein-rich meal."
+     }
+    ]
+   },
+   {
+    "type": "h4",
+    "runs": [
+     {
+      "t": "Q11. What is the connection between clenching and metabolic health?"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "This is a deep topic, but the TL;DR is that clenching can create something of a metabolic death spiral."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "More clenching → less blood flow → less fuel and oxygen → less capacity to release → more clenching.",
+      "b": true
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "The clench narrows the vessels supplying nearby tissue. Less blood can get through, so the cells receive less oxygen and fuel and clear waste less effectively. That leaves them with less spare energy for the metabolic machinery that restores relaxation."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Mainstream mental health practitioners are rightly starting to pay attention to the role of metabolic health, but very few (if any) factor in the role that clenching plays."
+     }
+    ]
+   },
+   {
+    "type": "h4",
+    "runs": [
+     {
+      "t": "Q12. What is the most efficient way to learn unclenching?"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "I see two main hurdles: getting clear feedback, and staying motivated long enough to learn."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "One surprising answer is freediving, which is where I first learnt unclenching. Freediving, the act of taking a deep breath and swimming underwater, is essentially high stakes unclenching practice."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Depth is the reward you get for being able to unclench your internal musculature (which allows you to equalise and fall deeper). This objective feedback that comes from releasing tension is invaluable."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Then in terms of solving for sustained motivation: I see this working with either a very big stick or a very big carrot. Life will sometimes provide a very big stick ("
+     },
+     {
+      "t": "burnout or a health crisis etc.",
+      "i": true
+     },
+     {
+      "t": ") but the startup Jhourney have created a delicious carrot by promising ‘"
+     },
+     {
+      "t": "Bliss on Demand",
+      "link": "https://time.com/7007856/jhourney-meditation-jhanas-retreat-bliss/"
+     },
+     {
+      "t": "’ in days and combining it with an excellent way of teaching it."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "For most people, life will give you plenty of opportunities to notice where and how you clench. If that is not the case ("
+     },
+     {
+      "t": "perhaps you are living in a monastery",
+      "i": true
+     },
+     {
+      "t": "), I would recommend one of the following: entering a long-term intimate relationship, starting a business or having kids. All three are superb arenas for unclenching training."
+     }
+    ]
+   },
+   {
+    "type": "h4",
+    "runs": [
+     {
+      "t": "Q13. What happens if a technique stops working?"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "This is normal and it's usually not the technique. When a practice is new, novelty does most of the work: you're curious, open, paying real attention. As the novelty fades, you start relating to the same practice in a drier, more mechanical way, and that dryness is itself a subtle clench."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "So before switching to something new, try renewing your curiosity about the thing you already have. Ask what you might be missing in it, or how you could do it with "
+     },
+     {
+      "t": "half the effort",
+      "b": true
+     },
+     {
+      "t": ". Constantly bouncing between techniques is one of the most common ways people stall (I fall into this trap a lot myself)."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "If the clench still doesn’t soften, it may be pointing at something outside the practice: a difficult conversation, a boundary that needs setting, a request for support. Ask what the clench is holding up, and what kind of safety would let it release."
+     }
+    ]
+   },
+   {
+    "type": "h4",
+    "runs": [
+     {
+      "t": "Q14. How do you know when a clench or latch has been released?"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Because we don’t yet have the technology to map latches, it’s not possible to say for sure. However, typically there will be a spontaneous deep breath or sigh, warmth or tingling in the area (indicating blood flow), an emotion moving through (tears, laughter etc.), and generally more sensation where there was previously numbness."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Here’s an example of what this looks like when emotion surfaces from beneath the clench (bodyworker Garry Lineham working on LeAnn Rimes)",
+      "i": true
+     }
+    ]
+   },
+   {
+    "type": "video",
+    "src": "img/latch-release-square-poster-900.dat",
+    "w": 720,
+    "h": 720,
+    "caption": [
+     {
+      "t": "LeAnn Rimes during the session. "
+     },
+     {
+      "t": "Source: TaraBull on X",
+      "link": "https://x.com/TaraBull/status/2038594591751090556"
+     },
+     {
+      "t": "."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "In studies of psychedelic-assisted therapy, researchers observed that those who experienced the biggest lasting shifts had a moment of ‘letting go’ in their sessions. This moment of letting go was, according to this theory, when a latch got released."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "In one 2025 research paper, "
+     },
+     {
+      "t": "Irrmischer et al.",
+      "link": "https://link.springer.com/article/10.1007/s00213-024-06733-3"
+     },
+     {
+      "t": " found that among 83 participants receiving psilocybin-assisted therapy, the ability to \"let go\" ("
+     },
+     {
+      "t": "i.e. unclenching",
+      "i": true
+     },
+     {
+      "t": ") during the session moderated improvements in depression, PTSD, anxiety and neuroticism over three months."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "In another 2019 "
+     },
+     {
+      "t": "paper",
+      "link": "https://experts.umn.edu/en/publications/states-and-traits-related-to-the-quality-and-consequences-of-psyc/"
+     },
+     {
+      "t": ", Russ et al. found that \"surrender\" ("
+     },
+     {
+      "t": "i.e. unclenching",
+      "i": true
+     },
+     {
+      "t": ") at the beginning of a psilocybin experience was the strongest predictor of mystical experience, which in turn predicted long-term positive change."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "In other words, the research subjects noticed a transition in which "
+     },
+     {
+      "t": "arousal can remain high, but their resistance drops.",
+      "b": true
+     }
+    ]
+   },
+   {
+    "type": "h4",
+    "runs": [
+     {
+      "t": "Q15. Do psychedelics have a role to play?"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "I think yes. Some stubborn clenches resist both relentless self-exploration and the sustained presence of another person. In these cases, other tools may help."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "I'm an advocate for using them (preferably with a skilled guide in a safe space), especially early in the journey, because they point to what is possible."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Ketamine, psilocybin or MDMA, each with different risks and benefit profiles, can sometimes untangle deeply rooted clenches, especially alongside attuned bodywork."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "For those reluctant to explore psychedelic drugs, FBR (facilitated breath repatterning), which uses a circular breathing technique, can also be just as potent."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Recent "
+     },
+     {
+      "t": "research",
+      "link": "https://www.nature.com/articles/s41593-025-02069-z"
+     },
+     {
+      "t": " suggests that psychedelics may produce '"
+     },
+     {
+      "t": "biphasic shifts between constrictive and dilatory vascular responses",
+      "i": true
+     },
+     {
+      "t": "' "
+     },
+     {
+      "t": "(returning to the insight that cycling through clenching and unclenching seems to support the opening of latches).",
+      "i": true
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "I spent a long time avoiding ketamine, mostly because of its recreational use, addictive qualities and reputation for being dissociative. But recently, after being able to open a stubborn clench in my lower belly that felt connected to some very early experiences in life, I've changed my mind. The research is also increasingly promising, here’s a "
+     },
+     {
+      "t": "study",
+      "link": "https://www.researchsquare.com/article/rs-10020276/v1"
+     },
+     {
+      "t": " that showed 76% full remission for those with severe burnout using Mindbloom’s at-home ketamine-assisted therapy."
+     },
+     {
+      "t": "",
+      "note": "ketamine-dylan-beynon"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "The obvious disclaimer for MDMA is that it's currently a Schedule I controlled substance and can often be cut with various toxic substances, so please be careful and DYOR."
+     },
+     {
+      "t": "",
+      "note": "fun-fact"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "And with that caveat, as some of the early clinical "
+     },
+     {
+      "t": "trials",
+      "link": "https://www.nature.com/articles/s41591-023-02565-4"
+     },
+     {
+      "t": " have indicated, MDMA, when combined with a skilled guide, has the potential to change lives (the phase 3 trials treated severe PTSD)."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "These substances are "
+     },
+     {
+      "t": "non-specific amplifiers",
+      "i": true
+     },
+     {
+      "t": ". They intensify your inner experience, and you can improve the odds of a beneficial outcome by:"
+     }
+    ]
+   },
+   {
+    "type": "li",
+    "runs": [
+     {
+      "t": "creating a set and setting conducive to unclenching "
+     },
+     {
+      "t": "(low stimulus, comfortable, choosing a good ",
+      "i": true
+     },
+     {
+      "t": "playlist",
+      "i": true,
+      "link": "https://open.spotify.com/playlist/1EGHQTvGl1fV4RZqJNvc3P?si=85bf6d5fbf1341ab"
+     },
+     {
+      "t": " is essential)",
+      "i": true
+     }
+    ],
+    "indent": 1,
+    "marker": "1."
+   },
+   {
+    "type": "li",
+    "runs": [
+     {
+      "t": "working alongside a skilled practitioner whom you deeply trust to witness and hold you through some potentially challenging and intense places"
+     }
+    ],
+    "indent": 1,
+    "marker": "2."
+   },
+   {
+    "type": "li",
+    "runs": [
+     {
+      "t": "clarifying your intention: perhaps it’s to run your own version of the unclenching loop, applying the same "
+     },
+     {
+      "t": "C.R.I.S.P. attention",
+      "b": true
+     },
+     {
+      "t": " or something more personal"
+     }
+    ],
+    "indent": 1,
+    "marker": "3."
+   },
+   {
+    "type": "li",
+    "runs": [
+     {
+      "t": "setting aside spaciousness for integration following the experience."
+     },
+     {
+      "t": "",
+      "note": "go-deeper"
+     }
+    ],
+    "indent": 1,
+    "marker": "4."
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Finally, I’ll mention that you can run unclenching loops and eventually end up in states of consciousness that feel as if you’ve taken a large dose of psychedelics.",
+      "i": true
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "3. Unclenching in Two Movie Scenes"
+     }
+    ]
+   },
+   {
+    "type": "h4",
+    "runs": [
+     {
+      "t": "i. Moana turning towards Te Kā"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "In one of the greatest Disney scenes of all time, Moana applies courageous curiosity towards the lava monster Te Kā, allowing it to soften and reveal the generative life force beneath."
+     }
+    ]
+   },
+   {
+    "type": "video",
+    "src": "img/moana-poster-clean-900.dat",
+    "w": 900,
+    "h": 507,
+    "alt": "Moana walking towards the lava monster Te Kā across the parted sea",
+    "title": "How Moana Saved Te Kā"
+   },
+   {
+    "type": "h4",
+    "runs": [
+     {
+      "t": "ii. Will opening up in Good Will Hunting"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "This is a masterclass in unclenching in connection: Sean stays connected with Will until Will opens up and he makes contact with the grief beneath it. Beautiful cinema."
+     }
+    ]
+   },
+   {
+    "type": "video",
+    "src": "img/good-will-hunting-poster-900.dat",
+    "w": 900,
+    "h": 506,
+    "alt": "Sean holding Will as he breaks down in Good Will Hunting",
+    "title": "the Good Will Hunting scene"
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "4. Origins + Possible Mechanisms"
+     }
+    ]
+   },
+   {
+    "type": "h4",
+    "runs": [
+     {
+      "t": "i. A Brief Intellectual History of Unclenching"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Wind the clock back to 500 BCE and Siddhartha Gautama ("
+     },
+     {
+      "t": "aka the Buddha",
+      "i": true
+     },
+     {
+      "t": ") figured out unclenching. In fact, he called it the Second Noble Truth: that clenching ("
+     },
+     {
+      "t": "tanhā",
+      "i": true
+     },
+     {
+      "t": " in his language) is the root of suffering ("
+     },
+     {
+      "t": "dukkha",
+      "i": true
+     },
+     {
+      "t": ")."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Thousands of years later, in the nineteenth century, psychotherapists pioneered what we now loosely call ‘somatic work’."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Wilhelm Reich argued that chronic psychological defences show up as ‘character armour’: rigid personality patterns. He used breathwork, direct manipulation, and emotional release to dissolve it."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Soon after, his student Alexander Lowen mapped chronic muscular holding patterns into the ‘five character structures’: five clenching styles the body learns, often early in life, to defend against feeling unsafe or unwelcome."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Then, unfortunately, the field of psychotherapy took a turn away from the body and moved more into the realm of 'talk therapy', which can be a helpful first step but, in my experience, rarely addresses the root cause of suffering."
+     },
+     {
+      "t": "",
+      "note": "john-sarno"
+     },
+     {
+      "t": "It's common to hear of someone going to therapy for a decade without any significant breakthroughs or shifts in their life."
+     }
+    ]
+   },
+   {
+    "type": "tnode",
+    "node": {
+     "time": "c. 5th century BCE",
+     "name": "Siddhartha",
+     "src": "img/buddha-200.dat",
+     "w": 200,
+     "h": 200,
+     "text": "Early Buddhist teaching links craving and attachment with the arising of suffering."
+    }
+   },
+   {
+    "type": "tnode",
+    "node": {
+     "time": "1920s–1930s",
+     "name": "Edmund Jacobson",
+     "src": "img/edmund-jacobson-200.dat",
+     "w": 200,
+     "h": 200,
+     "text": "Progressive relaxation makes unnecessary muscular tension something a person can notice and deliberately release."
+    }
+   },
+   {
+    "type": "tnode",
+    "node": {
+     "time": "1933",
+     "name": "Wilhelm Reich",
+     "src": "img/wilhelm-reich-200.dat",
+     "w": 200,
+     "h": 200,
+     "text": "Character Analysis describes defensive patterns that can be expressed through chronic muscular holding."
+    }
+   },
+   {
+    "type": "tnode",
+    "node": {
+     "time": "1950s onward",
+     "name": "Alexander Lowen",
+     "src": "img/alexander-lowen-200.dat",
+     "w": 200,
+     "h": 200,
+     "text": "Bioenergetic Analysis develops a body-oriented approach to chronic tension, movement and emotional expression."
+    }
+   },
+   {
+    "type": "tnode",
+    "node": {
+     "time": "1997",
+     "name": "Peter Levine",
+     "src": "img/peter-levine-200.dat",
+     "w": 200,
+     "h": 200,
+     "text": "Waking the Tiger reframes trauma as incomplete survival responses held in the body, released gradually through Somatic Experiencing."
+    }
+   },
+   {
+    "type": "tnode",
+    "node": {
+     "time": "2023",
+     "name": "Michael Edward Johnson",
+     "src": "img/michael-edward-johnson-200.dat",
+     "w": 200,
+     "h": 200,
+     "text": "Johnson proposes that vascular smooth-muscle dynamics may participate in memory, prediction and persistent bodily tension."
+    }
+   },
+   {
+    "type": "h4",
+    "runs": [
+     {
+      "t": "ii. How the Body Might Keep the Score"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Towards a Biological Mechanism for How Trauma is Stored in the Body"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Neuroscientists have recently pushed back against the idea, popularized by Bessel van der Kolk, that the body keeps the score (one article was subtly "
+     },
+     {
+      "t": "titled",
+      "link": "https://josepheverettwil.substack.com/p/the-body-keeps-the-score-is-bullshit"
+     },
+     {
+      "t": ": '"
+     },
+     {
+      "t": "The Body Keeps the Score Is Bullshit",
+      "i": true
+     },
+     {
+      "t": "')."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Neuroscientists such as Lisa Feldman Barrett argue that everything, including trauma, is in our heads. "
+     },
+     {
+      "t": "Barrett argues",
+      "link": "https://bigthink.com/neuropsych/body-keeps-score-trauma/"
+     },
+     {
+      "t": " that actually “the brain keeps the score”, essentially dismissing the idea that trauma somehow lives in the body."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Many of these critiques are valid: as of today, there is no established bodily mechanism for storing trauma."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Here's a "
+     },
+     {
+      "t": "quote",
+      "link": "https://youtu.be/tpntW9Tte4M?si=Pd6HIhbOi5bOrPyL\u0026t=180"
+     },
+     {
+      "t": " from Professor Andrew Huberman:"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "“The operational definition of trauma is that some fear took place and somehow gets embedded or activated in our nervous system and shows up at times when it’s maladaptive.”",
+      "i": true
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Note that he says "
+     },
+     {
+      "t": "somehow",
+      "b": true,
+      "i": true
+     },
+     {
+      "t": " it gets embedded or activated in our nervous system."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "To see why this gap matters, go back to the early 1800s."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "In that era, physicians knew that diseases spread, but they didn’t understand how or why. They saw fevers sweep through towns. They watched infections spread from patient to patient. But they couldn’t see what was causing them."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "So their best theories were guesses: maybe it was bad air, moral weakness or an imbalance in the body’s humors. Some observers, like the physician John Snow in the early 1850s, suspected invisible agents, but no one had actually seen them."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "And crucially, microscopes and laboratory methods were not yet good enough to establish that specific bacteria caused particular diseases. Then, in the late nineteenth century, there was a shift that changed the course of humanity."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Improvements in microscopy, staining and culturing made microbes visible and testable. In the 1870s and 1880s, Robert Koch developed methods for linking specific bacteria to particular diseases. Once these pathogens could be identified, researchers had a precise target for prevention and, eventually, treatment."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Once the invisible became visible, the entire field transformed. Right now, in mid-2026, I wonder if we might be on the cusp of a similar breakthrough in the science of trauma."
+     }
+    ]
+   },
+   {
+    "type": "rule"
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Mike Johnson",
+      "link": "https://opentheory.net/contact/"
+     },
+     {
+      "t": " is a soft-spoken savant. A renegade philosopher and neuroscientist operating outside of academia, he is best known for his theories on '"
+     },
+     {
+      "t": "neural annealing",
+      "link": "https://opentheory.net/2019/11/neural-annealing-toward-a-neural-theory-of-everything/"
+     },
+     {
+      "t": "', the '"
+     },
+     {
+      "t": "symmetry of valence",
+      "link": "https://opentheory.net/2021/07/a-primer-on-the-symmetry-theory-of-valence/"
+     },
+     {
+      "t": "' and, more recently, what is in my view his most ambitious theory: '"
+     },
+     {
+      "t": "vasocomputation",
+      "link": "https://opentheory.net/2023/07/principles-of-vasocomputation-a-unification-of-buddhist-phenomenology-active-inference-and-physical-reflex-part-i/"
+     },
+     {
+      "t": "'."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "If those terms are unfamiliar, don’t worry. What matters here is how they relate to the unclenching hypothesis.",
+      "i": true
+     }
+    ]
+   },
+   {
+    "type": "meta",
+    "runs": [
+     {
+      "t": "Podcast episode (Spotify, not on the device): Meet the Man Reimagining Neuroscience: Michael Edward Johnson"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Mike’s theory is that vascular tension acts as a special type of memory, which allows the brain and nervous system to store predictions about the world (known as "
+     },
+     {
+      "t": "priors",
+      "i": true
+     },
+     {
+      "t": ")."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Everyone was taught in school that the vascular system is just “plumbing for blood”: tubes that transport nutrients and waste."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Mike’s theory suggests this misses the vast majority of what the system does: the vascular system adaptively shifts tension to help neurons compute. In other words, our vascular system is like a giant biological computer, where a single sustained thought is a pattern of vascular tension."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "For the trauma story, the key property of these vascular clenches is the ‘latch-bridge mechanism’."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "In simple terms, "
+     },
+     {
+      "t": "a latch creates a semi-permanent clench",
+      "b": true
+     },
+     {
+      "t": ", which deprives neurons of blood and further prevents updates. In experience, this becomes a fundamental prediction through which we see the world ("
+     },
+     {
+      "t": "Scott Alexander calls this a ",
+      "i": true
+     },
+     {
+      "t": "trapped prior",
+      "i": true,
+      "link": "https://www.astralcodexten.com/p/trapped-priors-as-a-basic-problem?hide_intro_popup=true"
+     },
+     {
+      "t": "; Sasha Chapin calls it '",
+      "i": true
+     },
+     {
+      "t": "Gnar",
+      "i": true,
+      "link": "https://sashachapin.substack.com/p/theres-trauma-and-then-theres-gnar"
+     },
+     {
+      "t": "'",
+      "i": true
+     },
+     {
+      "t": ")."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "A recent study published in Nature appears to support the idea that psychedelics, and in particular serotonin, have powerful vasoactive effects, lending support to the idea that at least some of the benefits of psychedelic-assisted therapy are related to their ability to support unclenching."
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "The Latch Pod"
+     }
+    ],
+    "box": true
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "One of Mike's ideas that I'm obsessed with is his dream of building a "
+     },
+     {
+      "t": "latch pod",
+      "link": "https://opentheory.net/2026/08/compilable-wishes/"
+     },
+     {
+      "t": ". This futuristic device would be able to scan your entire body (much like the "
+     },
+     {
+      "t": "Midjourney ultrasound",
+      "link": "https://x.com/midjourney/status/2067422898407837797?s=20"
+     },
+     {
+      "t": ") to create a latch map as a diagnostic for how clenched the person is."
+     }
+    ],
+    "box": true
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "The pod would then use tFUS or another mechanism to help the outermost layer of latches soften and open."
+     }
+    ],
+    "box": true
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "At one level, opening these latches might resemble processing and integrating trauma, as may happen in psychedelic-assisted therapy. At another, depending on a person’s capacity, releasing deeper latches might loosen the priors associated with the self and create something resembling classical Buddhist enlightenment."
+     }
+    ],
+    "box": true
+   },
+   {
+    "type": "img",
+    "box": true,
+    "src": "img/share-v21-860.dat",
+    "w": 860,
+    "h": 452,
+    "caption": [
+     {
+      "t": "An imagined Latchpod from 2126."
+     }
+    ],
+    "alt": "A ceramic Latchpod with a transparent immersion chamber and integrated headset"
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Let’s play out how this future could unfold and what it might mean:",
+      "b": true
+     }
+    ],
+    "box": true
+   },
+   {
+    "type": "li",
+    "runs": [
+     {
+      "t": "There is a Latch Research Institute and we’re able to use fMRI + contrast or elastography to successfully identify latched areas."
+     }
+    ],
+    "box": true,
+    "indent": 1,
+    "marker": "–"
+   },
+   {
+    "type": "li",
+    "runs": [
+     {
+      "t": "From there, we could A/B test somatic modalities to determine which actually help."
+     }
+    ],
+    "box": true,
+    "indent": 1,
+    "marker": "–"
+   },
+   {
+    "type": "li",
+    "runs": [
+     {
+      "t": "We’re able to see which chronic and untreatable diseases are downstream of latch formation."
+     }
+    ],
+    "box": true,
+    "indent": 1,
+    "marker": "–"
+   },
+   {
+    "type": "li",
+    "runs": [
+     {
+      "t": "We’re able to test the conditions under which latches naturally open up and remain open (a lot of it seems to be related to a sense of loving presence that the client/practitioner has). My guess is that Hakomi, NARM and certain forms of breathwork are extremely promising here, but we would be able to confirm this with data."
+     }
+    ],
+    "box": true,
+    "indent": 1,
+    "marker": "–"
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "5. Speculation Corner"
+     }
+    ]
+   },
+   {
+    "type": "h4",
+    "runs": [
+     {
+      "t": "i. Somatic Luck Theory"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "I have a working theory that unclenching makes you measurably luckier. Here, ‘luck’ combines three factors that unclenching may influence:"
+     }
+    ]
+   },
+   {
+    "type": "li",
+    "runs": [
+     {
+      "t": "Increased Tolerance for Uncertainty",
+      "b": true
+     },
+     {
+      "t": ": Less contraction creates a sense of inherent safety in the world, which expands your sense of the ‘adjacent possible’, increasing your capacity to sit with ambiguity and giving novel connections more time to emerge → thus reducing the odds of picking a low-risk default path."
+     }
+    ],
+    "indent": 1,
+    "marker": "1."
+   },
+   {
+    "type": "li",
+    "runs": [
+     {
+      "t": "Attract High-Integrity Collaborators:",
+      "b": true
+     },
+     {
+      "t": " Others track the reduced bracing and receptive nervous system state, which signals trust and connection (via micro-expressions, low facial tension and HRV coherence). This leads to more generous assumptions about others' motives, which in turn lowers defensiveness and boosts opportunities."
+     }
+    ],
+    "indent": 1,
+    "marker": "2."
+   },
+   {
+    "type": "img",
+    "src": "img/somatic-luck-tweet-900.dat",
+    "w": 900,
+    "h": 350,
+    "alt": "Nick Cammarata: humans are animals that look for humans with low facial tension and try to give them what they want. low facial tension might be the closest thing we have to a skeleton key to the world"
+   },
+   {
+    "type": "li",
+    "runs": [
+     {
+      "t": "Repeatedly Uncanny Decision-Making",
+      "b": true
+     },
+     {
+      "t": ": Individuals holding less tension will naturally gravitate towards choices that aren’t driven by subconscious desires rooted in emotional avoidance. Instead, they tend towards actions with a higher payoff due to state-dependent intuition."
+     }
+    ],
+    "indent": 1,
+    "marker": "1."
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "In short, less tension may clear perception, improve decisions, and make life appear to bend luck in your favour."
+     }
+    ]
+   },
+   {
+    "type": "h4",
+    "runs": [
+     {
+      "t": "ii. The Four Clenched Horsemen"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "There are four so-called 'Horsemen' of major degenerative diseases – the four biggest killers on the planet – and all of them are downstream of inflammation in the body."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "“Although there may never be such a single path, mounting evidence suggests a common underlying cause of major degenerative diseases. The four horsemen of the medical apocalypse — coronary artery disease, diabetes, cancer, and Alzheimer's — may be riding the same steed: inflammation.”",
+      "i": true
+     },
+     {
+      "t": " — "
+     },
+     {
+      "t": "Harvard Health Publishing",
+      "link": "https://www.health.harvard.edu/healthy-aging-and-longevity/inflammation-a-unifying-theory-of-disease"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "What's fascinating is that there are clear theoretical "
+     },
+     {
+      "t": "mechanisms",
+      "link": "https://x.com/jonnym1ller/status/2073225895306019311/photo/2"
+     },
+     {
+      "t": " for how clenching and latches would create the conditions for inflammation, and therefore perhaps be an upstream root cause for the leading causes of death among humans."
+     }
+    ]
+   },
+   {
+    "type": "img",
+    "src": "img/Screenshot%202026-08-25%20at%2010.23.08-1136.dat",
+    "w": 1136,
+    "h": 823,
+    "alt": "A post by Michael Edward Johnson describing latches as bioelectric pocket universes and possible seeds of disease"
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Research has found associations between adverse childhood experiences ("
+     },
+     {
+      "t": "i.e. latch-generating trauma",
+      "i": true
+     },
+     {
+      "t": ") and a higher risk of certain cancers later in life. For example, a "
+     },
+     {
+      "t": "study",
+      "link": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9945708/"
+     },
+     {
+      "t": " of 1.2 million people found higher breast and cervical cancer incidence among young women exposed to high childhood adversity, but no clear association with overall cancer incidence in men."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "This is highly speculative. But needless to say if there were even a one-percent chance that vascular latches help sow the seeds of four leading causes of death — cancer, diabetes, heart disease and Alzheimer’s"
+     },
+     {
+      "t": " –",
+      "i": true
+     },
+     {
+      "t": " the hypothesis would deserve rigorous study, which to my knowledge no-one is yet doing."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "It may also be the case that GLP-1s like Ozempic have "
+     },
+     {
+      "t": "effects on the smooth muscle tissue",
+      "link": "https://x.com/johnsonmxe/status/1852268950442422650"
+     },
+     {
+      "t": " "
+     },
+     {
+      "t": "(could this be related to the reported loss of sex-drive and addictive tendencies)",
+      "i": true
+     }
+    ]
+   },
+   {
+    "type": "h4",
+    "runs": [
+     {
+      "t": "iii. The Potential Role of Bioelectricity"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Dr. Michael Levin might be the most interesting scientist of our generation. Among many things his lab has shown that bioelectricity is used to send signals within organisms and help them maintain coherence. And recently it has been demonstrated that all living cells "
+     },
+     {
+      "t": "emit small amounts of light",
+      "link": "https://www.nature.com/articles/d41586-026-02311-z?utm_source=x\u0026utm_medium=social\u0026utm_campaign=nature\u0026linkId=62974156"
+     },
+     {
+      "t": " ("
+     },
+     {
+      "t": "biophotons",
+      "i": true
+     },
+     {
+      "t": "). His "
+     },
+     {
+      "t": "peer-reviewed paper",
+      "link": "https://x.com/drmichaellevin/status/2097681695856058801"
+     },
+     {
+      "t": " on platonic space picked up 1.3M views on X ("
+     },
+     {
+      "t": "it’s rare for scientific papers to go viral",
+      "i": true
+     },
+     {
+      "t": ")."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Levin’s "
+     },
+     {
+      "t": "research suggests",
+      "link": "https://aeon.co/essays/how-to-understand-cells-tissues-and-organisms-as-agents-with-agendas"
+     },
+     {
+      "t": " something wild: that agency, the capacity to sense, decide, and act, isn’t exclusive to humans, or even to brains. Cells and tissues exhibit a kind of decentralized intelligence."
+     }
+    ]
+   },
+   {
+    "type": "quote",
+    "runs": [
+     {
+      "t": "“Agents can combine into networks, scaling their tiny, local goals into more grandiose ones belonging to a larger, unified self.” — Dr. Michael Levin",
+      "i": true
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "This is astonishing. There may quite literally be "
+     },
+     {
+      "t": "something it is like",
+      "i": true
+     },
+     {
+      "t": " to be a lung cell."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Levin’s team has also "
+     },
+     {
+      "t": "shown that cancer cells",
+      "link": "https://pubmed.ncbi.nlm.nih.gov/33961843/"
+     },
+     {
+      "t": " are often electrically disconnected from the body’s bioelectric field, visible via fluorescent voltage-sensitive dyes."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "In this light, cancer isn’t just uncontrolled growth: "
+     },
+     {
+      "t": "it’s a kind of cellular ",
+      "b": true
+     },
+     {
+      "t": "dissociation",
+      "b": true,
+      "i": true
+     },
+     {
+      "t": ". A forgetting of the larger coherence. A soloist who’s lost the key."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "What makes this story even more compelling is that your body is awash in bioelectric gradients."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "These voltage patterns are foundational to healing, tissue regeneration, and even embryonic development "
+     },
+     {
+      "t": "(possibly also disrupted by high EMF environments).",
+      "i": true
+     },
+     {
+      "t": " Your cells aren’t only responding to chemical cues: they’re "
+     },
+     {
+      "t": "listening",
+      "i": true
+     },
+     {
+      "t": " to bioelectric signals."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "And Levin is attempting to decode this language: to read the score that cells use to know who they are, where they belong, and what song they should be singing."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "What we call “love” (or “safety”) may "
+     },
+     {
+      "t": "literally",
+      "i": true
+     },
+     {
+      "t": " be a bioelectric signal. The heart produces the body’s strongest rhythmic bioelectromagnetic signal. At the body surface, its electrical signal is typically tens of times larger than the brain’s. When coherent, it radiates in rhythmic waves through tissue and space."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "I speculate that the practice of loving kindness ("
+     },
+     {
+      "t": "what Buddhists call \"metta\"",
+      "i": true
+     },
+     {
+      "t": ") might be able to up-regulate coherence in living organisms, which in turn creates the conditions for the latches to open and for the cells to reconnect with the broader bioelectric field."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "Could loving presence send a signal that helps "
+     },
+     {
+      "t": "latched tissue",
+      "link": "https://x.com/jonnym1ller/status/1891573463346970752"
+     },
+     {
+      "t": " loosen and restore healthier patterns?"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "I don’t know. But again these questions seem worth exploring and advances in AI may soon (if not already) make them scientifically testable."
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "runs": [
+     {
+      "t": "Acknowledgements"
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "runs": [
+     {
+      "t": "A huge thank you to George Mack, Paul Millerd, Melody Song, Alex Olshonsky, Mike Johnson, Tom Morgan, Oshan Jarrow, William Fitzpatrick, Brandon Beery, Aaron Nesmith-Beck, Timour Kosters, Peter McEwen and Benjamin James for reading various drafts of this essay and generously sharing feedback.",
+      "i": true
+     }
+    ]
+   }
+  ]
+ },
+ "notes": {
+  "amplify-joy-sequencing": [
+   {
+    "t": "The ‘amplify joy guided’ practice in the library is a great starting point for this, as is traditional ‘metta’ practice."
+   }
+  ],
+  "anxiety-ango": [
+   {
+    "t": "The word anxiety derives from the Latin verb '"
+   },
+   {
+    "t": "ango",
+    "i": true
+   },
+   {
+    "t": "', quite literally meaning ‘"
+   },
+   {
+    "t": "to constrict’",
+    "i": true
+   },
+   {
+    "t": ". Cicero characterized it as a ‘constricting disorder’."
+   }
+  ],
+  "aoa-episode": [
+   {
+    "t": "For those who are still skeptical, I get it, and there's a great podcast "
+   },
+   {
+    "t": "episode",
+    "link": "https://open.spotify.com/episode/2Zx6DIqC1o9ftXiBJjRlov?si=667ee268b9104037"
+   },
+   {
+    "t": " called 'Enjoy Over Manage' with Joe Hudson and Brett Kistler where they share many more concrete examples for how optimizing for enjoyment (i.e. unclenching) counter-intuitively leads to better outcomes and performance."
+   }
+  ],
+  "children": [
+   {
+    "t": "I believe one of the reasons we respond so strongly to children is that we recognise their emotional freedom and absence of clenching"
+   }
+  ],
+  "clench-release": [
+   {
+    "t": "It’s a counterintuitive principle: intensifying a clench and cycling through clench and release seems more effective than sending a single ‘release’ signal."
+   }
+  ],
+  "connection-coaches": [
+   {
+    "t": "There are some executive coaches (unclenching co-pilots) out there who can guide and design unclenching loops with you (I’ve seen "
+   },
+   {
+    "t": "Sasha Chapin",
+    "link": "https://substack.com/@sashachapin"
+   },
+   {
+    "t": ", Stephen Zerfas, "
+   },
+   {
+    "t": "Alex Olshonsky",
+    "link": "https://www.alexolshonsky.com/"
+   },
+   {
+    "t": " and "
+   },
+   {
+    "t": "Derek Haswell",
+    "link": "https://www.derekhaswell.com/"
+   },
+   {
+    "t": " do this work first-hand)."
+   }
+  ],
+  "connection-practices": [
+   {
+    "t": "Some that I have experienced and wholeheartedly recommend include Daniel Thorson's "
+   },
+   {
+    "t": "Arc Network",
+    "link": "https://www.arcnetwork.is/"
+   },
+   {
+    "t": ", Joe Hudson's "
+   },
+   {
+    "t": "Connection Course",
+    "link": "https://www.artofaccomplishment.com/course/the-connection-course"
+   },
+   {
+    "t": ", Pranab's "
+   },
+   {
+    "t": "Attn Co-pilot",
+    "link": "https://attncopilot.com/"
+   },
+   {
+    "t": " at work and the relational dojo practice that I co-created as part of the Nervous System Mastery cohort experience."
+   }
+  ],
+  "effortless": [
+   {
+    "t": "The longer I spend on my own unclenching journey, the more I prefer gentler, more effortless approaches."
+   }
+  ],
+  "fasting-ketosis": [
+   {
+    "t": "I suspect fasting has a role in initiatory experiences because when you fast you activate ketosis which is a cleaner fuel for the metabolic system to run on"
+   }
+  ],
+  "forgive-the-critic": [
+   {
+    "t": "Watch for an inner critic showing up mid-practice ("
+   },
+   {
+    "t": "you're not even doing this right",
+    "i": true
+   },
+   {
+    "t": ") and forgive that too ;)"
+   }
+  ],
+  "fun-fact": [
+   {
+    "t": "Fun fact:",
+    "b": true
+   },
+   {
+    "t": " my wife and I did a guided MDMA journey together back in 2022, at the end of which she decided that she did want to have kids ("
+   },
+   {
+    "t": "having previously not wanted to go down the parenthood path",
+    "i": true
+   },
+   {
+    "t": "), and we now have a beautiful five-month-old daughter."
+   }
+  ],
+  "go-deeper": [
+   {
+    "t": "Go Deeper:",
+    "b": true
+   },
+   {
+    "t": " Listen to my conversation with "
+   },
+   {
+    "t": "Marcela Ot'alora",
+    "link": "https://open.spotify.com/episode/3qk0kXmA8J5qMIRUXwDguy?si=ef7ff3a15f8b4998"
+   },
+   {
+    "t": ", the principal investigator during the MAPS trials, on the value of preparation and integration for MDMA-assisted therapy."
+   }
+  ],
+  "grief-stages": [
+   {
+    "t": "I believe the first four stages of grief (denial, anger, bargaining and depression) are just four ways that we clench against the intensity of grief."
+   }
+  ],
+  "hooponopono": [
+   {
+    "t": "One practice that I appreciate is the traditional Hawaiian practice called ‘Hoʻoponopono’."
+   }
+  ],
+  "huxley-mescaline": [
+   {
+    "t": "If you’re curious what it’s like to increase the uncertainty aperture, read Aldous Huxley’s doors of perception in which he took four-tenths of a gram of mescaline."
+   }
+  ],
+  "intellectual-distance": [
+   {
+    "t": "a left-hemispheric perspective, as Iain McGilchrist would say",
+    "i": true
+   }
+  ],
+  "introversion-theory": [
+   {
+    "t": "I have a theory that many introverts are clenched extroverts in disguise. Many of us grew up learning that books were safer than people."
+   }
+  ],
+  "john-sarno": [
+   {
+    "t": "the professor and physiatrist John Sarno, author of ‘Healing Back Pain’ is a notable exception"
+   }
+  ],
+  "ketamine-dylan-beynon": [
+   {
+    "t": "listen to my "
+   },
+   {
+    "t": "conversation",
+    "link": "https://theinnerfrontier.com/episodes/the-future-of-ketamine-assisted-therapy-with-dylan-beynon"
+   },
+   {
+    "t": " with Dylan Beynon on the impact he has seen of Ketamine-Assisted Therapy on treatment resistant depression and burnout."
+   }
+  ],
+  "life-altering": [
+   {
+    "t": "It's no exaggeration to say that this experience altered the trajectory of my life."
+   }
+  ],
+  "load-bearing-tension": [
+   {
+    "t": "Sometimes tension patterns are load bearing for the psyche, so creating the conditions may mean building requisite embodied or relational safety for the unclenching to happen effortlessly."
+   }
+  ],
+  "my-experience": [
+   {
+    "t": "This tracks with my experience, especially from the cello and double bass which have a unique capacity to turn me into an unclenched teary puddle... and this may be partly due to the way that bowed strings can sustain, swell, tremble and slide through pitch somewhat akin to a human voice on the edge of crying."
+   }
+  ],
+  "nick-translations": [
+   {
+    "t": "Nick’s translations of tanhā and dukkha are ‘"
+   },
+   {
+    "t": "fast-grabby-thing",
+    "i": true
+   },
+   {
+    "t": "’ and ‘"
+   },
+   {
+    "t": "evil-vibrating-blob",
+    "i": true
+   },
+   {
+    "t": "’"
+   }
+  ],
+  "no-sauna": [
+   {
+    "t": "If you don't have easy access to a sauna, you can cycle between a hot bath and a cold shower and still receive some of the benefits."
+   }
+  ],
+  "nondual-guides": [
+   {
+    "t": "Loch Kelly and Michael Taft both have excellent guided practices available on the Waking Up app."
+   }
+  ],
+  "optimization-culture": [
+   {
+    "t": "The growing pushback against optimization culture suggests the cracks are already showing."
+   }
+  ],
+  "orgasm": [
+   {
+    "t": "I know what you’re thinking. Yes, the same is true of orgasm."
+   }
+  ],
+  "overwhelm-patterns": [
+   {
+    "t": "Notice what happens when an emotion feels like too much. Do you retreat into thought loops of blaming others or yourself? Do you dissociate? It's good to know what your patterns are so that you can work with them in real time."
+   }
+  ],
+  "peter-mcewen-distinctions": [
+   {
+    "t": "appreciation to Peter McEwen for helping to clarify the following distinctions"
+   }
+  ],
+  "river-interview": [
+   {
+    "t": "I'm not alone in this. I interviewed "
+   },
+   {
+    "t": "River Kenna",
+    "link": "https://open.spotify.com/episode/2P6wgfSieboGHW46CnsE1K?si=0342cdd0499745a1"
+   },
+   {
+    "t": ", who also described how he was able to use unclenching practices to go from experiencing an incessant inner critic and suicidal ideation to removing almost all negative self-talk."
+   }
+  ],
+  "safety-brain-regions": [
+   {
+    "t": "Parts of your brain constantly track signals of safety inside and outside the body. Psychedelic researchers call this ‘set and setting’."
+   }
+  ],
+  "social-baseline": [
+   {
+    "t": "Social baseline theory proposes that our brains expect access to trusted others and adjust the effort of facing the world accordingly. Supportive company may reduce how much we need to manage alone. See Gross and Medina-DeVilliers’ "
+   },
+   {
+    "t": "review of social baseline theory",
+    "link": "https://www.frontiersin.org/journals/psychology/articles/10.3389/fpsyg.2020.00378/full"
+   },
+   {
+    "t": "."
+   }
+  ],
+  "song": [
+   {
+    "t": "In Chinese (especially Taijiquan), they have a great definition of unclenching. Their word for it is "
+   },
+   {
+    "t": "鬆 or sōng,",
+    "b": true
+   },
+   {
+    "t": " which translates to loosened, released, easy and alive. 鬆 essentially means letting unnecessary muscular tension fall away "
+   },
+   {
+    "t": "without becoming limp or collapsing",
+    "b": true,
+    "i": true
+   },
+   {
+    "t": ", and from here "
+   },
+   {
+    "t": "Wu wei",
+    "b": true
+   },
+   {
+    "t": " (effortless action) is possible."
+   }
+  ],
+  "soul-descent": [
+   {
+    "t": "And as your nervous system increases its capacity to feel safe, more buried clenches may appear. You may experience frustration, disappointment or a sense that this is endless. Most people I know (myself included) experience a ‘dark night of the soul’ chapter where it feels like parts of their identity are falling apart and dying (they are). It can be brutal at times and it’s seemingly part of the human experience of deepening."
+   }
+  ],
+  "stabilising": [
+   {
+    "t": "Technically Mike proposes that clenching 'stabilizes neural patterns', reducing their "
+   },
+   {
+    "t": "dynamic range",
+    "b": true
+   },
+   {
+    "t": ", which means fewer alternative patterns or options remain easily accessible."
+   }
+  ],
+  "thief-of-joy": [
+   {
+    "t": "Roosevelt is often credited with saying that comparison is the thief of joy, but "
+   },
+   {
+    "t": "actually clenching is the true thief of joy,",
+    "b": true
+   },
+   {
+    "t": " and sometimes it shows up as comparing to others."
+   }
+  ],
+  "unclenching-behaviours": [
+   {
+    "t": "Without realising it we also design our lives around unclenching behaviours: a glass of wine to help unwind the end of a work-day or loosen up when socializing."
+   }
+  ],
+  "unclenching-log": [
+   {
+    "t": "You can read this "
+   },
+   {
+    "t": "unclenching log",
+    "link": "https://nadia.xyz/jhanas"
+   },
+   {
+    "t": " from Jhourney participant Nadia, outlining the techniques and experiments that she ran in order to unclench her way to an experience of a \"cessation\" "
+   },
+   {
+    "t": "(for context, cessation is an experience presumed to require thousands of hours of meditation practice to reach).",
+    "i": true
+   }
+  ],
+  "virtues": [
+   {
+    "t": "I’ve also noticed that unclenching seems to cultivate the virtues I care about: courage, kindness or discernment."
+   }
+  ]
+ },
+ "note_order": [
+  "anxiety-ango",
+  "unclenching-behaviours",
+  "thief-of-joy",
+  "huxley-mescaline",
+  "stabilising",
+  "grief-stages",
+  "life-altering",
+  "children",
+  "virtues",
+  "load-bearing-tension",
+  "safety-brain-regions",
+  "song",
+  "social-baseline",
+  "connection-practices",
+  "connection-coaches",
+  "orgasm",
+  "no-sauna",
+  "intellectual-distance",
+  "overwhelm-patterns",
+  "amplify-joy-sequencing",
+  "optimization-culture",
+  "aoa-episode",
+  "effortless",
+  "soul-descent",
+  "introversion-theory",
+  "river-interview",
+  "clench-release",
+  "hooponopono",
+  "forgive-the-critic",
+  "my-experience",
+  "peter-mcewen-distinctions",
+  "nick-translations",
+  "nondual-guides",
+  "unclenching-log",
+  "fasting-ketosis",
+  "ketamine-dylan-beynon",
+  "fun-fact",
+  "go-deeper",
+  "john-sarno"
+ ]
+}

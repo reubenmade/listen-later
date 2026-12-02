@@ -1,0 +1,374 @@
+//go:build linux && !sim
+
+package kit
+
+import (
+	"log"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+)
+
+// The MTK (Libra Colour) suspend ritual. A bare `echo mem > /sys/power/state`
+// half-suspends and the device crash-reboots on wake; the sequence below is
+// what actually works, learned the hard way (see FIELD-NOTES.md). The App
+// runner calls suspendRitual; screen save/restore is handled around it.
+//
+// beat() keeps the stall watchdog fed (legitimate suspend retries can hold the
+// main goroutine for tens of seconds). drain() flushes queued input during
+// retries so nothing replays as phantom taps on wake.
+//
+// It returns how the sleep ended. Wi-Fi and the frontlight are NOT restored
+// here: the caller does the light first (it is the quickest sign of life),
+// then the repaint, then the radio (which takes seconds).
+//
+// alarm, when set, arms the real-time clock to wake the device then (the
+// morning sync); woke.byAlarm says that is what ended the sleep.
+type woke struct {
+	reviveWifi bool
+	byAlarm    bool
+	light      int // frontlight before sleep, percent
+	hadLight   bool
+	slept      bool // the kernel did suspend
+}
+
+const rtcAlarm = "/sys/class/rtc/rtc0/wakealarm"
+
+func suspendRitual(cfg Config, beat func(), abort func() bool, alarm time.Time) (w woke) {
+	drain := func() { abort() }
+	wifiWasUp := wifiIsUp()
+	log.Printf("suspend: wifi up=%v charging=%v usbOnline=%v", wifiWasUp, isCharging(), usbOnline())
+
+	// KOReader: any suspend attempt while plugged in HANGS the MTK kernel.
+	// Guard on the battery's charging STATUS — a charger node's "online" bit
+	// reads 1 permanently on some PMICs and would block sleep forever.
+	if isCharging() {
+		log.Printf("suspend: charging — NOT suspending (MTK kernel hazard)")
+		return w
+	}
+	w.reviveWifi = wifiWasUp
+
+	w.light, w.hadLight = FrontlightPercent()
+	if w.hadLight {
+		SetFrontlight(0) // its LED is independently powered; stays lit otherwise
+	}
+	if wifiWasUp {
+		wifiDown() // the wmt driver blocks/EPERMs suspend while the radio is up
+		beat()
+	}
+	if cfg.StateExtended != "skip" {
+		writeSysfs("/sys/power/state-extended", cfg.StateExtended)
+	}
+	beat()
+	time.Sleep(2 * time.Second) // KOReader settles exactly this long; PM hooks need it
+	syscall.Sync()
+
+	// This kernel runs Android-style AUTOSLEEP: while /sys/power/autosleep is
+	// armed, direct writes to /sys/power/state EPERM. Disarm for the manual
+	// suspend, restore on wake.
+	autosleep0 := readPM("autosleep")
+	if autosleep0 != "" && autosleep0 != "off" {
+		log.Printf("suspend: autosleep was %q — disarming", autosleep0)
+		writeSysfs("/sys/power/autosleep", "off")
+	}
+
+	// The state write BLOCKS through the whole sleep and returns nil only after
+	// resume — that return IS the wake signal. This kernel has no
+	// /sys/power/suspend_stats, so polling a success counter mislabels real
+	// sleeps as failures. Errors mean the kernel refused (EPERM after wifi
+	// teardown, EBUSY from the EPD discharge timer) — retry those.
+	spurious := 0
+	for attempt := 1; ; attempt++ {
+		beat()
+		if abort() { // changed their mind while it was settling or retrying
+			log.Printf("suspend: called off before sleeping (attempt %d)", attempt)
+			break
+		}
+		// Wall-clock via Unix seconds: Go's monotonic clock PAUSES during
+		// suspend, so time.Since would report a 99s sleep as "0s".
+		t0 := time.Now().Unix()
+		// The alarm is set relative to now, each try: the RTC need not agree
+		// with the system clock, and a refused suspend has cost seconds.
+		armed := false
+		os.WriteFile(rtcAlarm, []byte("0"), 0o644)
+		if left := alarm.Unix() - t0; !alarm.IsZero() && left > 30 {
+			armed = os.WriteFile(rtcAlarm, []byte("+"+strconv.FormatInt(left, 10)), 0o644) == nil
+			log.Printf("suspend: alarm in %ds (%s) armed=%v", left, alarm.Format("Mon 15:04"), armed)
+		}
+		err := os.WriteFile("/sys/power/state", []byte("mem"), 0o644)
+		if err == nil {
+			now := time.Now().Unix()
+			irq, _ := os.ReadFile("/sys/power/pm_wakeup_irq")
+			// The write can also come straight back with no error and no
+			// wake source: the kernel started down and something still
+			// pending (the button's own release, the radio going off)
+			// called it off. That is not a wake anyone asked for — the
+			// device would sit awake behind its sleep screen. Try again.
+			if now-t0 < 2 && strings.TrimSpace(string(irq)) == "" && attempt < 20 {
+				log.Printf("suspend: came straight back with no wake source (attempt %d) — trying again", attempt)
+				time.Sleep(time.Second)
+				continue
+			}
+			// Everything is armed in this sleep (state-extended 0 — the deep
+			// one, 1, leaves the Wi-Fi chip unable to find a network again
+			// until a reboot). So ask what did the waking: the screen being
+			// touched or the device being tilted is not someone waking it —
+			// behind a cover it is the cover and the bag. Straight back down,
+			// nothing drawn. The power button, the cover's sensor, a page
+			// button and the clock's alarm are real.
+			if src := irqName(strings.TrimSpace(string(irq))); isIdleWake(src) && !abort() && spurious < 2000 {
+				spurious++
+				if spurious <= 5 || spurious%50 == 0 {
+					log.Printf("suspend: woken by %s after %ds — not a person; back to sleep (%d so far)", src, now-t0, spurious)
+				}
+				attempt = 0
+				w.slept = true
+				continue
+			}
+			w.slept = true
+			w.byAlarm = armed && now >= alarm.Unix()-2
+			log.Printf("suspend: returned after %ds — slept and woke (alarm=%v, wake irq %s)",
+				now-t0, w.byAlarm, strings.TrimSpace(string(irq)))
+			os.WriteFile(rtcAlarm, []byte("0"), 0o644)
+			break
+		}
+		log.Printf("suspend: refused (%v) after %ds", err, time.Now().Unix()-t0)
+		drain()
+		if attempt >= 20 {
+			log.Printf("suspend: never accepted (%d tries); waking", attempt)
+			break
+		}
+		time.Sleep(time.Second) // the first try is often refused; the next one is taken
+		beat()
+	}
+
+	log.Printf("suspend: waking")
+	if cfg.StateExtended != "skip" {
+		writeSysfs("/sys/power/state-extended", "0")
+	}
+	if autosleep0 != "" && autosleep0 != "off" {
+		writeSysfs("/sys/power/autosleep", autosleep0)
+	}
+	return w
+}
+
+// irqName is what /proc/interrupts calls an interrupt ("kx122", "elan_ktf",
+// "Hall", "bd71828_irq"), "" if it is not listed.
+func irqName(n string) string {
+	if n == "" {
+		return ""
+	}
+	data, _ := os.ReadFile("/proc/interrupts")
+	for _, line := range strings.Split(string(data), "\n") {
+		f := strings.Fields(line)
+		if len(f) > 2 && f[0] == n+":" {
+			return f[len(f)-1]
+		}
+	}
+	return ""
+}
+
+// isIdleWake: the wake came from the touchscreen or the tilt sensor.
+func isIdleWake(src string) bool {
+	s := strings.ToLower(src)
+	return strings.Contains(s, "kx122") || strings.Contains(s, "elan") || strings.Contains(s, "accel") || strings.Contains(s, "touch")
+}
+
+func writeSysfs(path, val string) {
+	if _, err := os.Stat(path); err != nil {
+		log.Printf("pm: %s absent, skipping", path)
+		return
+	}
+	if err := os.WriteFile(path, []byte(val), 0o644); err != nil {
+		log.Printf("pm: write %s=%s: %v", path, val, err)
+	}
+}
+
+func sh(cmd string) {
+	out, err := exec.Command("/bin/sh", "-c", cmd).CombinedOutput()
+	if len(out) > 0 || err != nil {
+		log.Printf("sh[%s]: %s %v", cmd, strings.TrimSpace(string(out)), err)
+	}
+}
+
+func wifiIsUp() bool {
+	b, err := os.ReadFile("/sys/class/net/wlan0/operstate")
+	return err == nil && strings.TrimSpace(string(b)) == "up"
+}
+
+func wifiDown() {
+	log.Printf("wifi: down for suspend")
+	sh("ifconfig wlan0 down")
+	sh("echo 0 > /dev/wmtWifi")
+}
+
+func wifiUp() {
+	log.Printf("wifi: reviving after wake")
+	sh("echo 1 > /dev/wmtWifi && sleep 2 && ifconfig wlan0 up")
+	sh("pkill -0 wpa_supplicant || wpa_supplicant -D nl80211,wext -s -i wlan0 -c /etc/wpa_supplicant/wpa_supplicant.conf -C /var/run/wpa_supplicant -B")
+	sh("pkill -0 dhcpcd || dhcpcd wlan0 || udhcpc -S -i wlan0 -t15 -T10 -A3 -b -q &")
+	logNet()
+}
+
+func logNet() {
+	op, err := os.ReadFile("/sys/class/net/wlan0/operstate")
+	if err != nil {
+		log.Printf("net: wlan0 absent (%v)", err)
+		return
+	}
+	carrier, _ := os.ReadFile("/sys/class/net/wlan0/carrier")
+	log.Printf("net: wlan0 operstate=%s carrier=%s",
+		strings.TrimSpace(string(op)), strings.TrimSpace(string(carrier)))
+}
+
+func readTrim(path string) string {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(b))
+}
+
+func readPM(name string) string { return readTrim("/sys/power/" + name) }
+
+// pmProbe logs the power-management landscape once at startup, so suspend
+// behaviour is never diagnosed blind.
+func pmProbe() {
+	for _, f := range []string{"state", "mem_sleep", "autosleep", "wake_lock", "state-extended"} {
+		if v := readPM(f); v != "" {
+			log.Printf("pm: /sys/power/%s = %q", f, v)
+		} else {
+			log.Printf("pm: /sys/power/%s absent/empty", f)
+		}
+	}
+	names, _ := filepath.Glob("/sys/class/input/input*/name")
+	for _, p := range names {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			continue
+		}
+		wk, _ := os.ReadFile(filepath.Join(filepath.Dir(p), "device", "power", "wakeup"))
+		log.Printf("pm: input %q wakeup=%q", strings.TrimSpace(string(b)), strings.TrimSpace(string(wk)))
+	}
+	sups, _ := filepath.Glob("/sys/class/power_supply/*")
+	for _, p := range sups {
+		on, _ := os.ReadFile(filepath.Join(p, "online"))
+		st, _ := os.ReadFile(filepath.Join(p, "status"))
+		log.Printf("pm: supply %s online=%q status=%q", filepath.Base(p),
+			strings.TrimSpace(string(on)), strings.TrimSpace(string(st)))
+	}
+}
+
+// computerAttached: charging AND the PMIC classified the port as a data host
+// (SDP = standard downstream port, CDP = charging downstream port; a wall
+// charger reads DCP). On the Libra Colour this is bd71827_bat/charger_type —
+// "SDP" when plugged into a Mac. Devices without the node keep the old
+// behaviour: any charger counts.
+func computerAttached() bool {
+	if !isCharging() {
+		return false
+	}
+	types, _ := filepath.Glob("/sys/class/power_supply/*/charger_type")
+	if len(types) == 0 {
+		return true
+	}
+	for _, p := range types {
+		switch readTrim(p) {
+		case "SDP", "CDP":
+			return true
+		}
+	}
+	return false
+}
+
+// isCharging reads the battery's charging status — the reliable "plugged in"
+// signal (KOReader guards MTK suspend on exactly this). Exact match:
+// "Discharging" CONTAINS "Charging", and "Full" only happens on power.
+func isCharging() bool {
+	sts, _ := filepath.Glob("/sys/class/power_supply/*/status")
+	for _, p := range sts {
+		if b, err := os.ReadFile(p); err == nil {
+			s := strings.TrimSpace(string(b))
+			if s == "Charging" || s == "Full" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// enableWakeup arms an input device (by name fragment) as a system wakeup
+// source. The cover's hall sensor ships disabled; without this only the power
+// button wakes a suspended app. EXPERIMENTAL — broke waking entirely once.
+func enableWakeup(nameFragment string) {
+	names, _ := filepath.Glob("/sys/class/input/input*/name")
+	for _, p := range names {
+		b, err := os.ReadFile(p)
+		if err != nil || !strings.Contains(strings.ToLower(string(b)), nameFragment) {
+			continue
+		}
+		name := strings.TrimSpace(string(b))
+		wk := filepath.Join(filepath.Dir(p), "device", "power", "wakeup")
+		prev, err := os.ReadFile(wk)
+		if err != nil {
+			log.Printf("pm: %q has no wakeup control", name)
+			continue
+		}
+		if err := os.WriteFile(wk, []byte("enabled"), 0o644); err != nil {
+			log.Printf("pm: enabling wakeup for %q: %v", name, err)
+		} else {
+			log.Printf("pm: wakeup enabled for %q (was %s)", name, strings.TrimSpace(string(prev)))
+		}
+	}
+}
+
+// lightSleep suspends with every wake source armed (state-extended 0: touch,
+// pen, page buttons, tilt, power button, cover) and returns when something
+// wakes the device, or after alarmSec. The screen keeps its image and the
+// frontlight stays on: to the reader nothing happens. It returns how long the
+// device was down and whether the kernel accepted the suspend at all — it
+// refuses while the e-ink controller is still finishing an update, with Wi-Fi
+// up, or on charge (where suspending hangs this kernel, so it is not tried).
+func lightSleep(alarmSec int) (time.Duration, bool) {
+	// Charging STATUS only: the charger's "online" bit reads 1 permanently on
+	// this PMIC (see suspendRitual).
+	if isCharging() || wifiIsUp() {
+		return 0, false
+	}
+	const rtc = "/sys/class/rtc/rtc0/wakealarm"
+	os.WriteFile("/sys/power/state-extended", []byte("0"), 0o644)
+	os.WriteFile(rtc, []byte("0"), 0o644)
+	os.WriteFile(rtc, []byte("+"+strconv.Itoa(alarmSec)), 0o644)
+	t0 := wallNow()
+	err := os.WriteFile("/sys/power/state", []byte("mem"), 0o644)
+	os.WriteFile(rtc, []byte("0"), 0o644)
+	if err != nil {
+		return 0, false
+	}
+	return wallNow().Sub(t0), true
+}
+
+var lightN, lightRefused int
+var lightTotal time.Duration
+var lightLogged time.Time
+
+// lightStats keeps a running tally and logs it at most once a minute (a
+// line per doze would be thousands a day).
+func lightStats(slept time.Duration, ok bool) {
+	if ok {
+		lightN++
+		lightTotal += slept
+	} else {
+		lightRefused++
+	}
+	if lightN == 1 && ok || time.Since(lightLogged) >= time.Minute {
+		irq, _ := os.ReadFile("/sys/power/pm_wakeup_irq")
+		log.Printf("light sleep: %d dozes, %s asleep in total, %d refused; last %s, wake irq %s",
+			lightN, lightTotal.Round(time.Second), lightRefused, slept.Round(time.Millisecond), strings.TrimSpace(string(irq)))
+		lightLogged = time.Now()
+	}
+}

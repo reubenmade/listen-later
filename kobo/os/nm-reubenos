@@ -1,0 +1,1 @@
+menu_item :main :reubenOS :cmd_spawn :quiet:/bin/sh /usr/local/reubenos/session.sh

@@ -1,0 +1,298 @@
+package main
+
+import (
+	"encoding/json"
+	"log"
+	"os"
+	"path/filepath"
+	"sort"
+)
+
+// The article library: what the last sync left on the card.
+//
+//	<data>/library/index.json     the queue, server order (newest first)
+//	<data>/library/<id>.json      one article as blocks, verbatim from the server
+//
+// It replaces the mock `articles` / `indexPages` globals in place, so every
+// screen keeps working unchanged. With nothing synced yet the mocks stay.
+
+type libProgress struct {
+	Block    int     `json:"block"`
+	Word     int     `json:"word"`
+	Pct      float64 `json:"pct"`
+	Finished bool    `json:"finished"`
+	TS       string  `json:"ts"`
+}
+
+type libMeta struct {
+	ID        string       `json:"id"`
+	Title     string       `json:"title"`
+	Kind      string       `json:"kind"`
+	Author    string       `json:"author"`
+	Source    string       `json:"source"`
+	Hash      string       `json:"hash"`
+	Dek       string       `json:"dek"`
+	Mins      int          `json:"mins"`
+	Words     int          `json:"words"`
+	Images    int          `json:"images"`
+	CreatedAt string       `json:"created_at"`
+	Progress  *libProgress `json:"progress,omitempty"`
+	// From the server's catalogue (absent until a document is catalogued).
+	Threads []string `json:"threads,omitempty"` // the curator's threads this belongs to
+	Topics  []string `json:"topics,omitempty"`
+	DocType string   `json:"doc_type,omitempty"`
+	Summary string   `json:"summary,omitempty"`
+	// Question is the catalogue's one question about this piece, asked on
+	// the page after its last page.
+	Question string `json:"question,omitempty"`
+	// Set when an agent sent the document (absent = the owner saved it).
+	AddedBy   string `json:"added_by,omitempty"`
+	AddedNote string `json:"added_note,omitempty"`
+	ExpiresAt string `json:"expires_at,omitempty"` // leaves the list then, unless kept
+}
+
+type libBlock struct {
+	T     string `json:"t"` // p | h | li | quote | img
+	Text  string `json:"text"`
+	Level int    `json:"level,omitempty"`
+	Src   string `json:"src,omitempty"` // img: index into the document's images
+	// Refs: note numbers in this block's text, paired by the server with the
+	// notes at the back: [word in block, first character, length, target block].
+	Refs [][4]int `json:"refs,omitempty"`
+}
+
+type libArticle struct {
+	libMeta
+	Blocks []libBlock `json:"blocks"`
+	TOC    []tocEntry `json:"toc"`
+}
+
+// imgPath is where sync leaves figure n of a document. ".dat", not ".jpg":
+// Nickel imports any image it finds on the card as a book.
+func imgPath(dataDir, id, src string) string {
+	return filepath.Join(libDir(dataDir), id+"-img"+src+".dat")
+}
+
+func libDir(dataDir string) string { return filepath.Join(dataDir, "library") }
+
+func readLibIndex(dataDir string) []libMeta {
+	var idx []libMeta
+	if data, err := os.ReadFile(filepath.Join(libDir(dataDir), "index.json")); err == nil {
+		if err := json.Unmarshal(data, &idx); err != nil {
+			log.Printf("library: corrupt index: %v", err)
+		}
+	}
+	return idx
+}
+
+// LoadLibrary swaps the synced library in for the built-in articles, merges
+// the server's reading positions into the store, and rebuilds the index for
+// the current filter. Returns the number of documents (0 = nothing synced;
+// the current set is kept).
+//
+// Paragraph N on the device IS block N on the server — annotations and
+// positions address paragraphs by index, so nothing is dropped or merged here.
+// Image blocks stay in place as zero-word paragraphs carrying a figure.
+func LoadLibrary(dataDir string, store *Store) int {
+	var out []ArticleDef
+	for _, m := range readLibIndex(dataDir) {
+		if p := m.Progress; p != nil && store != nil {
+			store.MergeServerProgress(m.ID, p.Block, p.Word, p.Pct, p.Finished, p.TS)
+		}
+		if store != nil && store.Progress[m.ID] != nil && store.Progress[m.ID].Archived {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(libDir(dataDir), m.ID+".json"))
+		if err != nil {
+			continue // listed but not fetched yet
+		}
+		var art libArticle
+		if err := json.Unmarshal(data, &art); err != nil || len(art.Blocks) == 0 {
+			continue
+		}
+		def := ArticleDef{ID: m.ID, Title: m.Title, Byline: m.Source, Mins: m.Mins, Dek: m.Dek,
+			Kind: m.Kind, Words: m.Words, TOC: art.TOC, Imgs: map[int]string{},
+			Source: m.Source, Topics: m.Topics, DocType: m.DocType, Summary: m.Summary, Threads: m.Threads, Question: m.Question,
+			AddedBy: m.AddedBy, AddedNote: m.AddedNote, ExpiresAt: m.ExpiresAt}
+		if def.Kind == "" {
+			def.Kind = "article"
+		}
+		if m.Author != "" {
+			def.Byline = m.Author
+		}
+		if def.Byline == "" {
+			def.Byline = "saved " + def.Kind
+		}
+		for i, b := range art.Blocks {
+			text := b.Text
+			if b.T == "img" {
+				text = ""
+				p := imgPath(dataDir, m.ID, b.Src)
+				if st, err := os.Stat(p); err == nil && st.Size() > 0 {
+					def.Imgs[i] = p
+				}
+			}
+			if len(b.Refs) > 0 {
+				if def.Refs == nil {
+					def.Refs = map[int][][4]int{}
+				}
+				def.Refs[i] = b.Refs
+			}
+			def.Paras = append(def.Paras, text)
+			def.Kinds = append(def.Kinds, b.T)
+			def.Levels = append(def.Levels, b.Level)
+		}
+		out = append(out, def)
+	}
+	if len(out) == 0 {
+		return 0
+	}
+	articles = out
+	loadFeed(dataDir)
+	loadAgentNotes(dataDir)
+	topicN = nil
+	suggested = nil
+	if data, err := os.ReadFile(filepath.Join(libDir(dataDir), "suggestions.json")); err == nil {
+		json.Unmarshal(data, &suggested)
+	}
+	curation = curatorData{}
+	curationPath = filepath.Join(libDir(dataDir), "curator.json")
+	if data, err := os.ReadFile(curationPath); err == nil {
+		json.Unmarshal(data, &curation)
+	}
+	rebuildIndex(store)
+	log.Printf("library: %d documents, %d shown on %d index pages", len(out), shownCount(), len(indexPages))
+	return len(out)
+}
+
+// ------------------------------------------------------------- filtering
+
+// LibFilter is the index's view of the library. Defaults to what you'd want
+// on picking the device up: everything you haven't finished.
+type LibFilter struct {
+	Status string // "open" (unread + reading) | "reading" | "done" | "all"
+	Kind   string // "all" | "article" | "book"
+	Length string // "any" | "short" (<10 min) | "long" (>30 min)
+	// Group / Key: only documents in this group of a grouping ("topic", "ai").
+	Group, Key string
+}
+
+var libFilter = LibFilter{Status: "open", Kind: "all", Length: "any"}
+
+func statusOf(store *Store, id string) (string, float64) {
+	if store == nil || store.Progress[id] == nil {
+		return "unread", 0
+	}
+	p := store.Progress[id]
+	switch {
+	case p.Finished:
+		return "done", 1
+	case p.Block > 0 || p.Pct > 0:
+		return "reading", p.Pct
+	}
+	return "unread", 0
+}
+
+func (f LibFilter) match(store *Store, d *ArticleDef) bool {
+	st, _ := statusOf(store, d.ID)
+	switch f.Status {
+	case "open":
+		if st == "done" {
+			return false
+		}
+	case "reading", "done":
+		if st != f.Status {
+			return false
+		}
+	}
+	kind := d.Kind
+	if kind == "" {
+		kind = "article"
+	}
+	if f.Kind != "all" && kind != f.Kind {
+		return false
+	}
+	switch f.Length {
+	case "short":
+		return d.Mins < 10
+	case "long":
+		return d.Mins > 30
+	}
+	if f.Group != "" {
+		for _, k := range groupsOf(f.Group, d) {
+			if k == f.Key {
+				return true
+			}
+		}
+		return false
+	}
+	return true
+}
+
+func shownCount() int {
+	n := 0
+	for _, p := range indexPages {
+		n += len(p.Articles)
+	}
+	return n
+}
+
+// rebuildIndex lays the filtered library out as contents pages of four:
+// what you're in the middle of first, then newest first.
+// indexPerPage: entries on one contents page — four upright, three when the
+// screen is on its side and shorter.
+var indexPerPage = 11
+
+func rebuildIndex(store *Store) {
+	var reading, rest []int
+	for i := range articles {
+		if !libFilter.match(store, &articles[i]) {
+			continue
+		}
+		if st, _ := statusOf(store, articles[i].ID); st == "reading" {
+			reading = append(reading, i)
+		} else {
+			rest = append(rest, i)
+		}
+	}
+	order := append(reading, rest...)
+	// inside a thread, the curator's reading order
+	if libFilter.Group == "topic" {
+		if th := curation.thread(libFilter.Key); th != nil {
+			pos := map[string]int{}
+			for i, id := range th.IDs {
+				pos[id] = i + 1
+			}
+			sort.SliceStable(order, func(i, j int) bool {
+				pi, pj := pos[articles[order[i]].ID], pos[articles[order[j]].ID]
+				return pi != 0 && (pj == 0 || pi < pj)
+			})
+		}
+	}
+	// an order the reader asked for (the list's sort line) overrides both
+	switch Dev.ListSort {
+	case "old":
+		sort.Ints(order)
+		for i, j := 0, len(order)-1; i < j; i, j = i+1, j-1 {
+			order[i], order[j] = order[j], order[i]
+		}
+	case "short", "long":
+		sort.Ints(order) // newest first among equals
+		sort.SliceStable(order, func(i, j int) bool {
+			mi, mj := articles[order[i]].Mins, articles[order[j]].Mins
+			if Dev.ListSort == "long" {
+				return mi > mj
+			}
+			return mi < mj
+		})
+	}
+	indexPages = nil
+	for i := 0; i < len(order); i += indexPerPage {
+		pg := IndexCategory{Label: "Saved"}
+		pg.Articles = append(pg.Articles, order[i:min(i+indexPerPage, len(order))]...)
+		indexPages = append(indexPages, pg)
+	}
+	if len(indexPages) == 0 {
+		indexPages = []IndexCategory{{Label: "Saved"}} // an empty page, not a crash
+	}
+}
