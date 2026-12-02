@@ -70,7 +70,7 @@ def _catalogue(cur, ids=None):
         for r in cur.execute('SELECT article_id, data FROM doc_enrichment WHERE data IS NOT NULL').fetchall():
             if ids is None or r['article_id'] in ids:
                 d = store.loads(r['data'], {}) or {}
-                out[r['article_id']] = {k: d.get(k) for k in ('summary', 'topics', 'doc_type', 'difficulty', 'garbled')}
+                out[r['article_id']] = {k: d.get(k) for k in ('summary', 'topics', 'doc_type', 'difficulty', 'garbled', 'question')}
     except Exception:
         pass  # table appears with enrich.init
     return out
@@ -207,7 +207,11 @@ def get(principal, article_id):
                WHERE i.article_id = ? AND c.deleted_at IS NULL''', (article_id,)).fetchall()]
         n_ann = cur.execute('SELECT COUNT(*) FROM kobo_annotations WHERE article_id = ? AND deleted = 0',
                             (article_id,)).fetchone()[0]
+        from . import device
+        reflection = device.reflections(cur, article_id).get(article_id)
     return {
+        # what the owner left on finishing it: rating, an answer, what it connects to
+        'reflection': reflection,
         'id': r['id'], 'title': r['title'], 'author': r.get('author') or '', 'kind': r.get('kind') or 'article',
         'source_url': r.get('source_url'), 'saved_at': r['created_at'], 'status': r.get('status') or 'ready',
         'archived': bool(r.get('archived')), 'words': meta.get('words'), 'minutes': meta.get('mins'),

@@ -52,7 +52,7 @@ def mirror_device(cur):
         except Invalid:
             ts = None
         audience = None
-        if r[1] in ('keep', 'drop', 'finish', 'open') and r[2]:
+        if r[1] in ('keep', 'drop', 'finish', 'open', 'reflect') and r[2]:
             a = cur.execute('SELECT added_by FROM articles WHERE id = ?', (r[2],)).fetchone()
             audience = a[0] if a and a[0] and a[0] != 'user' else None
         cur.execute('''INSERT OR IGNORE INTO events (ts, kind, actor, article_id, audience, data, legacy_id)

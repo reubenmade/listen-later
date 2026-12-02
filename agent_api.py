@@ -137,6 +137,8 @@ def library_data():
             ink[r['article_id']] += 1
     cur.execute('SELECT id, archived FROM articles')
     archived = {r['id']: bool(r['archived']) for r in cur.fetchall()}
+    import pkm.device
+    reflections = pkm.device.reflections(cur)
     conn.close()
 
     # what Instapaper recorded about the same items (saved time, liked, tags…)
@@ -172,6 +174,8 @@ def library_data():
             'catalogue': {k: v for k, v in cat.items() if not k.startswith('_')} or None,
             'duplicate_of': cat.get('_duplicate_of'),
             'instapaper': insta.get(aid),
+            # what they left on finishing it: a rating, an answer, what it connects to
+            'reflection': reflections.get(aid),
             'engagement': {
                 'opens': len(opens.get(aid, [])),
                 'first_open': (opens.get(aid) or [None])[0],

@@ -544,7 +544,7 @@ def _catalogue_map():
             except (TypeError, ValueError):
                 continue
             out[r['article_id']] = {'topics': d.get('topics') or [], 'doc_type': d.get('doc_type') or '',
-                                    'summary': d.get('summary') or ''}
+                                    'summary': d.get('summary') or '', 'question': d.get('question') or ''}
         conn.close()
     except Exception:  # the table appears on the first enrichment run
         logger.debug('no catalogue yet', exc_info=True)

@@ -60,8 +60,13 @@ SCHEMA = {
         'language': {'type': 'string', 'description': 'ISO 639-1 code of the main language.'},
         'garbled': {'type': 'boolean',
                     'description': 'True if the text is badly damaged by conversion (interleaved columns, missing words).'},
+        'question': {'type': 'string',
+                     'description': 'One question to put to the reader when they finish it, about this piece in '
+                                    'particular: its central claim, a choice it forces, or what it would change in '
+                                    'practice. Answerable in a sentence, at most 22 words, second person, no '
+                                    '"what did you think" and nothing a summary would answer.'},
     },
-    'required': ['title', 'author', 'summary', 'topics', 'doc_type', 'difficulty', 'language', 'garbled'],
+    'required': ['title', 'author', 'summary', 'topics', 'doc_type', 'difficulty', 'language', 'garbled', 'question'],
     'additionalProperties': False,
 }
 
@@ -217,6 +222,78 @@ def enrich_one(row, meta, blocks):
     conn.close()
 
 
+QUESTION_BATCH = 20   # catalogue entries given their question per client sync
+
+QUESTIONS_SCHEMA = {
+    'type': 'object',
+    'properties': {'questions': {'type': 'array', 'items': {
+        'type': 'object',
+        'properties': {'n': {'type': 'integer'}, 'question': {'type': 'string'}},
+        'required': ['n', 'question'], 'additionalProperties': False}}},
+    'required': ['questions'], 'additionalProperties': False,
+}
+
+QUESTIONS_PROMPT = '''Each numbered entry below describes one document in a personal reading library. For each, write the one question to put to the reader when they finish it: about that piece in particular (its central claim, a choice it forces, or what it would change in practice), answerable in a sentence, at most 22 words, second person. Not "what did you think", and nothing the summary already answers.
+
+{entries}
+
+Return one question per entry, with the entry's number.'''
+
+
+def _questions(entries):
+    """[(title, catalogue dict)] -> {index: question}, in one call."""
+    import anthropic
+    listing = '\n'.join(f"{i}. {title[:120]} ({d.get('doc_type') or 'document'}; {', '.join((d.get('topics') or [])[:5])}): "
+                        f"{(d.get('summary') or '')[:400]}" for i, (title, d) in enumerate(entries, 1))
+    response = anthropic.Anthropic().messages.create(
+        model=MODEL, max_tokens=4000,
+        output_config={'effort': 'low', 'format': {'type': 'json_schema', 'schema': QUESTIONS_SCHEMA}},
+        messages=[{'role': 'user', 'content': QUESTIONS_PROMPT.format(entries=listing)}])
+    if response.stop_reason == 'refusal':
+        raise RuntimeError('declined by the model')
+    out = json.loads(next(b.text for b in response.content if b.type == 'text'))
+    return {int(q['n']) - 1: ' '.join(str(q['question']).split())[:240] for q in out.get('questions', [])
+            if str(q.get('question') or '').strip()}
+
+
+def backfill_questions(rows, limit=QUESTION_BATCH):
+    """Entries catalogued before the catalogue wrote a question get one, a
+    batch at a time, from what the catalogue already says about them (the
+    text is not sent again). An entry the model skips is marked so it is not
+    asked for on every sync. Returns how many were filled."""
+    if not configured():
+        return 0
+    titles = {r['id']: r.get('title') or '' for r in rows}
+    conn = _db.get_connection()
+    cur = conn.cursor()
+    cur.execute('SELECT article_id, data FROM doc_enrichment WHERE data IS NOT NULL')
+    todo = []
+    for r in cur.fetchall():
+        try:
+            d = json.loads(r['data'])
+        except (TypeError, ValueError):
+            continue
+        if r['article_id'] in titles and 'question' not in d and d.get('summary'):
+            todo.append((r['article_id'], d))
+            if len(todo) >= limit:
+                break
+    filled = 0
+    if todo:
+        try:
+            got = _questions([(d.get('title') or titles[aid], d) for aid, d in todo])
+        except Exception as e:
+            logger.warning(f'enrich: writing questions failed: {str(e)[:200]}')
+            got = None
+        if got is not None:
+            for i, (aid, d) in enumerate(todo):
+                d['question'] = got.get(i, '')
+                filled += bool(d['question'])
+                cur.execute('UPDATE doc_enrichment SET data = ? WHERE article_id = ?', (json.dumps(d), aid))
+            conn.commit()
+    conn.close()
+    return filled
+
+
 def get_all():
     """article_id -> enrichment dict (may lack model fields if no API key)."""
     conn = _db.get_connection()
@@ -260,6 +337,8 @@ def run_pending(limit=PER_TRIGGER):
             done += 1
             if done >= limit:
                 break
+        if not done:  # nothing new to describe: give older entries their question
+            backfill_questions(rows)
     except Exception:
         logger.exception('enrich: run failed')
     finally:

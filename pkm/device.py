@@ -143,3 +143,35 @@ def scratchpad():
     val = store.loads(row['value'], {}) or {}
     ink = sum(len(b.get('strokes') or []) for b in val.get('blocks') or [] if isinstance(b, dict) and b.get('t') == 'ink')
     return {'text': val.get('text') or '', 'updated_at': row['ts'], 'handwriting': ink}
+
+
+RATINGS = ('', 'not for me', 'fine', 'good', 'very good', 'one to keep')
+
+
+def reflections(cur, article_id=None):
+    """What the owner left on the page after the last page of a document
+    (FEATURES.md END-01), newest per document: {article id: {rating 1..5 or
+    None, rating_label, question, answer, connects (thread names), connect
+    (their note on what it connects to), handwriting (pen strokes not yet
+    read), at}}. The device sends it as a 'reflect' event each time it changes."""
+    q = "SELECT article_id, ts, data FROM kobo_events WHERE type = 'reflect'"
+    args = ()
+    if article_id:
+        q, args = q + ' AND article_id = ?', (article_id,)
+    out = {}
+    for r in cur.execute(q + ' ORDER BY ts, id', args).fetchall():
+        d = store.loads(r['data'], {}) or {}
+        try:
+            rating = int(d.get('rating') or 0)
+        except (TypeError, ValueError):
+            rating = 0
+        rating = rating if 1 <= rating <= 5 else 0
+        out[r['article_id']] = {
+            'rating': rating or None, 'rating_label': RATINGS[rating] or None,
+            'question': str(d.get('question') or '')[:300], 'answer': str(d.get('answer') or '')[:4000],
+            'connects': [str(c)[:80] for c in (d.get('connects') or []) if c][:12],
+            'connect': str(d.get('connect') or '')[:4000],
+            'handwriting': int(d.get('answer_ink') or 0) + int(d.get('connect_ink') or 0),
+            'at': r['ts'],
+        }
+    return out

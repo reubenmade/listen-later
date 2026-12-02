@@ -148,7 +148,9 @@ TOOLS = [
          _search, read_only=True, title='Search the library'),
     Tool('document_get', 'read', 'Everything known about one document: metadata, table of contents (block numbers '
          'of headings), catalogue summary and topics, engagement (progress, finished, opens, active reading '
-         'seconds, the owner\'s annotations), who added it and why, its expiry, and its collections.',
+         'seconds, the owner\'s annotations), who added it and why, its expiry, its collections, and `reflection`: what the owner left on '
+         'finishing it (a rating from "not for me" to "one to keep", their answer to a question about the '
+         'piece, the threads and the note on what it connects to), or null.',
          _obj({'id': DOC_ID}, ['id']), lambda p, a: documents.get(p, a['id']), read_only=True, title='Get a document'),
     Tool('document_text', 'read', 'The text of a document as numbered blocks ("[12] text"; headings start with #, '
          'list items with -, quotes with >). Long documents come in pages: pass next_block back as from_block. '

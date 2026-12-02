@@ -98,3 +98,59 @@ def test_curator_is_told_what_was_ignored(app_module, client, device_headers, mo
     o[FOXES]['last'] = (datetime.utcnow() - timedelta(days=22)).isoformat()
     curator._set('offered', o)
     assert curator.run(force=True)['ran'] and FOXES not in curator._get('offered')
+
+
+def test_what_was_said_on_finishing_reaches_the_curator_and_agents(app_module, client, device_headers, monkeypatch):
+    """The page after the last page (FEATURES.md END-01): a 'reflect' event
+    carries a rating, an answer and what the piece connects to. The newest one
+    per document is what the library, the document view and the curator see."""
+    import agent_api
+    import curator
+    from conftest import push
+    from pkm import documents
+
+    def reflect(op_id, ts, **data):
+        return {'id': op_id, 'op': 'event', 'data': {'type': 'reflect', 'article': FOXES, 'ts': ts, 'data': data}}
+    push(client, device_headers, [
+        reflect('rf-1', '2026-12-01T08:00:00Z', rating=2, question='Why do foxes den in towns?', answer='',
+                connects=[], connect=''),
+        reflect('rf-2', '2026-12-01T08:05:00Z', rating=5, question='Why do foxes den in towns?',
+                answer='Because the bins are reliable.', connects=['Wild Things'],
+                connect='The rewilding piece, from the other side.', connect_ink=3)])
+    doc = next(d for d in agent_api.library_data()['documents'] if d['id'] == FOXES)
+    r = doc['reflection']
+    assert r['rating'] == 5 and r['rating_label'] == 'one to keep' and r['connects'] == ['Wild Things']
+    assert r['answer'] == 'Because the bins are reliable.' and r['handwriting'] == 3
+    assert documents.get(principals.owner(), FOXES)['reflection']['connect'].startswith('The rewilding piece')
+    assert documents.get(principals.owner(), BOOK)['reflection'] is None
+    _, prompt = curator._build_input(agent_api.library_data())
+    said = prompt.split('## What they said on finishing something')[1].split('## Threads')[0]
+    assert 'one to keep' in said and 'connects to: Wild Things' in said and 'The rewilding piece' in said
+    assert 'Because the bins are reliable.' in said and 'not for me' not in said
+
+
+def test_older_catalogue_entries_get_their_question(app_module, client, device_headers, monkeypatch):
+    import json
+    import enrich
+    import kobo_sync
+    conn = app_module.db.get_connection() if hasattr(app_module, 'db') else enrich._db.get_connection()
+    conn.execute('''INSERT OR REPLACE INTO doc_enrichment (article_id, fp, text_hash, data, model, created_at)
+                    VALUES (?, 'x', NULL, ?, 'm', '2026-01-01T00:00:00Z')''',
+                 (FOXES, json.dumps({'title': 'Foxes', 'summary': 'Foxes moved into towns.', 'topics': ['foxes'],
+                                     'doc_type': 'essay'})))
+    conn.commit()
+    conn.close()
+    asked = []
+
+    def fake(entries):
+        asked.append(entries)
+        return {i: 'What would you change about your bins?' for i, (_, d) in enumerate(entries)
+                if d.get('topics') == ['foxes']}
+    monkeypatch.setattr(enrich, 'configured', lambda: True)
+    monkeypatch.setattr(enrich, '_questions', fake)
+    rows = kobo_sync._queue_rows()
+    assert enrich.backfill_questions(rows) == 1
+    assert kobo_sync._catalogue_map()[FOXES]['question'] == 'What would you change about your bins?'
+    assert enrich.backfill_questions(rows) == 0 and len(asked) == 1     # asked once, not on every sync
+    sync = client.get('/api/kobo/sync', headers=device_headers).get_json()
+    assert next(a for a in sync['articles'] if a['id'] == FOXES)['question'] == 'What would you change about your bins?'

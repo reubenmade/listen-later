@@ -106,6 +106,9 @@ Today is {today}.
 ## What they highlighted most recently
 {highlights}
 
+## What they said on finishing something (their own words and rating, the strongest signal here)
+{reflections}
+
 ## Threads from your last run (keep a name when the thread still fits, so the device's lists stay stable)
 {threads}
 
@@ -138,6 +141,11 @@ drops off this list so something else can surface. It is a disadvantage, not a b
 it (lower down) when the case for it is strong, such as the next piece in a thread they \
 are in the middle of, or something tied to what they highlighted this week. Read the \
 pattern too: several ignored pieces of one kind say what they are not in the mood for. \
+What they said on finishing something outranks every count: a piece rated "one to keep" or \
+"very good" argues for more from its thread and its author; "not for me" argues against \
+its near neighbours, however well they match on topic. When they named what a piece \
+connects to, treat that as a thread they see, and use their words for it where a thread \
+of yours covers the same ground. \
 Each reason is at most twelve words and says something \
 specific ("40 minutes left; you highlighted it six times"), never praise.
 
@@ -291,10 +299,25 @@ def _build_input(lib):
     threads = '\n'.join(f"{t['name']}: " + ', '.join(str(index[m]) for m in t['members'] if m in index)
                         for t in old) or 'None yet: this is the first run.'
     kept = ', '.join(str(index[k]) for k in _kept_ids() if k in index) or 'None.'
+    said = []
+    for d in sorted((d for d in lib['documents'] if d.get('reflection')), key=lambda d: d['reflection']['at'] or '')[-25:]:
+        r = d['reflection']
+        ref = f"[{index[d['id']]}]" if d['id'] in index else f"(archived) {(d['title'] or 'Untitled')[:70]}"
+        parts = [r['rating_label'] or 'no rating']
+        if r['connects']:
+            parts.append('connects to: ' + ', '.join(r['connects']))
+        if r['connect']:
+            parts.append('on what it connects to: "' + r['connect'][:400] + '"')
+        if r['answer']:
+            parts.append(f"asked \"{r['question'][:160]}\" they wrote: \"{r['answer'][:400]}\"")
+        if r['handwriting'] and not (r['connect'] or r['answer']):
+            parts.append('a handwritten note, not read')
+        said.append(f"{ref} {' | '.join(parts)}")
+    reflections = '\n'.join(said) or 'Nothing yet.'
     ignored = '\n'.join(f"[{index[aid]}] in \"next\" {runs} times over {days} days, not opened since"
                         for aid, days, runs in sorted(_ignored(docs), key=lambda t: -t[1]) if aid in index) or 'None.'
     prompt = PROMPT.format(today=today.strftime('%A %d %B %Y'), reading=reading, highlights=highlights,
-                           threads=threads, kept=kept, ignored=ignored, n=len(docs), docs='\n'.join(lines))
+                           threads=threads, kept=kept, ignored=ignored, reflections=reflections, n=len(docs), docs='\n'.join(lines))
     return docs, prompt
 
 
