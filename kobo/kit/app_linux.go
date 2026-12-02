@@ -529,7 +529,7 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 		// coming near, a button or a tilt wakes it in milliseconds.
 		if ls, ok := h.(LightSleeper); ok && cfg.LightSleepSec > 0 &&
 			time.Since(lastActive) > time.Duration(cfg.LightSleepSec)*time.Second &&
-			time.Now().After(lightNotBefore) && ls.CanLightSleep() {
+			time.Now().After(lightNotBefore) && !AccelSettling() && ls.CanLightSleep() {
 			// wake in time for the real (sleep-screen) auto-sleep
 			alarm := 30 * 60
 			if cfg.AutoSleepMin > 0 {

@@ -578,6 +578,23 @@ func SetFrontlight(pct int) {
 	}
 }
 
+// Accelerometer polling: slow at rest, fast while the device is turning.
+const (
+	accelSlow    = 500 * time.Millisecond
+	accelFast    = 120 * time.Millisecond
+	accelFastFor = 1500 * time.Millisecond
+)
+
+// accelSettling holds, in UnixNano, until when the device may still be
+// turning (0: at rest). The run loop does not light-sleep before then.
+var accelSettling atomic.Int64
+
+// AccelSettling: the accelerometer is watching a turn that has not settled.
+func AccelSettling() bool {
+	t := accelSettling.Load()
+	return t != 0 && time.Now().UnixNano() < t
+}
+
 // WatchAccel grabs the accelerometer (so nobody else reacts to it) and
 // reports which way up the device is being held: it sends the quarter-turn
 // for the new pose on out once the pose has been steady for a moment. Lying
@@ -602,50 +619,79 @@ func WatchAccel(nameFragment string, turnFor [4]int, out chan<- int) (func(), er
 		log.Printf("input: grabbed %s (%q) for orientation, map %v", path, n, turnFor)
 		// The kx122 driver only raises events on its own tilt interrupts, and
 		// rarely; its sysfs node always has the live reading. Drain the
-		// events (nobody else may see them) and poll the reading once a
-		// second — one wake-up a second is free.
+		// events (nobody else may see them), but take each one as a hint
+		// that the device is moving and look at the reading at once.
+		kick := make(chan struct{}, 1)
 		go func() {
 			buf := make([]byte, 16*64)
 			for {
 				if _, err := f.Read(buf); err != nil {
 					return
 				}
+				select {
+				case kick <- struct{}{}:
+				default:
+				}
 			}
 		}()
 		xyz := filepath.Join("/sys/class/input", filepath.Base(path), "device", "xyz")
 		stop := make(chan struct{})
 		go func() {
+			// At rest the reading is polled twice a second. Once it moves
+			// off the pose last sent (or the sensor raises an event), it is
+			// polled every accelFast until it has settled, and the device
+			// is kept out of light sleep meanwhile: dozing between polls
+			// was why a turn could take several wiggles to register.
 			cand, sent := -1, -1
-			tick := time.NewTicker(time.Second)
-			defer tick.Stop()
+			var fastUntil time.Time
+			timer := time.NewTimer(0)
+			defer timer.Stop()
 			for {
 				select {
 				case <-stop:
 					return
-				case <-tick.C:
+				case <-kick:
+					fastUntil = time.Now().Add(accelFastFor)
+					if !timer.Stop() {
+						select {
+						case <-timer.C:
+						default:
+						}
+					}
+				case <-timer.C:
 				}
+				next := accelSlow
 				data, err := os.ReadFile(xyz)
-				if err != nil {
-					continue
-				}
 				var x, y, z int
-				if n, _ := fmt.Sscanf(strings.ReplaceAll(string(data), " ", ""), "x:%d,y:%d,z:%d", &x, &y, &z); n != 3 {
-					continue
+				if err == nil {
+					if n, _ := fmt.Sscanf(strings.ReplaceAll(string(data), " ", ""), "x:%d,y:%d,z:%d", &x, &y, &z); n != 3 {
+						err = fmt.Errorf("unparsed")
+					}
 				}
-				dir := accelDir(x, y, z)
-				if dir != cand { // must hold for two readings running
-					cand = dir
-					continue
+				if err == nil {
+					dir := accelDir(x, y, z)
+					switch {
+					case dir != cand: // must hold for two readings running
+						cand = dir
+						if dir >= 0 && dir != sent {
+							fastUntil = time.Now().Add(accelFastFor)
+						}
+					case dir >= 0 && dir != sent:
+						sent = dir
+						log.Printf("accel: x=%d y=%d z=%d -> dir %d, turn %d", x, y, z, dir, turnFor[dir])
+						select {
+						case out <- turnFor[dir]:
+						default:
+						}
+					}
 				}
-				if dir < 0 || dir == sent {
-					continue
+				if time.Now().Before(fastUntil) {
+					next = accelFast
+					accelSettling.Store(fastUntil.UnixNano())
+				} else {
+					accelSettling.Store(0)
 				}
-				sent = dir
-				log.Printf("accel: x=%d y=%d z=%d -> dir %d, turn %d", x, y, z, dir, turnFor[dir])
-				select {
-				case out <- turnFor[dir]:
-				default:
-				}
+				timer.Reset(next)
 			}
 		}()
 		return func() { close(stop); f.Close() }, nil
