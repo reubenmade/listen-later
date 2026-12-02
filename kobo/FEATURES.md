@@ -909,7 +909,7 @@ sequence of candidate numbers that are notes in that run.
 
 **Applies to.** Every client.
 
-**Web today.** *Lacks.* The numbers show as plain text.
+**Web today.** *Has* (2026-12-02). Page numbers in "back to p. N" are the web's estimates; in scroll mode it reads "back to where you were".
 
 **Screens.** `reader-footnote.png`.
 
@@ -1918,12 +1918,12 @@ What the web reader still lacks or does differently, most important first.
 | 3 | **Exact page numbers**: the web estimates whole-document pages (footer figure, chapter list, agent-note list, the `open` event) because it lays out one section at a time; the contents sheet shows none. | READ-06, READ-08, READ-09, AGENT-03 | Not needed |
 | 4 | *Closed 2026-12-01.* A finger selection is no longer turned into a highlight by itself; a "Highlight" button does it, and the iOS Copy / Look Up menu works. | HL-01 | Not needed |
 | 5 | Text setting details: subtitle-under-heading rule, book chapter page breaks. | READ-03 | Not needed |
-| 6 | **The scratchpad** is not shown or editable on the web. | DEV-10 | Exposes it read-only (`GET /api/kobo/scratchpad`); no way to write it from another client yet |
-| 7 | The list's "Oldest" and "Longest" orders. | LIST-12 | Not needed |
+| 6 | *Closed 2026-12-02.* The web has a "Note" tab that shows and edits the scratchpad. Still open on the **Kobo**: it never pulls the note back, so a web edit is overwritten by the Kobo's next save. | DEV-10 | Exposes it read-only (`GET /api/kobo/scratchpad`); no way to write it from another client yet |
+| 7 | *Closed 2026-12-02.* The list's "Oldest" and "Longest" orders. | LIST-12 | Not needed |
 | 10 | **The page after the last page**: rating, the question about the piece, what it connects to. | END-01 | Exposes it (`question` in the sync listing; the `reflect` event) |
 | 11 | **Highlights drawn as marker strokes**, darker where lines overlap. | HL-04 | Not needed |
-| 9 | **Note references**: raised numbers and the note on a tap. | READ-15 | Exposes it (`refs` on blocks) |
-| 8 | **Looking a word up** (dictionary card, Wikipedia, "look up" in a note): the web leaves it to the system's own Look Up on a selection (iOS, macOS), which covers the dictionary and Wikipedia; only the note view's "look up" has no equivalent. Kobo tier: build only if asked. | LOOK-01 … LOOK-03 | Not needed |
+| 9 | *Closed 2026-12-02.* **Note references**: raised numbers, the note on a tap, and the way back. | READ-15 | Exposes it (`refs` on blocks) |
+| 8 | *Closed 2026-12-02: the web now has its own card (dictionaryapi.dev and Wikipedia, fetched by the browser), scrolling where the Kobo pages.* **Looking a word up** (dictionary card, Wikipedia, "look up" in a note): the web leaves it to the system's own Look Up on a selection (iOS, macOS), which covers the dictionary and Wikipedia; only the note view's "look up" has no equivalent. Kobo tier: build only if asked. | LOOK-01 … LOOK-03 | Not needed |
 
 ### Brought level on 2026-12-01
 
