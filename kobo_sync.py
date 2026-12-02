@@ -836,9 +836,23 @@ def settings():
 @require_device
 def scratchpad():
     """The device's scratchpad note: its text, when it last changed, and how
-    many pen strokes it holds besides (those are not transcribed)."""
+    many pen strokes it holds besides (those are not transcribed).
+
+    Additive for clients that edit it (the web reader): `blocks`, the note
+    blocks exactly as last sent (NOTE-08 shape, handwriting included), so a
+    client can change the text and send the ink back untouched with op
+    `scratchpad`. Agents' scratchpad_get does not carry them."""
     import pkm.device
-    return jsonify(pkm.device.scratchpad())
+    from pkm import store
+    out = dict(pkm.device.scratchpad())
+    with store.read() as cur:
+        row = cur.execute("SELECT value FROM kobo_settings WHERE key = 'scratchpad'").fetchone()
+    val = (store.loads(row['value'], {}) or {}) if row else {}
+    blocks = val.get('blocks') if isinstance(val.get('blocks'), list) else []
+    if not blocks and out.get('text'):
+        blocks = [{'t': 'text', 'text': out['text']}]   # sent before blocks existed: the text is the note
+    out['blocks'] = blocks
+    return jsonify(out)
 
 
 _FW_APP = re.compile(r'^[a-z0-9_-]{1,40}$')

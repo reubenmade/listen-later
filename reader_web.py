@@ -26,7 +26,16 @@ def read():
     resp = Response(render_template('reader.html'))
     # The shell is tiny and changes with deploys; the data comes from the API.
     resp.headers['Cache-Control'] = 'no-cache'
+    # The app's policy, plus the two services the lookup card (LOOK-01, LOOK-02)
+    # asks from the browser: the dictionary and Wikipedia. Nothing is sent to
+    # them but the word looked up.
+    resp.headers['Content-Security-Policy'] = (
+        "default-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+        "connect-src 'self' " + ' '.join(LOOKUP_ORIGINS) + ';')
     return resp
+
+
+LOOKUP_ORIGINS = ('https://api.dictionaryapi.dev', 'https://en.wikipedia.org')
 
 
 @bp.route('/read/manifest.webmanifest')

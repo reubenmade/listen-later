@@ -365,6 +365,42 @@ mark.hl.noted::after { content: "*"; display: inline-block; width: 0; line-heigh
 .tblock .by { font: 14px/1.35 var(--ui); color: var(--ink3); }
 .tblock .sent { font: 14px/1.4 var(--ui); color: var(--ink2); margin-top: .5em; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 
+/* READ-15 note references: the number raised and small, as printed; its note
+   in a sheet at the other half of the screen; the way back in the footer */
+.flow sup.fn { font: 600 .62em/0 var(--ui); vertical-align: super; color: var(--accent); cursor: pointer; padding: 0 .06em; }
+.rfoot .rback { flex: none; min-height: 26px; padding: 0 10px; border-radius: 6px; background: var(--ink); color: var(--bg); font: 600 12.5px var(--ui); white-space: nowrap; }
+/* the note sheet and the lookup card (LOOK-01): half the screen, away from the word */
+.sheet.fn, .sheet.look { display: flex; flex-direction: column; overflow: hidden; }
+.sheet.fn { max-height: 45%; }
+.sheet.look { height: 50%; max-height: none; }
+.sheet.fn.top, .sheet.look.top { top: 0; bottom: auto; border-radius: 0 0 18px 18px; padding-top: calc(var(--st) + 8px); padding-bottom: 12px; }
+@media (min-width: 700px) {
+  .sheet.fn, .sheet.look { left: 50%; right: auto; bottom: 0; transform: translateX(-50%); width: min(760px, 94vw); border-radius: 18px 18px 0 0; }
+  .sheet.fn { max-height: 45%; } .sheet.look { height: 50%; max-height: none; }
+  .sheet.fn.top, .sheet.look.top { top: 0; bottom: auto; border-radius: 0 0 18px 18px; }
+}
+.fnbody, .lkbody { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; font-size: 17px; line-height: 1.45; padding-bottom: 8px; -webkit-user-select: text; user-select: text; }
+.fnbody p { margin: 0 0 .6em; white-space: pre-wrap; overflow-wrap: break-word; }
+.lkhead { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0 2px; }
+.lkhead .hw { flex: 1; min-width: 0; font: 700 28px/1.15 var(--ui); overflow-wrap: anywhere; }
+.lkhead button { flex: none; min-height: 36px; padding: 0 14px; border: 1.5px solid var(--ink); border-radius: 10px; font-size: 15px; }
+.lksub { font-size: 13px; color: var(--ink3); padding-bottom: 8px; border-bottom: 1px solid var(--line); margin-bottom: 6px; }
+.lkpos { font-weight: 700; margin: 10px 0 4px; }
+.lksense { display: flex; gap: 6px; margin: 0 0 6px; }
+.lksense .n { flex: none; min-width: 1.4em; }
+.lkex { font-style: italic; color: var(--ink2); margin-top: 2px; }
+.lkalso { font-style: italic; color: var(--ink2); margin: 2px 0 8px; }
+.lkdesc { font-style: italic; color: var(--ink2); margin: 0 0 6px; }
+.lkmsg { color: var(--ink2); padding: 12px 0; }
+.lkfoot { flex: none; display: flex; gap: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.ncol .lk { min-height: 40px; padding: 0 2px; font-size: 15px; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+/* DEV-10 the scratchpad: one free-standing note, shared with the Kobo */
+.spad { position: relative; max-width: 780px; margin: 0 auto; padding: 10px calc(var(--sr) + 18px) 40vh calc(var(--sl) + 18px); font-size: 18px; line-height: 1.5; }
+.spad .ntext { white-space: pre-wrap; overflow-wrap: break-word; margin: 0 0 .7em; }
+.spad svg.ink { display: block; width: 100%; height: auto; color: var(--ink); margin: 2px 0 12px; overflow: visible; }
+.spad textarea { display: block; width: 100%; border: 0; outline: 0; resize: none; background: transparent; font: inherit; color: inherit; padding: 0; margin: 0; min-height: 6em; overflow: hidden; -webkit-user-select: text; user-select: text; }
+.spad .nhint { font: 14px/1.4 var(--ui); color: var(--ink3); margin-top: .4em; }
+
 .toast { position: fixed; z-index: 40; left: 50%; transform: translateX(-50%); bottom: calc(var(--sb) + 70px); max-width: min(92vw, 460px); display: flex; gap: 14px; align-items: center;
   background: var(--ink); color: var(--bg); border-radius: 12px; padding: 10px 16px; font-size: 15px; box-shadow: var(--shadow); }
 .toast button { color: inherit; font-weight: 700; text-decoration: underline; min-height: 32px; }
@@ -380,6 +416,7 @@ mark.hl.noted::after { content: "*"; display: inline-block; width: 0; line-heigh
   <div class="page" id="pGroups"></div>
   <div class="page" id="pList"></div>
   <div class="page" id="pDrop"></div>
+  <div class="page" id="pNote"></div>
   <div class="page" id="pStats">
     <div class="top"><h1>Statistics</h1></div>
     <div class="scroll"><div class="stats" id="statsBody"></div></div>
@@ -388,6 +425,7 @@ mark.hl.noted::after { content: "*"; display: inline-block; width: 0; line-heigh
   <nav class="tabs">
     <button id="tabToday"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Today</button>
     <button id="tabReading"><svg class="i" viewBox="0 0 24 24"><path d="M4 5h6a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H4zM20 5h-6a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h6z"/></svg>Reading</button>
+    <button id="tabNote"><svg class="i" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M9 11h7M9 15h7M9 7h3"/></svg>Note</button>
     <button id="tabStats"><svg class="i" viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>Stats</button>
   </nav>
 </div>
@@ -404,6 +442,7 @@ mark.hl.noted::after { content: "*"; display: inline-block; width: 0; line-heigh
   <div id="stage"><div class="flow" id="flow"></div></div>
   <!-- READ-08: one line (tap: the chapters) and one figure (tap: the next figure) -->
   <div class="rfoot" id="rfoot">
+    <button class="rback" id="rBackRef" hidden></button>
     <div class="fline" id="rLine" role="button"><div class="bar"><i id="rBar" style="width:0"></i></div><i class="tick" id="rTick" hidden></i></div>
     <span class="where" id="rWhere" hidden></span>
     <button class="pos" id="rPos" aria-label="Change the figure"></button>
@@ -438,6 +477,8 @@ mark.hl.noted::after { content: "*"; display: inline-block; width: 0; line-heigh
 <div class="sheet" id="sheetAdd" hidden></div>
 <div class="sheet note" id="sheetNote" hidden></div>
 <div class="sheet agent" id="sheetAgent" hidden></div>
+<div class="sheet fn" id="sheetFn" hidden></div>
+<div class="sheet look" id="sheetLook" hidden></div>
 <div class="toast" id="toast" hidden></div>
 
 <script>
@@ -531,6 +572,9 @@ const outbox = {
 // `order` replaces the old `sort` pref so the default is the Kobo's (in progress first, then newest)
 const P = Object.assign({ theme: 'auto', mode: 'paged', status: 'todo', kind: '', len: '', order: 'queue', foot: 0 }, lsGet('rw.prefs', {}));
 delete P.sort;
+// LIST-12: the Kobo's four orders (Newest = in progress first, then newest)
+// plus the web-only "Closest"; the old date-only "Newest" folds into the Kobo's
+if (!['queue', 'old', 'short', 'long', 'close'].includes(P.order)) P.order = 'queue';
 const savePrefs = () => lsSet('rw.prefs', P);
 
 // Shared with the Kobo: these exact keys/values, see kobo_sync.py settings().
@@ -714,12 +758,15 @@ function renderDesk() {
   list.append(h('div', { class: 'qlabel', text: 'OPEN' }));
   if (!LOADED) list.append(h('div', { class: 'quiet', text: 'Loading…' }));
   else if (!open.length) list.append(h('div', { class: 'quiet', text: 'Nothing open. Pick something below.' }));
-  for (const d of open.slice(0, 2)) list.append(docRow(d, '', x => openFromHome(x)));
-  // NEXT: the agent's picks that are still unread, in its order, then the newest unread
-  const next = [], seen = new Set();
+  const shownOpen = open.slice(0, 2);
+  for (const d of shownOpen) list.append(docRow(d, '', x => openFromHome(x)));
+  // NEXT: the agent's picks in its order, then the newest unread. A pick keeps
+  // its place until it is finished (opening it does not reshuffle the list);
+  // only one already on the screen under OPEN is left out (LIST-04).
+  const next = [], seen = new Set(shownOpen.map(d => d.id));
   for (const s of SUGG) {
     const d = byId.get(s.id);
-    if (!d || seen.has(d.id) || statusOf(d) !== 'unread') continue;
+    if (!d || seen.has(d.id) || statusOf(d) === 'done') continue;
     seen.add(d.id); next.push([d, s.reason || '']);
   }
   const label = next.length ? 'NEXT  ·  SUGGESTED FIRST' : 'NEXT';
@@ -809,7 +856,9 @@ function renderGroups(mode) {
 
 /* LIST-12 a list of documents */
 const STATUS = [['todo', 'To read'], ['started', 'Reading'], ['finished', 'Finished'], ['all', 'All']];
-const ORDERS = [['queue', 'Reading first'], ['new', 'Newest'], ['short', 'Shortest'], ['close', 'Closest to finished']];
+// LIST-12: the Kobo's order words; "Closest" (to finished) is web-only, on Everything
+const ORDERS = [['queue', 'Newest'], ['old', 'Oldest'], ['short', 'Shortest'], ['long', 'Longest']];
+const ORDERS_WEB = [['close', 'Closest']];
 function listDocs(mode, key) {
   const counts = topicCounts();
   const out = DOCS.filter(d => {
@@ -826,7 +875,7 @@ function listDocs(mode, key) {
     if (P.len === 'long' && !(d.mins > 30)) return false;
     return true;
   });
-  const order = mode ? 'queue' : P.order;
+  const order = listOrder(mode);
   if (order === 'queue') {
     // in progress first, then the rest; each in server order (newest first)
     const reading = out.filter(isStarted), rest = out.filter(d => !isStarted(d));
@@ -839,12 +888,18 @@ function listDocs(mode, key) {
     }
     return res;
   }
-  const newest = (x, y) => String(y.created_at || '').localeCompare(String(x.created_at || ''));
-  if (order === 'short') out.sort((x, y) => x.words - y.words || newest(x, y));
+  // The other orders override both rules above. Server order is newest first;
+  // "Shortest" and "Longest" go by the whole document's reading time, newest
+  // first among equals, exactly as app/library.go rebuildIndex.
+  const at = new Map(DOCS.map((d, i) => [d.id, i])), srv = (x, y) => at.get(x.id) - at.get(y.id);
+  if (order === 'old') out.sort((x, y) => srv(y, x));
+  else if (order === 'short') out.sort((x, y) => (x.mins || 0) - (y.mins || 0) || srv(x, y));
+  else if (order === 'long') out.sort((x, y) => (y.mins || 0) - (x.mins || 0) || srv(x, y));
   else if (order === 'close') out.sort((x, y) => pctOf(y) - pctOf(x) || x.words - y.words);
-  else out.sort(newest);
   return out;
 }
+// the order is one setting for Everything and every group's list, as on the Kobo
+const listOrder = mode => (mode && P.order === 'close') ? 'queue' : P.order;
 function renderList(mode, key) {
   const pg = $('pList'); pg.textContent = '';
   const docs = listDocs(mode, key);
@@ -855,16 +910,19 @@ function renderList(mode, key) {
   for (const [v, label] of states)
     filt.append(h('button', { class: P.status === v ? 'on' : '', text: label, onclick: () => { P.status = v; savePrefs(); SCROLL[location.hash] = 0; renderList(mode, key); } }));
   pg.append(filt);
-  if (!mode) {                                            // web-only: kind and length chips, sort, measured pace
+  // LIST-12 the order words, on every list (the Kobo puts them at the right
+  // of the filter line; a phone has no room, so they get a line of their own)
+  const ord = h('div', { class: 'filt', role: 'tablist', 'aria-label': 'Order' }), cur = listOrder(mode);
+  for (const [v, label] of mode ? ORDERS : ORDERS.concat(ORDERS_WEB))
+    ord.append(h('button', { class: cur === v ? 'on' : '', text: label, onclick: () => { P.order = v; savePrefs(); SCROLL[location.hash] = 0; renderList(mode, key); } }));
+  pg.append(ord);
+  if (!mode) {                                            // web-only: kind and length chips, measured pace
     const chips = h('div', { class: 'chips listbar' });
     const toggle = (k, v, label) => chip(label, P[k] === v, () => { P[k] = P[k] === v ? '' : v; savePrefs(); SCROLL[location.hash] = 0; renderList(mode, key); });
     chips.append(toggle('kind', 'article', 'Articles'), toggle('kind', 'book', 'Books'), h('span', { class: 'sep' }),
       toggle('len', 'short', 'Short'), toggle('len', 'medium', 'Medium'), toggle('len', 'long', 'Long'));
-    const sort = h('select', { 'aria-label': 'Order', onchange: e => { P.order = e.target.value; savePrefs(); SCROLL[location.hash] = 0; renderList(mode, key); } },
-      ...ORDERS.map(([v, l]) => h('option', { value: v, text: l + ' ▾' })));
-    sort.value = P.order;
     const left = docs.reduce((n, d) => n + d.words * (1 - pctOf(d)), 0);
-    pg.append(chips, h('div', { class: 'summary listbar' }, h('span', { text: docs.length ? `${dur(left / WPM * 60)} left at your pace` : '' }), sort));
+    pg.append(chips, h('div', { class: 'summary listbar' }, h('span', { text: docs.length ? `${dur(left / WPM * 60)} left at your pace` : '' })));
   }
   const list = h('div', { class: 'list' });
   if (!docs.length) list.append(h('div', { class: 'quiet', style: 'padding-top:24px', text: LOADED ? 'Nothing here in this state.' : 'Loading…' }));
@@ -944,8 +1002,23 @@ function buildDoc(meta, annotations) {
     words += cum[i + 1] - cum[i];
   }
   if (n) secs.push([start, n]);
+  /* READ-15: note references. A block's refs are [word in block, start, length,
+     target block]; start and length count code points of that word. refAt maps
+     a global word to its reference; backRef maps a note's block to the first
+     place in the text that refers to it (the way back from a note's number). */
+  const refAt = new Map(), backRef = new Map();
+  for (let i = 0; i < n; i++) {
+    for (const r of blocks[i].refs || []) {
+      if (!Array.isArray(r) || r.length < 4) continue;
+      const [w, st, ln, to] = r;
+      if (!Number.isInteger(w) || w < 0 || w >= tokens(i).length || !(ln > 0) || !(st >= 0) || !Number.isInteger(to) || to < 0 || to >= n) continue;
+      refAt.set(cum[i] + w, { block: i, word: w, start: st, len: ln, to });
+      if (!backRef.has(to)) backRef.set(to, [i, w]);
+    }
+  }
   const doc = {
     id: meta.id, title: meta.title, kind: meta.kind, blocks, toc: meta.toc || [], cum, total: cum[n], secs, tokens, hls: hlRows(annotations),
+    refAt, backRef,
     badImg: new Set(), notes: [], marks: [],
     secOf(b) { for (let s = 0; s < secs.length; s++) if (b < secs[s][1]) return s; return secs.length - 1; },
     blockOfWord(g) { let lo = 0, hi = n - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (cum[mid] <= g) lo = mid; else hi = mid - 1; } return lo; },
@@ -1039,7 +1112,7 @@ function fillBlock(e, i) {
   e.textContent = '';
   const hs = d.hls.filter(x => x.end >= w0 && x.start < w0 + n);
   const ns = d.marks.filter(x => x.end >= w0 && x.start < w0 + n);   // AGENT-01 passages
-  if (!hs.length && !ns.length) { e.textContent = text; return; }
+  if (!hs.length && !ns.length) { e.textContent = text; raiseRefs(e, i); return; }
   const own = new Array(n).fill(null), an = new Array(n).fill(null);  // newest highlight wins where old ones overlap
   for (const x of hs) for (let w = Math.max(x.start, w0); w <= Math.min(x.end, w0 + n - 1); w++) own[w - w0] = x;
   for (const x of ns) for (let w = Math.max(x.start, w0); w <= Math.min(x.end, w0 + n - 1); w++) if (!an[w - w0]) an[w - w0] = x;
@@ -1062,6 +1135,26 @@ function fillBlock(e, i) {
     pos = z; k = j + 1;
   }
   if (pos < text.length) e.append(text.slice(pos));
+  raiseRefs(e, i);
+}
+/* READ-15: each paired note number is wrapped in a <sup>. The element's text
+   stays exactly the block's text, so character offsets (and with them word
+   numbering, selection and highlights) are untouched. */
+function raiseRefs(e, i) {
+  const d = R.doc;
+  const refs = d.blocks[i].refs; if (!refs || !refs.length) return;
+  const tk = d.tokens(i), text = d.blocks[i].text;
+  for (const [w] of refs) {
+    const ref = d.refAt.get(d.cum[i] + w); if (!ref) continue;
+    const cps = Array.from(text.slice(tk[w][0], tk[w][1]));
+    if (ref.start + ref.len > cps.length) continue;
+    const a = tk[w][0] + cps.slice(0, ref.start).join('').length, len = cps.slice(ref.start, ref.start + ref.len).join('').length;
+    const at = textPoint(e, a);
+    if (!at || at[1] + len > at[0].length) continue;        // a word is never split across nodes; be safe if it is
+    const num = at[1] ? at[0].splitText(at[1]) : at[0];
+    if (len < num.length) num.splitText(len);
+    const sup = h('sup', { class: 'fn' }); num.replaceWith(sup); sup.append(num);
+  }
 }
 /* READ-02: an article whose text does not open with its title gets a title
    block on its first page: title, byline, and why an agent sent it. It is not
@@ -1308,8 +1401,9 @@ function turn(dir) {
   if (sess) sess.pages++;
   readPagePosition(); moved(true);
 }
-function jumpTo(block) {              // toc: a jump is not reading, so it starts a new session
-  endSession(); R.block = clamp(block, 0, R.doc.blocks.length - 1); R.word = 0; R.anchorOff = 0;
+function jumpTo(block, word = 0) {    // toc: a jump is not reading, so it starts a new session
+  endSession(); R.block = clamp(block, 0, R.doc.blocks.length - 1);
+  R.word = word > 0 && word < R.doc.tokens(R.block).length ? word : 0; R.anchorOff = 0;
   mount(); noteActivity(); moved(true, true);
 }
 
@@ -1369,6 +1463,7 @@ function atEnd() {
   return R.secTo === lastSec && stage.scrollHeight - stage.scrollTop - stage.clientHeight < 32;
 }
 function reachedEnd(explicit, quiet) {
+  if (R.ret) { updateWhere(); return; }      // READ-15: nothing at the back finishes the document
   if (!R.finished) { R.finished = true; R.dirty = true; sendProgressSoon(0); }
   // READ-11: every arrival on the last page sends a finish event (the one-screen timer only once)
   if (!quiet || !R.finishSent) { R.finishSent = true; outbox.add({ op: 'event', data: { type: 'finish', article: R.id, ts: iso(), data: { pages: estPages() || 1 } } }); outbox.flush(); }
@@ -1379,6 +1474,7 @@ function reachedEnd(explicit, quiet) {
 // Called after every user-driven move.
 function moved(user, jumped) {
   if (R.checking) user = false;        // CONFLICT-05: not until we know the server's position
+  if (awayFromText()) user = false;    // READ-15: at the notes, the reading position stays in the text
   if (sess) sess.to = Math.max(sess.to, R.block);
   if (user) { R.dirty = true; sendProgressSoon(3000); }
   // arriving on the last page by reading finishes the document (pushed at once);
@@ -1406,6 +1502,8 @@ stage.addEventListener('click', e => {
   // HL-05: a tap on a highlight opens its note; on an agent's passage, the agent's note
   const mark = e.target.closest && e.target.closest('[data-hl]');
   if (mark) { openNote(mark.dataset.hl); return; }
+  // READ-15: a note's own number leads back to the text; a word carrying a number shows its note
+  if (R.doc.refAt.size && noteTap(e)) return;
   const an = e.target.closest && e.target.closest('[data-an]');
   if (an) { openAgentNote(an.dataset.an); return; }
   noteActivity();
@@ -1413,6 +1511,98 @@ stage.addEventListener('click', e => {
   const r = stage.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, edge = r.width >= 700 ? 0.22 : 0.3;
   if (x < edge) turn(-1); else if (x > 1 - edge) turn(1); else setChrome($('rbar').classList.contains('off'));
 });
+/* ═══ READ-15 note references ════════════════════════════════════════
+   A tap on a word carrying a paired number opens the note in a sheet at the
+   other half of the screen, with "go to notes". Going to the notes remembers
+   the place in the text (kept in the browser, so a reload keeps it): while
+   away, "back to p. N" sits at the left of the footer and heads the document
+   menu, and nothing done at the back moves the reading position or finishes
+   the document. Arriving on that page by any route ends the excursion. A tap
+   on a note's own number (the first word of a note) goes to where the text
+   refers to it. */
+function noteTap(e) {
+  const sup = e.target.closest && e.target.closest('sup.fn');
+  let g = null;
+  if (sup && sup.firstChild) g = pointToWord(sup.firstChild, 0, false);   // the word the number is part of
+  if (g == null) g = wordAtPoint(e.clientX, e.clientY);
+  if (g == null) return false;
+  const d = R.doc, bi = d.blockOfWord(g);
+  if (g === d.cum[bi] && d.backRef.has(bi)) {
+    const [src, sw] = d.backRef.get(bi);
+    jumpTo(src, sw);
+    return true;
+  }
+  const ref = d.refAt.get(g);
+  if (!ref) return false;
+  showFootnote(ref, e.clientY);
+  return true;
+}
+const NOTE_LEAD = /^\s*\d{1,3}[.)\]:]?\s+/;
+function showFootnote(ref, y) {
+  const d = R.doc, b = d.blocks[ref.block], tk = d.tokens(ref.block)[ref.word];
+  const num = Array.from(b.text.slice(tk[0], tk[1])).slice(ref.start, ref.start + ref.len).join('');
+  // the note, and what belongs to it: the paragraphs after, up to the next numbered one (as app/footnote.go)
+  const parts = [d.blocks[ref.to].text.replace(NOTE_LEAD, '')];
+  for (let i = ref.to + 1; i < d.blocks.length && parts.length < 4; i++) {
+    const t = (d.blocks[i].text || '').trim();
+    if (!t || d.blocks[i].t === 'h' || d.blocks[i].t === 'img' || NOTE_LEAD.test(t)) break;
+    parts.push(t);
+  }
+  hidePicker();
+  const box = $('sheetFn'); box.textContent = '';
+  box.classList.toggle('top', y > window.innerHeight / 2);     // away from the word
+  box.append(h('div', { class: 'shead' }, h('b', { text: 'Note ' + num }),
+    h('button', { text: 'go to notes', onclick: () => goToNote(ref.to) }), h('button', { text: 'close', onclick: closeSheets })));
+  const body = h('div', { class: 'fnbody' });
+  for (const p of parts) body.append(h('p', { text: p }));
+  box.append(body);
+  openSheet(box);
+}
+const RET_KEY = 'rw.return';
+function goToNote(block) {
+  closeSheets();
+  if (!R.ret) {                       // a second hop from the notes keeps the first way back
+    sendProgress(false);              // the place in the text goes up first, so it is older than the way back
+    R.ret = { article: R.id, block: R.block, word: R.word || 0, ts: iso() };
+    lsSet(RET_KEY, R.ret);
+  }
+  jumpTo(block);
+}
+function clearReturn() { if (R) R.ret = null; lsSet(RET_KEY, null); }
+// the way back for this document, unless another device has read on since it was set
+function loadReturn(id, pr) {
+  const r = lsGet(RET_KEY, null);
+  if (!r || r.article !== id || !Number.isInteger(r.block)) return null;
+  if (pr && pr.ts && Date.parse(pr.ts) > (Date.parse(r.ts) || 0)) { lsSet(RET_KEY, null); return null; }
+  return r;
+}
+function onPageOf(block, word) {      // is this place in the text on screen now?
+  if (paged()) return R.doc.secOf(block) === R.sec && pageOfPos(block, word) === R.page;
+  const e = flow.querySelector(`[data-b="${block}"]`); if (!e) return false;
+  const r = e.getBoundingClientRect(), s = stage.getBoundingClientRect();
+  return r.bottom > s.top + 8 && r.top < s.bottom - 8;
+}
+/* true while away at the back; arriving on the remembered page ends it */
+function awayFromText() {
+  const r = R && R.ret; if (!r) return false;
+  if (onPageOf(r.block, r.word)) { clearReturn(); return false; }
+  r.at = { block: R.block, word: R.word || 0 }; lsSet(RET_KEY, r);   // where a reload should reopen
+  return true;
+}
+function goBack() {
+  const r = R && R.ret; if (!r) return;
+  clearReturn(); closeSheets(); endSession();
+  R.block = clamp(r.block, 0, R.doc.blocks.length - 1);
+  R.word = r.word > 0 && r.word < R.doc.tokens(R.block).length ? r.word : 0; R.anchorOff = 0;
+  mount(); noteActivity();
+}
+function retLabel(cap) {
+  const r = R.ret, w = wordsPerPage();
+  const where = w ? `p. ${Math.floor((R.doc.cum[r.block] + (r.word || 0)) / w) + 1}` : 'where you were';
+  return (cap ? 'Back to ' : 'back to ') + where;
+}
+$('rBackRef').addEventListener('click', e => { e.stopPropagation(); goBack(); });
+
 let sw = null;
 // pen strokes never turn pages (NAV-03)
 stage.addEventListener('touchstart', e => { sw = e.touches.length === 1 && e.touches[0].touchType !== 'stylus' ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() } : null; }, { passive: true });
@@ -1458,10 +1648,17 @@ async function openReader(id) {
         finished: !!pr.finished, dirty: false, opened: Date.now(), known: pr.ts || '' };
   // a word offset from another client is honoured if it is inside the block
   if (!pr.finished && pr.word > 0 && doc.blocks.length && pr.word < doc.tokens(R.block).length) R.word = pr.word;
+  // READ-15: away at the notes when the page was left; reopen there, with the way back
+  R.ret = doc.blocks.length ? loadReturn(id, pr) : null;
+  if (R.ret && R.ret.at && Number.isInteger(R.ret.at.block)) {
+    R.block = clamp(R.ret.at.block, 0, doc.blocks.length - 1);
+    R.word = R.ret.at.word > 0 && R.ret.at.word < doc.tokens(R.block).length ? R.ret.at.word : 0;
+  }
   $('rTitle').textContent = doc.title;
   $('btnToc').hidden = !doc.toc.length;
   document.title = doc.title;
   mount();
+  if (R.ret) { awayFromText(); updateWhere(); }
   outbox.add({ op: 'event', data: { type: 'open', article: id, ts: iso(), data: { pages: estPages() } } }); outbox.flush();
   noteActivity();
 }
@@ -1489,7 +1686,7 @@ let progT = 0;
 function sendProgressSoon(ms) { clearTimeout(progT); progT = setTimeout(() => sendProgress(false), ms); }
 function sendProgress(leaving) {
   clearTimeout(progT);
-  if (!R || !R.dirty || !R.doc.total) return;
+  if (!R || !R.dirty || !R.doc.total || R.ret) return;
   R.dirty = false;
   const d = R.doc, end = atEnd();
   // pct = fraction of words before the current block
@@ -1523,7 +1720,7 @@ setInterval(() => {
   accrue();
   if (Date.now() - sess.last > END_MS) endSession();
   // a document that fits on one screen cannot be "reached" by turning: a few seconds on it counts
-  else if (R && !R.finished && sess.active > 5000 && atEnd()) reachedEnd(false, true);
+  else if (R && !R.finished && !R.ret && sess.active > 5000 && atEnd()) reachedEnd(false, true);
 }, 1000);
 function endSession(leaving) {
   if (!sess) return;
@@ -1538,7 +1735,7 @@ function endSession(leaving) {
   outbox.flush(leaving);
 }
 stage.addEventListener('pointerdown', noteActivity, { passive: true });
-function onHide() { if (NV) closeNote(); if (R) { sendProgress(true); endSession(true); } flushSettings(); outbox.flush(true); }
+function onHide() { if (SP) saveScratch(true); if (NV) closeNote(); if (R) { sendProgress(true); endSession(true); } flushSettings(); outbox.flush(true); }
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') onHide();
   else onShow();
@@ -1549,6 +1746,10 @@ window.addEventListener('pageshow', e => { if (e.persisted) onShow(); });
    another client wrote a newer position, go there. */
 async function onShow() {
   outbox.flush();
+  if (SP && JSON.stringify(spBlocks(SP)) === SP.sent) {      // the scratchpad, if another device changed it meanwhile
+    const v = SP;
+    spServer().then(got => { if (SP === v && got.at !== v.base && JSON.stringify(spBlocks(v)) === v.sent) drawScratch(v.pg, v.box, got); }).catch(() => {});
+  }
   if (!R) { loadLibrary(); return; }
   const r = R;
   r.checking = true;
@@ -1570,6 +1771,7 @@ function deviceName(dev) {
 }
 function followServer(pr) {
   R.known = pr.ts;
+  clearReturn();                                    // another device read on: the way back to the notes is moot
   if (R.dirty) R.dirty = false;                     // our older unsent place must not overwrite the newer one
   outbox.q = outbox.q.filter(o => !(o.op === 'progress' && o.data.article === R.id)); lsSet('rw.outbox', outbox.q);
   if (pr.finished) R.finished = true;
@@ -1823,7 +2025,7 @@ function selectionWords() {
 }
 function armSel() { clearTimeout(selT); selT = setTimeout(offerSel, 250); }
 function offerSel() {
-  if (pen || touching || !$('sheetNote').hidden) return;
+  if (pen || touching || !$('backdrop').hidden) return;     // not while a sheet (a note, the lookup card) is up
   const w = selectionWords();
   if (!w) {                                              // the selection has gone: take the button away
     if (selWords) { selWords = null; lastSel = Date.now(); if ($('picker').classList.contains('forsel')) hidePicker(); }
@@ -1837,7 +2039,19 @@ function offerSel() {
     window.getSelection().removeAllRanges(); lastSel = Date.now();
     createHighlight(w[0], w[1]);
   });
-  p.append(b); clearTimeout(pickerT); p.hidden = false;
+  p.append(b);
+  // LOOK-01: a word (or a short phrase) can be looked up; the card's "Highlight" makes this same highlight
+  if (w[1] - w[0] < 5) {
+    const lk = h('button', { class: 'del', text: 'Look up' });
+    pickerAction(lk, () => {
+      const w = selWords; if (!w) return;
+      hidePicker();
+      const sel = window.getSelection(), rg = sel && sel.rangeCount ? sel.getRangeAt(0).getBoundingClientRect() : null;
+      openLookup(R.doc.textOf(w[0], w[1]), { words: w, y: rg ? (rg.top + rg.bottom) / 2 : 0 });
+    });
+    p.append(lk);
+  }
+  clearTimeout(pickerT); p.hidden = false;
 }
 document.addEventListener('selectionchange', () => {
   if (!R || pen) return;
@@ -1889,6 +2103,138 @@ function showPenSel() {                                  // live feedback: the w
   };
   const a = at(lo, false), z = at(hi, true);
   if (a && z) window.getSelection().setBaseAndExtent(a[0], a[1], z[0], z[1] + 1);
+}
+
+/* ═══ LOOK-01 … LOOK-03 the lookup card ════════════════════════════
+   The dictionary is the free Wiktionary-based dictionaryapi.dev and the
+   summary is Wikipedia's own REST API, both asked from the browser (the page
+   allows exactly those two in its connect-src). Nothing is stored or sent to
+   the listen-later server. The word is cleaned as on the Kobo (quotes,
+   brackets, punctuation, a possessive, a note number run onto it), then
+   tried as it is and through simple English de-inflections. Half the screen,
+   away from the word; the body scrolls where the Kobo pages. */
+let LK = null;
+const LK_CACHE = new Map();
+function cleanLookup(s) {
+  const edge = /^[\s"'“”‘’()[\]{}<>«».,;:!?…—–-]+|[\s"'“”‘’()[\]{}<>«».,;:!?…—–-]+$/g;
+  s = String(s || '').replace(edge, '');
+  s = s.replace(/(\D)\d{1,3}$/, '$1').replace(edge, '');          // "fraud.12" -> "fraud"
+  return s.replace(/['’]s$/i, '').replace(edge, '');
+}
+function deinflect(w) {               // the Kobo's rules: -s -es -ies, -ed -ied, -ing, -er -est, doubled consonant, dropped e
+  const out = [], add = x => { if (x && x.length > 1 && x !== w && !out.includes(x)) out.push(x); };
+  for (const [suf, rep] of [['ies', 'y'], ['ied', 'y'], ['es', ''], ['s', ''], ['ed', ''], ['ing', ''], ['er', ''], ['est', '']]) {
+    if (!w.endsWith(suf) || w.length <= suf.length + 1) continue;
+    const stem = w.slice(0, -suf.length) + rep;
+    if (['ed', 'ing', 'er', 'est'].includes(suf) && /([b-df-hj-np-tv-z])\1$/.test(stem)) add(stem.slice(0, -1));
+    add(stem);
+    if (['ed', 'ing', 'er', 'est', 'es'].includes(suf)) add(stem + 'e');
+  }
+  return out;
+}
+async function getJSON(url) {
+  const r = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' });
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+async function dictLookup(word) {
+  const lower = word.toLowerCase(), parts = lower.split(/\s+/), last = parts.pop();
+  const tries = [lower].concat(deinflect(last).map(x => parts.concat([x]).join(' '))).slice(0, 6);
+  for (const t of tries) {
+    const key = 'd:' + t;
+    if (!LK_CACHE.has(key)) LK_CACHE.set(key, await getJSON('https://api.dictionaryapi.dev/api/v2/entries/en/' + encodeURIComponent(t)));
+    const j = LK_CACHE.get(key);
+    if (Array.isArray(j) && j.length) return j;
+  }
+  return null;
+}
+async function wikiLookup(q) {
+  const key = 'w:' + q.toLowerCase();
+  if (LK_CACHE.has(key)) return LK_CACHE.get(key);
+  const s = await getJSON('https://en.wikipedia.org/w/rest.php/v1/search/page?limit=1&q=' + encodeURIComponent(q));
+  const page = s && s.pages && s.pages[0];
+  let out = null;
+  if (page && page.key) {
+    const j = await getJSON('https://en.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(page.key));
+    if (j && (j.extract || j.title)) out = { title: j.title || page.title, description: j.description || '', extract: j.extract || '' };
+  }
+  LK_CACHE.set(key, out);
+  return out;
+}
+function openLookup(text, opts = {}) {
+  const word = cleanLookup(text) || String(text || '').trim();
+  hidePicker();
+  const box = $('sheetLook');
+  box.classList.toggle('top', (opts.y || 0) > window.innerHeight / 2);   // away from the word
+  openSheet(box);                       // closes any other sheet first, then this one is the card
+  LK = { word, view: 'dict', dict: null, wiki: null, words: opts.words || null, onClose: opts.onClose || null };
+  drawLookup();
+  loadDict(LK);
+}
+async function loadDict(lk) {
+  lk.dict = { loading: true }; if (LK === lk) drawLookup();
+  try { const j = await dictLookup(lk.word); lk.dict = { entries: j }; }
+  catch (e) { lk.dict = { error: e.message || 'no connection' }; }
+  if (LK === lk) drawLookup();
+}
+async function loadWiki(lk) {
+  lk.wiki = { loading: true }; if (LK === lk) drawLookup();
+  try { lk.wiki = { page: await wikiLookup(lk.word) }; }
+  catch (e) { lk.wiki = { error: e.message || 'no connection' }; }
+  if (LK === lk) drawLookup();
+}
+function drawLookup() {
+  const lk = LK, box = $('sheetLook'); if (!lk) return;
+  box.textContent = '';
+  const d = lk.dict || {}, entries = d.entries || null, wiki = lk.view === 'wiki';
+  const head = wiki ? ((lk.wiki && lk.wiki.page && lk.wiki.page.title) || lk.word) : (entries ? entries[0].word : lk.word);
+  box.append(h('div', { class: 'lkhead' }, h('div', { class: 'hw', text: head }), h('button', { text: 'close', onclick: closeSheets })));
+  const differs = entries && entries[0].word.toLowerCase() !== lk.word.toLowerCase();
+  box.append(h('div', { class: 'lksub', text: wiki ? 'Wikipedia' : differs ? `Dictionary · for “${lk.word}”` : 'Dictionary' }));
+  const body = h('div', { class: 'lkbody' });
+  if (wiki) {
+    const w = lk.wiki || {};
+    if (w.loading) body.append(h('div', { class: 'lkmsg', text: 'Looking on Wikipedia…' }));
+    else if (w.error) body.append(h('div', { class: 'lkmsg', text: `Couldn’t reach Wikipedia: ${w.error}` }));
+    else if (!w.page) body.append(h('div', { class: 'lkmsg', text: `Wikipedia has no article for “${lk.word}”.` }));
+    else {
+      if (w.page.description) body.append(h('div', { class: 'lkdesc', text: w.page.description }));
+      body.append(h('div', { text: w.page.extract }));
+    }
+  } else if (d.loading) body.append(h('div', { class: 'lkmsg', text: 'Looking it up…' }));
+  else if (d.error) body.append(h('div', { class: 'lkmsg', text: `Couldn’t reach the dictionary: ${d.error}` }));
+  else if (!entries) body.append(h('div', { class: 'lkmsg', text: `No entry for “${lk.word}”.` }));
+  else {
+    // every entry's senses, by part of speech, in the dictionary's order (commonest first)
+    const byPos = new Map();
+    for (const en of entries) for (const m of en.meanings || []) {
+      const pos = m.partOfSpeech || '';
+      if (!byPos.has(pos)) byPos.set(pos, { defs: [], syn: [] });
+      const g = byPos.get(pos);
+      for (const df of m.definitions || []) { g.defs.push(df); g.syn.push(...(df.synonyms || [])); }
+      g.syn.push(...(m.synonyms || []));
+    }
+    for (const [pos, g] of byPos) {
+      if (pos) body.append(h('div', { class: 'lkpos', text: pos }));
+      g.defs.forEach((df, i) => body.append(h('div', { class: 'lksense' }, h('span', { class: 'n', text: `${i + 1}.` }),
+        h('div', {}, h('div', { text: df.definition || '' }), df.example ? h('div', { class: 'lkex', text: `“${df.example}”` }) : null))));
+      const syn = [...new Set(g.syn)].slice(0, 8);
+      if (syn.length) body.append(h('div', { class: 'lkalso', text: 'also: ' + syn.join(', ') }));
+    }
+  }
+  box.append(body);
+  const foot = h('div', { class: 'lkfoot' });
+  if (lk.words) foot.append(h('button', { class: 'btn fill', text: 'Highlight', onclick: () => {
+    const w = lk.words; closeSheets();
+    window.getSelection().removeAllRanges(); lastSel = Date.now(); selWords = null;
+    createHighlight(w[0], w[1]);                                   // exactly the highlight the selection would make
+  } }));
+  foot.append(h('button', { class: 'btn', text: wiki ? 'Dictionary' : 'Wikipedia', onclick: () => {
+    lk.view = wiki ? 'dict' : 'wiki';
+    if (lk.view === 'wiki' && (!lk.wiki || lk.wiki.error)) loadWiki(lk); else drawLookup();   // again after a failure retries
+  } }));
+  box.append(foot);
 }
 
 /* NOTE-01 … NOTE-08 the note view */
@@ -1952,6 +2298,12 @@ function openNote(id) {
   for (const c of HL_COLORS) col.append(h('button', { class: 'sq c-' + c + (hl.color === c ? ' on' : ''), 'aria-label': c, 'data-c': c, onclick: () => {
     for (const b of col.querySelectorAll('.sq')) b.classList.toggle('on', b.dataset.c === c);
     recolour(id, c);
+  } }));
+  if (hl.end - hl.start < 5) col.append(h('button', { class: 'lk', text: 'look up', onclick: () => {
+    // LOOK-03: the note is saved first; closing the card comes back to it, as it was
+    const r = R, text = hl.text;
+    closeNote();
+    openLookup(text, { onClose: () => serial(() => { if (R === r) openNote(id); }) });
   } }));
   col.append(h('button', { class: 'rm', text: 'remove highlight', onclick: () => { const v = NV; NV = null; closeSheets(); removeHighlight(v.id); } }));
   box.append(col);
@@ -2097,6 +2449,9 @@ function drawFoot(frac) {
   tick.hidden = !nx || !d.total;
   if (nx && d.total) tick.style.left = (nx.word / d.total * 100).toFixed(2) + '%';
   $('rPos').textContent = footLabel(footMode());
+  const back = $('rBackRef');                 // READ-15: the way back, on every page until taken
+  back.hidden = !R.ret;
+  if (R.ret) back.textContent = retLabel(false);
   line.setAttribute('aria-label', chaptersOf(d).length ? (d.kind === 'book' ? 'Chapters' : 'Sections') : 'Progress');
 }
 $('rPos').addEventListener('click', e => { e.stopPropagation(); if (R) cycleFoot(); });
@@ -2189,7 +2544,9 @@ function closePicture() { $('picView').hidden = true; $('picImg').src = ''; }
 function openSheet(el) { closeSheets(); $('backdrop').hidden = false; el.hidden = false; }
 function closeSheets() {
   if (NV) closeNote();                  // closing the note view saves it (NOTE-01)
-  $('backdrop').hidden = true; for (const id of ['sheetAa', 'sheetToc', 'sheetMenu', 'sheetAdd', 'sheetNote', 'sheetAgent']) $(id).hidden = true;
+  const lk = !$('sheetLook').hidden && LK; LK = null;
+  $('backdrop').hidden = true; for (const id of ['sheetAa', 'sheetToc', 'sheetMenu', 'sheetAdd', 'sheetNote', 'sheetAgent', 'sheetFn', 'sheetLook']) $(id).hidden = true;
+  if (lk && lk.onClose) lk.onClose();         // LOOK-03: closing the card goes back to the note
 }
 
 /* READ-05 the document menu: the Kobo's rows, in its order */
@@ -2204,6 +2561,7 @@ function openMenu() {
   if (!R) return;
   const box = $('sheetMenu'), d = docEntry(); box.textContent = '';
   sheetHead(box, R.doc.title);
+  if (R.ret) box.append(menuRow(retLabel(true), 'where you left the text for the notes', goBack));
   box.append(menuRow('Back to the queue', '', () => { closeSheets(); goUp(); }));
   box.append(menuRow('Reading layout', 'font · size · spacing · margins', () => { closeSheets(); $('btnAa').click(); }));
   if (R.doc.toc.length) box.append(menuRow('Contents', plural(R.doc.toc.length, 'section'), () => { closeSheets(); $('btnToc').click(); }));
@@ -2563,6 +2921,88 @@ function weatherEl(b) {
   return box;
 }
 
+/* ═══ DEV-10 the scratchpad ═════════════════════════════════════════
+   One free-standing note, the same one the Kobo keeps (its "Note" tile).
+   Edited exactly as a highlight's note (NOTE-02 on the web): everything up
+   to its last run of text, handwriting included, is shown and kept as it
+   is; the last run is the text field. It is sent whole (op `scratchpad`,
+   the newest `ts` wins on the server) a few seconds after typing stops, on
+   leaving the page and when the tab is hidden. Before sending, the server's
+   copy is read again: if another device changed it meanwhile, that copy is
+   kept and only the words typed here since are added at its end. */
+let SP = null, spChain = Promise.resolve(), spT = 0;
+const spBlocks = v => v.fixed.concat(v.ta.value.length ? [{ t: 'text', text: v.ta.value }] : []);
+function spText(blocks) { return blocks.filter(b => b.t === 'text').map(b => (b.text || '').trim()).filter(Boolean).join('\n\n'); }
+async function spServer() {           // the server's copy, with this tab's unsent edit laid over it
+  const j = await api('/api/kobo/scratchpad');
+  let blocks = Array.isArray(j.blocks) ? j.blocks : (j.text ? [{ t: 'text', text: j.text }] : []), at = j.updated_at || '';
+  for (const o of outbox.q) if (o.op === 'scratchpad' && (!at || o.data.ts >= at)) { blocks = o.data.blocks || []; at = o.data.ts; }
+  return { blocks: JSON.parse(JSON.stringify(blocks)), at };
+}
+async function openScratch() {
+  const pg = $('pNote');
+  if (SP && SP.pg === pg && pg.isConnected && pg.querySelector('textarea')) return;   // already open (a re-render must not lose the typing)
+  pg.textContent = '';
+  pg.append(qhead('Scratchpad', '', false), h('div', { class: 'qrule' }));
+  const box = h('div', { class: 'spad' }, h('div', { class: 'quiet', text: 'Loading…' }));
+  pg.append(h('div', { class: 'scroll' }, box), crumbs('Note'));
+  let got;
+  try { got = await spServer(); }
+  catch (e) { box.textContent = ''; box.append(h('div', { class: 'quiet', text: 'Could not load the scratchpad: ' + e.message })); return; }
+  if (parseRoute(location.hash).name !== 'note') return;
+  drawScratch(pg, box, got);
+}
+function drawScratch(pg, box, got) {
+  box.textContent = '';
+  const blocks = got.blocks, tailIsText = blocks.length && blocks[blocks.length - 1].t === 'text';
+  const fixed = tailIsText ? blocks.slice(0, -1) : blocks, tail = tailIsText ? blocks[blocks.length - 1].text || '' : '';
+  box.style.fontFamily = FONTS[S.font];
+  for (const b of fixed) box.append(b.t === 'ink' ? inkSvg(b) : h('div', { class: 'ntext', text: b.text || '' }));
+  const ta = h('textarea', { rows: 3, autocapitalize: 'sentences', autocorrect: 'on', spellcheck: 'true', 'aria-label': 'Scratchpad',
+    placeholder: blocks.length ? '' : 'Nothing written yet.' });
+  ta.value = tail;
+  const hint = blocks.length ? null : h('div', { class: 'nhint', text: 'One note, kept with the Kobo’s scratchpad. Type, or speak with the keyboard’s microphone.' });
+  box.append(ta); if (hint) box.append(hint);
+  SP = { pg, box, ta, hint, fixed, base: got.at, sent: JSON.stringify(blocks), lastTail: tail };
+  const grow = () => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; if (SP && SP.hint) SP.hint.hidden = !!ta.value; };
+  ta.addEventListener('input', () => { grow(); clearTimeout(spT); spT = setTimeout(() => saveScratch(), 2500); });
+  grow();
+  if (!blocks.length) ta.focus();
+}
+function saveScratch(leaving) {
+  clearTimeout(spT);
+  const v = SP; if (!v) return;
+  const blocks = spBlocks(v), json = JSON.stringify(blocks);
+  if (json === v.sent) return;
+  const tail = v.ta.value;
+  const send = out => {
+    const ts = utcSec();
+    outbox.add({ op: 'scratchpad', data: { text: spText(out), blocks: out, ts } });
+    v.sent = JSON.stringify(out); v.base = ts; v.lastTail = tail;
+    outbox.flush(leaving);
+  };
+  if (leaving) { send(blocks); return; }            // the page is going away: no time to ask first
+  spChain = spChain.then(async () => {
+    let srv = null;
+    try { srv = await spServer(); } catch (e) { /* offline: send ours; the newest wins */ }
+    if (srv && srv.at && srv.at !== v.base && JSON.stringify(srv.blocks) !== v.sent) {
+      // changed on another device since this page loaded it: keep theirs, add the words typed here since
+      const delta = (tail.startsWith(v.lastTail) ? tail.slice(v.lastTail.length) : tail).trim();
+      const out = srv.blocks;
+      if (delta) {
+        const last = out[out.length - 1];
+        if (last && last.t === 'text') last.text = last.text.replace(/\s*$/, '') + '\n' + delta; else out.push({ t: 'text', text: delta });
+        send(out);
+      } else { v.base = srv.at; v.sent = JSON.stringify(out); }
+      if (SP === v && v.pg.isConnected) drawScratch(v.pg, v.box, { blocks: out, at: v.base });
+      toast('The scratchpad changed on another device' + (delta ? '; your words were added at the end.' : '.'), null, null, 6000);
+      return;
+    }
+    send(blocks);
+  }).catch(e => console.warn('reader: scratchpad', e));
+}
+function leaveScratch() { if (SP) { saveScratch(); SP = null; } }
+
 /* Add: a link (the server decides whether it is something to read or to
    listen to) or a file (a book or document: EPUB, PDF, Kindle, Word and more). */
 function openAdd() {
@@ -2590,7 +3030,7 @@ async function added(j) {
   if (j.duplicate_of) toast(`Already in your reading list: “${j.title || 'that one'}”`);
   else if (j.status === 'pending') toast(`Converting “${j.title || 'the PDF'}”. It appears in the list when it is ready.`, null, null, 7000);
   else toast(`Added “${j.title}”` + (j.words ? ` (${j.words.toLocaleString()} words)` : ''));
-  P.status = 'todo'; P.kind = ''; P.len = ''; P.order = 'new'; savePrefs();
+  P.status = 'todo'; P.kind = ''; P.len = ''; P.order = 'queue'; savePrefs();
   await loadLibrary();
   SCROLL['#/reading/list'] = 0; go('#/reading/list');
 }
@@ -2611,6 +3051,7 @@ $('fileAdd').addEventListener('change', async e => {
      #/reading/list/<mode>/<key>  one group's list
      #/reading/drop             Review to drop
      #/read/<id>                a document
+     #/note                     the scratchpad (DEV-10), shared with the Kobo
      #/stats                    reading statistics (web-only)
    Pages pushed by the app carry a depth in history.state; "back" pops one
    of those, or, on a page opened directly, replaces it with its parent. */
@@ -2620,6 +3061,7 @@ function parseRoute(hash) {
   const p = (hash || '#/').replace(/^#\/?/, '').split('/').map(decodeURIComponent);
   if (p[0] === 'read' && p[1]) return { name: 'read', id: p.slice(1).join('/') };
   if (p[0] === 'stats') return { name: 'stats' };
+  if (p[0] === 'note') return { name: 'note' };
   if (p[0] === 'reading') {
     if (p[1] === 'by' && MODES[p[2]]) return { name: 'groups', mode: p[2] };
     if (p[1] === 'list') return p[2] && MODES[p[2]] ? { name: 'list', mode: p[2], key: p.slice(3).join('/') } : { name: 'list' };
@@ -2645,7 +3087,7 @@ function goUp() {
   if (depth() > 0) history.back();
   else if (up) { history.replaceState({ depth: 0 }, '', up); route(); }
 }
-const PAGES = { today: 'pToday', desk: 'pDesk', groups: 'pGroups', list: 'pList', drop: 'pDrop', stats: 'pStats' };
+const PAGES = { today: 'pToday', desk: 'pDesk', groups: 'pGroups', list: 'pList', drop: 'pDrop', note: 'pNote', stats: 'pStats' };
 function renderShell() {
   const r = parseRoute(location.hash);
   if (r.name === 'today') renderToday();
@@ -2657,6 +3099,7 @@ function renderShell() {
 function route() {
   routed = location.hash;
   const r = parseRoute(location.hash);
+  if (r.name !== 'note') leaveScratch();            // leaving the scratchpad saves it
   if (r.name === 'read') {
     $('vShell').classList.remove('on'); $('vReader').classList.add('on');
     if (!R || R.id !== r.id) openReader(r.id);
@@ -2665,14 +3108,15 @@ function route() {
   closeReader();
   $('vReader').classList.remove('on'); $('vShell').classList.add('on');
   for (const k in PAGES) $(PAGES[k]).classList.toggle('on', k === r.name);
-  const home = r.name === 'today' ? 'tabToday' : r.name === 'stats' ? 'tabStats' : 'tabReading';
-  for (const t of ['tabToday', 'tabReading', 'tabStats']) $(t).classList.toggle('on', t === home);
-  if (r.name === 'stats') renderStats(); else renderShell();
+  const home = r.name === 'today' ? 'tabToday' : r.name === 'stats' ? 'tabStats' : r.name === 'note' ? 'tabNote' : 'tabReading';
+  for (const t of ['tabToday', 'tabReading', 'tabNote', 'tabStats']) $(t).classList.toggle('on', t === home);
+  if (r.name === 'stats') renderStats(); else if (r.name === 'note') openScratch(); else renderShell();
 }
 // a tab is a home screen: it replaces the stack rather than piling onto it
 function home(hash) { history.replaceState({ depth: 0 }, '', hash); route(); }
 $('tabToday').addEventListener('click', () => home('#/'));
 $('tabReading').addEventListener('click', () => home('#/reading'));
+$('tabNote').addEventListener('click', () => home('#/note'));
 $('tabStats').addEventListener('click', () => home('#/stats'));
 window.addEventListener('popstate', route);
 window.addEventListener('hashchange', () => { if (location.hash !== routed) route(); });
