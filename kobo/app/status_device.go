@@ -202,7 +202,7 @@ func wifiWarmUp() {
 	start := func() {
 		shOutTimeout("pkill -0 wpa_supplicant 2>/dev/null || wpa_supplicant -D nl80211,wext -s -i "+wlan+
 			" -c /etc/wpa_supplicant/wpa_supplicant.conf -C /var/run/wpa_supplicant -B", 15*time.Second)
-		shOutTimeout("pkill -0 dhcpcd 2>/dev/null || dhcpcd "+wlan+" || udhcpc -S -i "+wlan+" -t15 -T10 -A3 -b -q", 20*time.Second)
+		ensureDHCP()
 	}
 	done := func(how string) {
 		log.Printf("wifi: up (%s) after %s", how, time.Since(t0).Round(100*time.Millisecond))
@@ -224,7 +224,20 @@ func wifiWarmUp() {
 	wpa("enable_network", "all")
 	wpa("reconnect")
 	wpa("scan")
-	if waitUp(12 * time.Second) {
+	// Wait for a join, but not when the scan already says none of the saved
+	// networks is here (a new place): the restart below cannot change that,
+	// and the Wi-Fi panel waits on this before it lists what is in range.
+	for end := time.Now().Add(12 * time.Second); time.Now().Before(end); time.Sleep(time.Second) {
+		if WifiUp() {
+			done("reconnect")
+			return
+		}
+		if time.Since(t0) > 4*time.Second && noSavedInRange() {
+			log.Printf("wifi: radio on after %s; no saved network in range", time.Since(t0).Round(100*time.Millisecond))
+			return
+		}
+	}
+	if WifiUp() {
 		done("reconnect")
 		return
 	}
@@ -239,6 +252,32 @@ func wifiWarmUp() {
 	}
 	log.Printf("wifi: still not joined after %s (supplicant state %q): no known network in range?",
 		time.Since(t0).Round(100*time.Millisecond), wpaStatus()["wpa_state"])
+}
+
+// ensureDHCP starts a DHCP client if none is running. dhcpcd goes to the
+// background at once (-b): run in the foreground it blocks until it has a
+// lease, and with no known network in range a timeout killed it, leaving
+// nothing to ask for an address when a network was joined later.
+func ensureDHCP() {
+	shOutTimeout("pkill -0 dhcpcd 2>/dev/null || dhcpcd -b "+wlan+" || udhcpc -S -i "+wlan+" -t15 -T10 -A3 -b -q", 10*time.Second)
+}
+
+// noSavedInRange: the last scan found networks, and none of them is saved.
+func noSavedInRange() bool {
+	nets, err := wpaWifi{}.Networks(false)
+	if err != nil {
+		return false
+	}
+	seen := false
+	for _, n := range nets {
+		if n.Signal < 0 { // in the scan (saved-only entries carry no signal)
+			if n.Saved {
+				return false
+			}
+			seen = true
+		}
+	}
+	return seen
 }
 
 func SystemReboot() {

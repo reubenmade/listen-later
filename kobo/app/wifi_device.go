@@ -265,6 +265,7 @@ func (wpaWifi) Join(n WifiNet, pass string) (string, error) {
 	if err := wpaOK("save_config"); err != nil {
 		log.Printf("wifi: joined but not saved: %v", err)
 	}
+	ensureDHCP() // a bring-up that found no known network may have left none
 	for i := 0; i < 40; i++ { // 20 s for an address
 		if ip := wpaStatus()["ip_address"]; ip != "" {
 			log.Printf("wifi: joined %q", n.SSID)

@@ -55,7 +55,7 @@ mkdir -p /tmp/reubenos && touch /tmp/reubenos/wifi-ours
 ifconfig $IF up
 pkill -0 wpa_supplicant 2>/dev/null ||
     wpa_supplicant -D nl80211,wext -s -i $IF -c /etc/wpa_supplicant/wpa_supplicant.conf -C /var/run/wpa_supplicant -B
-pkill -0 dhcpcd 2>/dev/null || dhcpcd $IF || udhcpc -S -i $IF -t15 -T10 -A3 -b -q
+pkill -0 dhcpcd 2>/dev/null || dhcpcd -b $IF || udhcpc -S -i $IF -t15 -T10 -A3 -b -q
 
 t=0
 while ! up && [ $t -lt 30 ]; do sleep 1; t=$((t + 1)); done
