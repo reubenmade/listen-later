@@ -297,7 +297,7 @@ log)
     [ -n "$app" ] || app="$(kssh 'cat /tmp/reubenos/app 2>/dev/null' || true)"
     [ -n "$app" ] || app="$(cat "$STATE/last-app" 2>/dev/null || true)"
     [ -n "$app" ] || die "which app?"
-    exec kssh "tail -n 40 -f $ADDS/$app/log.log"
+    kssh "tail -n 40 -f $ADDS/$app/log.log"
     ;;
 
 shot)
