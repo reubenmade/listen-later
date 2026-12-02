@@ -35,6 +35,7 @@ type SysInfo struct {
 	PenSeen    time.Time
 	PenBattKey int
 	PenBattAt  time.Time
+	PenRaw     string // the undecoded pen signals, as seen (see penRaw)
 	Build      string
 }
 
@@ -224,12 +225,18 @@ func (cc *ControlCenter) Render(a *App) {
 			pen = "Pen  ·  last seen " + in.PenSeen.Format("15:04")
 		}
 	}
+	// The pen's charge cannot be read: its low-battery signal has not been
+	// decoded, so nothing here may claim the battery is fine. What is shown
+	// is the raw signals, for reading off when the pen's light goes red.
 	if in.PenBattKey != 0 {
 		pen += fmt.Sprintf("  ·  battery signal %d at %s", in.PenBattKey, in.PenBattAt.Format("15:04"))
 	} else {
-		pen += "  ·  no low-battery warning"
+		pen += "  ·  charge not readable"
 	}
-	DrawStringTop(c, Small, pen, x, y+88, 90)
+	if in.PenRaw != "" {
+		pen += "  ·  " + in.PenRaw
+	}
+	DrawStringTop(c, Small, fitText(Small, pen, a.W-x-40), x, y+88, 90)
 
 	// info
 	y = 790

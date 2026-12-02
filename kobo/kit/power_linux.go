@@ -116,8 +116,10 @@ func suspendRitual(cfg Config, beat func(), abort func() bool, alarm time.Time) 
 	if w.hadLight {
 		SetFrontlight(0) // its LED is independently powered; stays lit otherwise
 	}
-	if wifiWasUp {
-		wifiDown() // the wmt driver blocks/EPERMs suspend while the radio is up
+	if wifiWasUp || WifiPowered() {
+		// the wmt driver blocks/EPERMs suspend while the radio is joined,
+		// and a suspend over a radio that is merely on wrecks it (WifiPowered)
+		wifiDown()
 		beat()
 	}
 	if cfg.StateExtended != "skip" {
@@ -260,6 +262,24 @@ func wifiIsUp() bool {
 	return err == nil && strings.TrimSpace(string(b)) == "up"
 }
 
+// WifiPowered says whether the Wi-Fi chip has power, joined to a network or
+// not. This, and not wifiIsUp, is what sleep must go by: a radio that is on
+// but has found no network it knows (a new place) reads "down" by operstate,
+// and suspending over it — it was done some fifty times on 2026-12-02, by
+// light sleep and by full sleep — leaves the chip scanning for ever and
+// hearing nothing until the device is restarted. Every way of raising the
+// radio ends in "ifconfig up" and every way of dropping it begins with
+// "ifconfig down", so the interface's own up flag tells the two apart
+// whether or not the driver removes wlan0 when the chip loses power.
+func WifiPowered() bool {
+	b, err := os.ReadFile("/sys/class/net/wlan0/flags")
+	if err != nil {
+		return false
+	}
+	v, err := strconv.ParseUint(strings.TrimPrefix(strings.TrimSpace(string(b)), "0x"), 16, 32)
+	return err == nil && v&1 != 0 // IFF_UP
+}
+
 func wifiDown() {
 	log.Printf("wifi: down for suspend")
 	sh("ifconfig wlan0 down")
@@ -396,7 +416,7 @@ func enableWakeup(nameFragment string) {
 func lightSleep(alarmSec int) (time.Duration, bool) {
 	// Charging STATUS only: the charger's "online" bit reads 1 permanently on
 	// this PMIC (see suspendRitual).
-	if isCharging() || wifiIsUp() {
+	if isCharging() || wifiIsUp() || WifiPowered() {
 		return 0, false
 	}
 	const rtc = "/sys/class/rtc/rtc0/wakealarm"

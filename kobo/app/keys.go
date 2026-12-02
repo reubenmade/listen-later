@@ -12,7 +12,8 @@ import (
 // that a keystroke is still exactly one e-ink update.
 //
 // Tap a key, or drag across the letters of a word (swipe.go). After a swipe
-// the strip above the keys offers the alternatives; a tap swaps the word.
+// the strip above the keys offers the alternatives; a tap swaps the word,
+// and del straight away takes the whole word back.
 type Keys struct {
 	Rect image.Rectangle
 
@@ -20,7 +21,8 @@ type Keys struct {
 	// return the area the host redrew (it is refreshed with the key).
 	OnText func(s string) image.Rectangle
 	OnKey  func(code string) image.Rectangle
-	// OnSwap replaces the last n characters with s (a swipe alternative).
+	// OnSwap replaces the last n characters with s (a swipe alternative, or
+	// "" when del takes a swiped word back).
 	OnSwap func(n int, s string) image.Rectangle
 	// NeedSpace says whether a word arriving now needs a space before it.
 	NeedSpace func() bool
@@ -337,6 +339,7 @@ func (k *Keys) Touch(a *App, t Touch) bool {
 // tap acts on one key press.
 func (k *Keys) tap(a *App, key *kbKey) {
 	hadSugg := len(k.sugg) > 0
+	swiped := k.lastWord // the word a swipe just put in, if nothing has happened since
 	k.sugg, k.lastWord = nil, ""
 	redraw := func() {
 		k.layout(a)
@@ -366,7 +369,11 @@ func (k *Keys) tap(a *App, key *kbKey) {
 			dirty = k.OnText(" ")
 		}
 	case "bksp", "enter", "mic":
-		if k.OnKey != nil {
+		if key.Code == "bksp" && swiped != "" && k.OnSwap != nil {
+			// straight after a swipe, del takes the whole word back (and
+			// the spaces that came with it), as undo would
+			dirty = k.OnSwap(len([]rune(swiped)), "")
+		} else if k.OnKey != nil {
 			dirty = k.OnKey(key.Code)
 		}
 	default:

@@ -75,7 +75,10 @@ func wifiSet(a *App, on bool, then func()) {
 // wifiPolicyTick is called every few seconds by the device loop: drop the
 // radio once nothing needs it.
 func wifiPolicyTick(a *App) {
-	if WifiKept() || a.syncing || wifiBusy.Load() || wifiPanelOpen || !WifiUp() {
+	// "On" here is the chip having power, not being joined: a radio raised
+	// where no known network is must be dropped too, or it stays on for good
+	// (and sleep over a powered radio breaks it: kit.WifiPowered).
+	if WifiKept() || a.syncing || wifiBusy.Load() || wifiPanelOpen || !WifiPowered() {
 		return
 	}
 	if time.Since(wifiLastUse) < wifiGrace {

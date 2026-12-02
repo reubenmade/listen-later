@@ -244,6 +244,20 @@ device and agent tokens.
   logins (eduroam), WEP, hidden networks, sign-in pages. WPA3-only is written
   but untested. `listenlater wifitest [bogus]` over ssh exercises the backend.
   **Joining a real new network has not been tried yet.**
+  **The deaf radio, 2026-12-02 (cause found in the log, fix untested on the
+  device):** the panel listed no network at all and joins got no answer
+  until a restart. "Is the radio on" was judged by operstate, which reads
+  down for a radio that is powered but has joined nothing (a place with no
+  saved network). From 15:39 the chip was in that state: the policy never
+  dropped it (it only drops a joined radio), light sleep dozed over it some
+  fifty times and full sleep did not power it down first. By 15:51 the
+  supplicant sat in SCANNING for good. Sleep and the policy now go by
+  `kit.WifiPowered()` (the interface's up flag). This is very likely what
+  the state-extended `1` night was really about, too. Also: a scan that
+  hears nothing logs `SCAN HEARD NOTHING` with the supplicant state, the
+  processes and the kernel's wlan/wmt lines; the panel then says the radio
+  is probably stuck instead of "not in range"; the scan waits for results
+  (up to 12 s, asking again) instead of reading them after a fixed 4 s.
 - **Wi-Fi policy** (`app/wifipolicy.go`): the radio is off by default and
   raised only for a sync (launch, a wake after 30+ minutes, "Sync now"), then
   dropped 90s later. The Wi-Fi panel toggles "kept on" for
@@ -319,8 +333,13 @@ device and agent tokens.
 - The device has **no sound card at all** (`/proc/asound/cards` is empty): no
   microphone, no speaker. Bluetooth is run by Nickel's own daemons and is
   unavailable in app mode.
-- The **Kobo Stylus 2 reports no charge level**, only a low/ok signal that
-  arrives as an undecoded key event (41 or 42).
+- The **Kobo Stylus 2 reports no charge level**, at most a low/ok signal, and
+  that signal is **not decoded**: on 2026-12-02 the pen's light flashed red
+  and the control centre showed nothing. Candidates, all now recorded and
+  shown raw on the control centre's pen line: keys 41/42 (never seen), the
+  axes 41/42, and key 236 — read so far as "pen in range", but 236 is Linux's
+  `KEY_BATTERY`. Next time the pen is low, read that line and the log
+  (`pen aux axis`, `PEN BATTERY KEY`) against a charged pen.
 - zsh: `GID` is a read-only-ish special variable; a script that assigns a
   UUID to it dies with "bad math expression". (Also `UID`, `EUID`, `status`.)
 - A foreground `sleep` in a chained shell command is blocked by the harness

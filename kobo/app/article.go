@@ -1353,7 +1353,7 @@ const fingerHold = 450 * time.Millisecond
 // that lifted on the same single word (no drag), not already highlighted, it
 // opens the dictionary card for the word instead (lookup.go).
 func (s *Article) Tick(a *App) {
-	s.selFlushNow(a, false) // a selection that stopped moving between repaints
+	defer s.selFlushNow(a, false) // the selection, as far as the touches read so far took it
 	if s.holdAt.IsZero() || time.Since(s.holdAt) < fingerHold {
 		return
 	}
@@ -1708,10 +1708,16 @@ func (s *Article) selMove(a *App, idx int) {
 	s.selTouched(a, before)
 }
 
+// selTouched notes what a change to the selection has to repaint.
+//
+// The repaint itself is not done here but in Tick, once every touch that is
+// waiting has been read. Repainting a page takes longer than the pen takes to
+// cross a word, so a repaint per word falls behind and then replays the
+// stroke line by line; painted between batches of input, the selection goes
+// straight to where the pen is now.
 func (s *Article) selTouched(a *App, before []hlBand) {
 	after := s.bands(s.pages[s.cur], s.shownHighlights(a))
 	s.selDirty = s.selDirty.Union(bandsDiffer(before, after))
-	s.selFlushNow(a, false)
 }
 
 // selFlushNow repaints what the selection has changed since the last time,

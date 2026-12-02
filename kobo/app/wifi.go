@@ -191,6 +191,9 @@ func (p *WifiPanel) join(a *App, n WifiNet, pass string) {
 			case err != nil:
 				log.Printf("wifi: join %q failed: %v", n.SSID, err)
 				p.status = "Couldn't join " + n.SSID + ": " + shortErr(err)
+				if p.deaf() {
+					p.status += ". The radio hears no networks at all: it is probably stuck, and Restart (in the control centre) clears it."
+				}
 			case ip != "":
 				p.status = "Connected to " + n.SSID + " · " + ip
 			default:
@@ -246,6 +249,12 @@ func (p *WifiPanel) Render(a *App) {
 
 	y := 250
 	note := p.status
+	if note == "" && p.deaf() {
+		// Not one network heard, not even a neighbour's: that is the radio,
+		// not the place. Saying "not in range" here sends people looking for
+		// a router that is fine.
+		note = "The radio heard no networks at all, so it is probably stuck rather than out of range. Scan once more; if that finds nothing either, Restart (in the control centre) clears it."
+	}
 	if note == "" {
 		note = "Off by itself after a sync unless kept on. Networks joined here are known in Kobo mode too."
 		if WifiKept() {
@@ -263,6 +272,9 @@ func (p *WifiPanel) Render(a *App) {
 		want := "IN RANGE"
 		if n.Signal == 0 && !n.Current {
 			want = "SAVED, NOT IN RANGE"
+			if p.deaf() {
+				want = "SAVED"
+			}
 		}
 		if want != section {
 			section = want
@@ -292,6 +304,19 @@ func (p *WifiPanel) Render(a *App) {
 	if len(p.nets) == 0 && p.loaded && !p.busy {
 		DrawStringTop(c, Body, "No networks found. Tap Scan to look again.", m, y, 90)
 	}
+}
+
+// deaf: the list has been read and holds no network that was actually heard.
+func (p *WifiPanel) deaf() bool {
+	if !p.loaded || p.busy {
+		return false
+	}
+	for _, n := range p.nets {
+		if n.Signal != 0 || n.Current {
+			return false
+		}
+	}
+	return true
 }
 
 func wifiRowState(n WifiNet) string {

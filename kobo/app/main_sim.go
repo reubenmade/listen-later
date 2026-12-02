@@ -793,6 +793,21 @@ func main() {
 		if nv.tail() != before+" paper " {
 			log.Printf("sim: FAIL swipe on the small keyboard gave %q", nv.tail()[len(before):])
 		}
+		// del straight after a swipe takes the whole word back, spaces and
+		// all; after that it is one character at a time again
+		for _, key := range nv.keys.keys {
+			if key.Code == "bksp" {
+				tap(mid(key.R))
+				if nv.tail() != before {
+					log.Printf("sim: FAIL del after a swipe left %q, want %q", nv.tail(), before)
+				}
+				tap(mid(key.R))
+				if r := []rune(before); nv.tail() != string(r[:len(r)-1]) {
+					log.Printf("sim: FAIL a second del took more than one character: %q", nv.tail())
+				}
+				nv.add(string(r2last(before)))
+			}
+		}
 		ctl("side")
 		a.Render(RefreshAuto)
 		d.Snap("keys-small-left")
@@ -886,4 +901,10 @@ func main() {
 	d.Snap("sleep")
 	log.Printf("sim: done — %d highlights, %d margin strokes",
 		len(store.Highlights), len(store.Margins))
+}
+
+// r2last is the last character of s.
+func r2last(s string) rune {
+	r := []rune(s)
+	return r[len(r)-1]
 }

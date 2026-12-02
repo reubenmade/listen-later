@@ -102,12 +102,31 @@ func wpaStatus() map[string]string {
 }
 
 func (wpaWifi) Networks(scan bool) ([]WifiNet, error) {
+	res, err := "", error(nil)
 	if scan {
-		wpa("scan") // "FAIL-BUSY" just means one is already running
-		time.Sleep(4 * time.Second)
-	}
-	res, err := wpa("scan_results")
-	if err != nil {
+		// A scan of both bands takes this chip anything from 3 to 9 s, and
+		// until it ends scan_results is the previous scan's — nothing at
+		// all, straight after the radio comes on. So: wait for results,
+		// and ask again if a scan was refused or came back empty.
+		t0 := time.Now()
+		asked, _ := wpa("scan") // "FAIL-BUSY" just means one is already running
+		for i := 0; ; i++ {
+			time.Sleep(time.Second)
+			if res, err = wpa("scan_results"); err != nil {
+				return nil, err
+			}
+			found := strings.Count(res, "\n")
+			if (found > 0 && i >= 3) || i >= 11 {
+				if found == 0 {
+					wifiDeaf(asked, time.Since(t0))
+				}
+				break
+			}
+			if found == 0 && i%4 == 3 {
+				asked, _ = wpa("scan")
+			}
+		}
+	} else if res, err = wpa("scan_results"); err != nil {
 		return nil, err
 	}
 	byName := map[string]*WifiNet{}
@@ -173,6 +192,19 @@ func (wpaWifi) Networks(scan bool) ([]WifiNet, error) {
 		nets = append(nets, *byName[s])
 	}
 	return nets, nil
+}
+
+// wifiDeaf records what there is to know when a scan heard no network at
+// all. That is not a place without Wi-Fi: it is a radio that is not
+// listening, and the log is the only way to find out why afterwards.
+func wifiDeaf(asked string, took time.Duration) {
+	st := wpaStatus()
+	log.Printf("wifi: SCAN HEARD NOTHING after %s (scan said %q, supplicant state %q, operstate %q)",
+		took.Round(100*time.Millisecond), asked, st["wpa_state"], strings.TrimSpace(shOut("cat /sys/class/net/"+wlan+"/operstate 2>&1")))
+	log.Printf("wifi: processes: %s", strings.Join(strings.Fields(shOut("pidof wpa_supplicant dhcpcd udhcpc wmt_launcher 2>&1; echo '|'; ls /dev/wmtWifi /sys/class/net 2>&1")), " "))
+	for _, line := range strings.Split(strings.TrimSpace(shOut("dmesg 2>/dev/null | grep -i -E 'wlan|wmt|wifi|gen4m' | tail -n 12")), "\n") {
+		log.Printf("wifi: kernel: %s", line)
+	}
 }
 
 func (wpaWifi) Join(n WifiNet, pass string) (string, error) {
@@ -265,7 +297,7 @@ func (wpaWifi) Join(n WifiNet, pass string) (string, error) {
 	if err := wpaOK("save_config"); err != nil {
 		log.Printf("wifi: joined but not saved: %v", err)
 	}
-	ensureDHCP() // a bring-up that found no known network may have left none
+	ensureDHCP()              // a bring-up that found no known network may have left none
 	for i := 0; i < 40; i++ { // 20 s for an address
 		if ip := wpaStatus()["ip_address"]; ip != "" {
 			log.Printf("wifi: joined %q", n.SSID)

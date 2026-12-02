@@ -274,7 +274,9 @@ func (n *NoteView) showKeys(a *App, on bool) {
 	k.OnSwap = func(cnt int, s string) image.Rectangle {
 		n.mark("word")
 		n.delRaw(cnt)
-		n.addRaw(s)
+		if s != "" {
+			n.addRaw(s)
+		}
 		return n.drawBody(a)
 	}
 	k.OnKey = func(code string) image.Rectangle {

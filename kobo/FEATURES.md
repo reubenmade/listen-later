@@ -238,7 +238,10 @@ Wi-Fi is kept on, the words "wifi kept on". A tap on the bar (or up to 30
 pixels below it) opens the **control centre**: tiles "Rotate", "Auto", "Wi-Fi",
 "Bluetooth", "Sleep", "Note" (the scratchpad, DEV-10), "Kobo" (switch to the
 stock Kobo software); sliders
-"Brightness" and "Warmth"; battery detail; network and storage; "reubenOS
+"Brightness" and "Warmth"; battery detail, with a line for the pen (when the
+screen last sensed it, "charge not readable", and the raw undecoded pen
+signals — the pen's low-battery warning is not decoded, so the line never
+says the pen is fine); network and storage; "reubenOS
 build … · last sync <time | never | failed <time> | not set up>"; "Morning sync
 <HH:MM | off>" with "change" (DEV-11); buttons "Sync
 now" (shows "Syncing…" while one runs), "Layout" (READ-07), "Restart" and
@@ -1836,7 +1839,12 @@ apply to every place the keyboard appears.
 **Behaviour.** Dragging across the letters of a word types the word (matched
 by path shape against a list of common words); the best guess is inserted with
 a space after it, and up to three alternatives appear in the suggestion strip,
-where a tap swaps the word.
+where a tap swaps the word. "del" pressed straight after a swipe takes the
+whole word back, with its spaces (added 2026-12-02); after anything else it
+removes one character. A stroke need not end exactly on the last letter: it
+may stop up to 1.8 keys away, and a common word narrowly missed is preferred
+to a rare one hit exactly ("to" for a stroke from t that stops on i). Of the
+two-letter entries in the word list only real words are used.
 
 **Applies to.** E-ink only (phones and iPads have their own). **Web today.**
 *N/A.*
@@ -1915,7 +1923,9 @@ left out. Each is **e-ink only**; *Web today* is *N/A* for all of them.
   restart, power off.
 - **DEV-02 Wi-Fi networks panel and Wi-Fi policy**: scan, join (with a
   password on the keyboard), forget, "keep on" for 4 hours; the radio is off
-  except for syncs.
+  except for syncs. When a scan hears no network at all, the panel says the
+  radio is probably stuck and points at Restart, rather than calling the
+  saved networks "not in range" (2026-12-02).
 - **DEV-03 Bluetooth panel**: on/off, scan, pair, connect, forget; a test
   sound. Pairing and audio are untested.
 - **DEV-04 Frontlight edge swipe**: dragging up or down within 64 pixels of

@@ -64,6 +64,13 @@ var (
 	penSeen     atomic.Int64 // unix time of the last pen-in-range pulse
 	penBattCode atomic.Int64 // last battery key (41/42), 0 = none ever
 	penBattAt   atomic.Int64
+	// The elan's two undecoded axes, 41 and 42 (FIELD-NOTES "Stylus,
+	// decoded"): the other place a battery state could be arriving.
+	penAux    [2]atomic.Int64
+	penAuxSet [2]atomic.Bool
+	// Key 236 by value (0, 1). It has been read as "pen in range", but 236
+	// is Linux's KEY_BATTERY: how the two values split is worth knowing.
+	penKey236 [2]atomic.Int64
 )
 
 // PenState is what the digitizer has told us about the stylus. The Kobo
@@ -73,6 +80,13 @@ type PenState struct {
 	LastSeen time.Time // zero = not seen since launch
 	BattKey  int       // 41 or 42 once the pen has sent a battery signal; 0 = never
 	BattAt   time.Time
+	// Aux is the last value of the undecoded axes 41 and 42; AuxSet says
+	// which have been seen at all.
+	Aux    [2]int
+	AuxSet [2]bool
+	// Key236 counts key 236 (KEY_BATTERY, so far taken for "pen in range")
+	// by value: [0] releases, [1] presses.
+	Key236 [2]int
 }
 
 func PenStatus() PenState {
@@ -83,6 +97,10 @@ func PenStatus() PenState {
 	st.BattKey = int(penBattCode.Load())
 	if v := penBattAt.Load(); v > 0 {
 		st.BattAt = time.Unix(v, 0)
+	}
+	for i := range st.Aux {
+		st.Aux[i], st.AuxSet[i] = int(penAux[i].Load()), penAuxSet[i].Load()
+		st.Key236[i] = int(penKey236[i].Load())
 	}
 	return st
 }
@@ -232,6 +250,7 @@ func (t *TouchReader) Run(out chan<- Touch) {
 	penDetect := false
 	keyLog := logEach{}
 	absLog := logEach{}
+	auxLogged := 0
 	frames := 0
 	lastDbg := ""
 
@@ -284,6 +303,19 @@ func (t *TouchReader) Run(out chan<- Touch) {
 						log.Printf("input: slot %d tool type -> %d", cur, val)
 					}
 					slots[cur].tool = int(val)
+				case 41, 42:
+					// Undecoded, and a candidate for the pen's battery
+					// state: keep the value and log each change (the first
+					// few hundred), so a pen that starts flashing red leaves
+					// a record of what moved.
+					i := int(code) - 41
+					if !penAuxSet[i].Swap(true) || penAux[i].Load() != int64(val) {
+						penAux[i].Store(int64(val))
+						if auxLogged < 300 {
+							auxLogged++
+							log.Printf("input: pen aux axis %d = %d", code, val)
+						}
+					}
 				default:
 					absLog.note("abs", code, val)
 				}
@@ -309,6 +341,9 @@ func (t *TouchReader) Run(out chan<- Touch) {
 				case 236: // pen-detect pulse on the Libra Colour elan
 					penDetect = val == 1
 					penSeen.Store(time.Now().Unix())
+					if val == 0 || val == 1 {
+						penKey236[val].Add(1)
+					}
 					keyLog.note("pen-detect", code, val)
 				case 41, 42:
 					// Nickel's StylusManager learns "stylus battery low/ok"
@@ -319,8 +354,8 @@ func (t *TouchReader) Run(out chan<- Touch) {
 					if val == 1 {
 						penBattCode.Store(int64(code))
 						penBattAt.Store(time.Now().Unix())
-						log.Printf("input: PEN BATTERY KEY code=%d — note the pen's state to decode low vs ok", code)
 					}
+					log.Printf("input: PEN BATTERY KEY code=%d val=%d — note the pen's state to decode low vs ok", code, val)
 				default:
 					keyLog.note("key", code, val)
 				}

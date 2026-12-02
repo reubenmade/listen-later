@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"log"
 	"os"
 	"os/exec"
@@ -94,6 +95,9 @@ func WifiUp() bool {
 	b, err := os.ReadFile("/sys/class/net/" + wlan + "/operstate")
 	return err == nil && strings.TrimSpace(string(b)) == "up"
 }
+
+// WifiPowered: the chip has power, joined to a network or not.
+func WifiPowered() bool { return kit.WifiPowered() }
 
 // WarmthPercent: the Libra Colour's ComfortLight is the `color` node, 0..10,
 // INVERTED — 0 is warmest, 10 is coolest (KOReader: nl_inverted).
@@ -336,6 +340,22 @@ func ReadSysInfo() SysInfo {
 	}
 	pen := kit.PenStatus()
 	in.PenSeen, in.PenBattKey, in.PenBattAt = pen.LastSeen, pen.BattKey, pen.BattAt
+	in.PenRaw = penRaw(pen)
 	in.BTRunning = strings.TrimSpace(shOut("pidof btservice")) != ""
 	return in
+}
+
+// penRaw is the pen's undecoded signals in a few characters: key 236 by
+// value, and the axes 41 and 42 if they have been seen.
+func penRaw(p kit.PenState) string {
+	var parts []string
+	if p.Key236[0]+p.Key236[1] > 0 {
+		parts = append(parts, fmt.Sprintf("k236 %d/%d", p.Key236[1], p.Key236[0]))
+	}
+	for i, set := range p.AuxSet {
+		if set {
+			parts = append(parts, fmt.Sprintf("a%d=%d", 41+i, p.Aux[i]))
+		}
+	}
+	return strings.Join(parts, " ")
 }

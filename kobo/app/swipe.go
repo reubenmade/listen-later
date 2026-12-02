@@ -15,6 +15,8 @@ import (
 //go:embed assets/words.txt
 var swipeWordList string // one word per line, commonest first
 
+const swipeTwoLetter = " of to in is on by it or be at as an we us if my do no he up so am pm me go oh ok hi ha ah ad id tv ex vs yo um uh "
+
 type swipeWord struct {
 	w    string
 	rank int
@@ -28,11 +30,28 @@ func swipeInit() {
 	}
 	swipeByFirst = map[byte][]swipeWord{}
 	for i, w := range strings.Split(swipeWordList, "\n") {
+		// The list comes from the web, where every pair of letters is an
+		// abbreviation of something: only the real two-letter words stay.
+		if len(w) == 2 && !strings.Contains(swipeTwoLetter, " "+w+" ") {
+			continue
+		}
 		if len(w) >= 2 {
 			swipeByFirst[w[0]] = append(swipeByFirst[w[0]], swipeWord{w, i})
 		}
 	}
 }
+
+// How a stroke is judged, in key widths. A stroke may start a little off its
+// first letter and end further off its last (the hand is already leaving),
+// and how common a word is counts for enough that a near miss of a common
+// word beats a rare word hit exactly. Measured against simulated strokes in
+// swipe_test.go.
+const (
+	swStartGate = 1.3 // furthest a stroke may begin from the word's first letter
+	swEndGate   = 1.8 // ...and end from its last
+	swEnds      = 0.5 // weight of those two distances
+	swFreq      = 0.1 // weight of ln(rank in the word list)
+)
 
 type fpt struct{ x, y float64 }
 
@@ -99,13 +118,13 @@ func swipeDecode(path [][2]int, centres map[byte]fpt, keyW float64) []string {
 	var cands []cand
 	for first, words := range swipeByFirst {
 		c0, ok := centres[first]
-		if !ok || fdist(c0, start) > keyW*1.3 { // must begin on or beside its first letter
+		if !ok || fdist(c0, start) > keyW*swStartGate { // must begin on or beside its first letter
 			continue
 		}
 		for _, sw := range words {
 			w := sw.w
 			cl, ok := centres[w[len(w)-1]]
-			if !ok || fdist(cl, end) > keyW*1.3 {
+			if !ok || fdist(cl, end) > keyW*swEndGate {
 				continue
 			}
 			ideal := make([]fpt, 0, len(w))
@@ -139,7 +158,7 @@ func swipeDecode(path [][2]int, centres map[byte]fpt, keyW float64) []string {
 			d = d / float64(n) / keyW
 			// where the stroke starts and ends says most about which word it is
 			ends := (fdist(c0, start) + fdist(cl, end)) / keyW
-			cands = append(cands, cand{w, d + 0.5*ends + 0.02*math.Log(float64(sw.rank)+2)})
+			cands = append(cands, cand{w, d + swEnds*ends + swFreq*math.Log(float64(sw.rank)+2)})
 		}
 	}
 	sort.Slice(cands, func(i, j int) bool { return cands[i].score < cands[j].score })

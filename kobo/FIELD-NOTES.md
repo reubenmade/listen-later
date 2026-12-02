@@ -128,6 +128,11 @@ device as `log-session*.log`).
 - Also present, unexplored: tilt axes 26/27 (always 0 so far — may need
   angle), TOUCH_MAJOR ≈539 for the pen tip, and an undecoded Elan-specific
   axis pair 41/42.
+- **The pen has no connection to keep up.** It is an active (MPP) pen with
+  its own battery: nothing is paired, and no radio link runs between it and
+  the Kobo. The tip transmits to the digitizer whenever the pen is awake,
+  whether or not anything is listening, so no software on the device can
+  drain it faster or slower. Its battery state is not decoded (STATUS.md).
 - Page-turn buttons **confirmed grabbable with Nickel dead** (gpio-keys
   193/194, EVIOCGRAB succeeds) — the takeover fork works as planned.
 - Sleep inputs: power button = key **116**, sleep-cover hall sensor = keys

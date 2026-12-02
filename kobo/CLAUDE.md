@@ -100,6 +100,9 @@ What lives in the kit:
 - **Never SIGSTOP nickel** (watchdog reboot). The takeover *kills* it and
   restarts it on exit — `run.sh` + `restart-nickel.sh` handle the NickelMenu
   failsafe race; don't kill nickel within ~20s of a Nickel start.
+- **Never suspend (light or full) with the Wi-Fi chip powered** — joined or
+  not; go by `kit.WifiPowered()`, not operstate. It leaves the radio deaf
+  until a restart.
 - **Suspend only when not charging, wifi down first**, and trust the blocking
   `mem` write's return, not any success counter (this kernel has none).
 - **FAT loses unsynced writes on a hard restart** — the log is fsync'd every 2s
