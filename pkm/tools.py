@@ -328,6 +328,14 @@ TOOLS = [
               ['kind', 'message']),
          lambda p, a: feedback.give(p, a['kind'], a['message'], a.get('tool'), a.get('detail')),
          title='Give feedback on this interface'),
+    Tool('feedback_list', 'read', 'Read the feedback agents have given with feedback_give, oldest first, open and '
+         'resolved alike. For whoever reviews this interface for the owner (a scheduled review); an assistant '
+         'doing reading work does not need it. Pass the next_since you got last time to see only what is new; '
+         'more is true when there is another page.',
+         _obj({'since': {'type': 'integer', 'minimum': 0, 'description': 'Only feedback with an id above this.'},
+               'limit': {'type': 'integer', 'minimum': 1, 'maximum': 500}}),
+         lambda p, a: feedback.since(a.get('since', 0), a.get('limit', 200)),
+         read_only=True, title='Read agent feedback'),
 ]
 
 INSTRUCTIONS = INSTRUCTIONS.replace('{tz}', store_tz())

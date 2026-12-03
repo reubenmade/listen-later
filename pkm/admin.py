@@ -56,7 +56,9 @@ Name <input name="name" required maxlength="60" placeholder="GrokBot">
 </table>{% else %}<p class="muted">No actions yet.</p>{% endif %}
 </div>{% endif %}{% endfor %}
 
-<h2>Feedback from agents</h2>
+<h2 id="feedback">Feedback from agents</h2>
+<p class="muted">Open items below. <a href="{{ url_for('pkm_admin.feedback_page') }}">All feedback, including done</a> ·
+short link <code>/feedback</code></p>
 {% if feedback %}<table>{% for f in feedback %}<tr><td>{{ f.agent }}<div class="muted">{{ f.created_at[:16] }}</div></td>
 <td>{{ f.kind }}{% if f.tool %}<div class="muted">{{ f.tool }}</div>{% endif %}</td>
 <td>{{ f.message }}{% if f.detail %}<div class="muted" style="white-space:pre-wrap">{{ f.detail }}</div>{% endif %}</td>
@@ -66,6 +68,30 @@ Name <input name="name" required maxlength="60" placeholder="GrokBot">
 {% if feed %}<table>{% for c in feed %}<tr><td>{{ c.agent_name }}</td><td>{{ c.kind }}</td><td><b>{{ c.title }}</b><div class="muted">{{ c.text }}</div></td>
 <td class="muted">p{{ c.priority }}{% if c.pinned %} · pinned{% endif %}</td></tr>{% endfor %}</table>
 {% else %}<p class="muted">No cards.</p>{% endif %}
+'''
+
+
+_FEEDBACK_PAGE = '''<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent feedback</title>
+<style>body{font:15px/1.5 system-ui;max-width:900px;margin:32px auto;padding:0 16px;color:#222}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{padding:6px;border-top:1px solid #ddd;text-align:left;vertical-align:top}
+.muted{color:#666;font-size:13px}.done{opacity:.55}a{color:#225}button{font-size:13px}
+.k{display:inline-block;padding:0 6px;border-radius:4px;background:#eee;font-size:12px}
+.k-problem{background:#fdd}.k-missing{background:#ffe2b8}.k-confusing{background:#fff3b0}.k-works_well{background:#d8f3d8}.k-idea{background:#dde8ff}</style>
+<p class="muted"><a href="{{ url_for('pkm_admin.agents_page') }}">&larr; Agents</a></p>
+<h1>Agent feedback</h1>
+<p class="muted">What agents said with <code>feedback_give</code>. {{ open_n }} open of {{ items|length }} shown.
+{% if show == 'open' %}<a href="?show=all">Show done too</a>{% else %}<a href="?show=open">Open only</a>{% endif %}
+· Kinds: {% for k, n in counts %}<span class="k k-{{ k }}">{{ k }} {{ n }}</span> {% endfor %}</p>
+{% if items %}<table>{% for f in items %}<tr class="{% if f.resolved_at %}done{% endif %}" id="f{{ f.id }}">
+<td><a href="#f{{ f.id }}">#{{ f.id }}</a><div class="muted">{{ f.created_at[:16].replace('T', ' ') }}</div></td>
+<td>{{ names.get(f.agent, f.agent) }}<div class="muted">{{ f.via }}</div></td>
+<td><span class="k k-{{ f.kind }}">{{ f.kind }}</span>{% if f.tool %}<div class="muted">{{ f.tool }}</div>{% endif %}</td>
+<td>{{ f.message }}{% if f.detail %}<div class="muted" style="white-space:pre-wrap">{{ f.detail }}</div>{% endif %}</td>
+<td>{% if f.resolved_at %}<span class="muted">done {{ f.resolved_at[:10] }}</span>{% else %}
+<form method="post" action="{{ url_for('pkm_admin.feedback_resolve', fid=f.id) }}"><input type="hidden" name="csrf" value="{{ csrf }}">
+<input type="hidden" name="back" value="feedback"><button>done</button></form>{% endif %}</td></tr>{% endfor %}</table>
+{% else %}<p class="muted">Nothing here yet.</p>{% endif %}
 '''
 
 
@@ -118,7 +144,31 @@ def _act(fn):
 @bp.route('/agents/feedback/<int:fid>/resolve', methods=['POST'])
 @login_required
 def feedback_resolve(fid):
-    return _act(lambda: feedback.resolve(principals.owner(), fid))
+    resp = _act(lambda: feedback.resolve(principals.owner(), fid))
+    if request.form.get('back') == 'feedback':
+        return redirect(url_for('pkm_admin.feedback_page') + f'#f{fid}')
+    return resp
+
+
+@bp.route('/agents/feedback', methods=['GET'])
+@login_required
+def feedback_page():
+    show = 'all' if request.args.get('show') == 'all' else 'open'
+    items = feedback.recent(limit=500, open_only=(show == 'open'))
+    everything = items if show == 'all' else feedback.recent(limit=500)
+    counts = {}
+    for f in everything:
+        counts[f['kind']] = counts.get(f['kind'], 0) + 1
+    names = {a['id']: a['name'] for a in principals.list_all()}
+    return render_template_string(_FEEDBACK_PAGE, items=items, show=show, csrf=_csrf(), names=names,
+                                  open_n=sum(1 for f in everything if not f['resolved_at']),
+                                  counts=sorted(counts.items(), key=lambda kv: -kv[1]))
+
+
+@bp.route('/feedback', methods=['GET'])
+@login_required
+def feedback_short():
+    return redirect(url_for('pkm_admin.feedback_page'))
 
 
 @bp.route('/agents/create', methods=['POST'])

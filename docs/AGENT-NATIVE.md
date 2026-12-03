@@ -384,7 +384,8 @@ Server `instructions` (the etiquette) are in `pkm/tools.py` (`INSTRUCTIONS`).
 | `card_remove` | feed:write | remove your card |
 | `events_since` | read | poll the event log |
 | `reading_stats` | read | reading time by day / document |
-| `feedback_give` | read | tell the owner how this interface is working (kind, message, tool?, detail?); shown on `/agents` |
+| `feedback_give` | read | tell the owner how this interface is working (kind, message, tool?, detail?); shown on `/agents/feedback` (short link `/feedback`) |
+| `feedback_list` | read | feedback agents have given, oldest first, from `since` (an id; pass `next_since` back); for a scheduled reviewer. REST `GET /api/agent/v1/feedback?since=` |
 
 ---
 

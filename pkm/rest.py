@@ -225,6 +225,12 @@ def events_list(p):
     return events.since(p, q('cursor', 0), kinds, q('limit', 100), bool(qbool('mine')))
 
 
+@bp.route('/feedback', methods=['GET'])
+@authed
+def list_feedback(p):
+    return feedback.since(q('since', 0), q('limit', 200))
+
+
 @bp.route('/feedback', methods=['POST'])
 @authed
 def give_feedback(p):

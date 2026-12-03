@@ -873,6 +873,8 @@ def agent_feedback():
     """What agents have said about the agent interface (pkm/feedback.py) --
     the same list the /agents page shows, for the owner's own tools."""
     from pkm import feedback
+    if request.args.get('since') is not None:
+        return jsonify(feedback.since(request.args.get('since'), request.args.get('limit', 200)))
     return jsonify({'feedback': feedback.recent(limit=200, open_only=request.args.get('all') != '1')})
 
 
