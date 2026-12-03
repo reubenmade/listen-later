@@ -196,7 +196,8 @@ the browser's back gesture, and the Escape key.
 **Web today.** *Has.* Every level is a URL: the boxed back chevron, the
 browser's back gesture and Escape each come out one level, and each level's
 scroll position is remembered for the session. Opening from the desk or the
-feed passes through "Everything". There is no long press (no page buttons).
+feed passes through "Everything" (finishing it skips that and lands on the
+desk, END-01). There is no long press (no page buttons).
 
 ### NAV-03 Moving sideways: pages
 
@@ -1063,7 +1064,11 @@ browser, per book.
 **Behaviour.** Going on from the last page of a document (page button or
 swipe) does not stop dead: it shows one more page, which is not part of the
 document. Going on again from it goes back up to the list the document was
-opened from; going back returns to the last page of the text; a held page
+opened from, except that a document opened from the Reading desk or from a
+Today card, which only passed through "Everything" on the way in, goes back
+to the Reading desk instead (changed 2026-12-03: finishing used to land on
+Everything). Leaving a document after "Mark as finished" or "Archive" does
+the same. Going back returns to the last page of the text; a held page
 button goes up as everywhere (NAV-02). The status bar is shown; the reader's
 running head is not. It does not appear while away at the back looking at a
 note (READ-15): the end of the notes is not the end of the reading. Arriving
@@ -1117,7 +1122,9 @@ Handwriting in a reflection is stored but not yet read into text.
 **Web today.** *Has* (2026-12-03). Paged: going on from the last page shows it over the
 text (the reader bar hidden, the footer kept); going on again, "on to the queue
 ›", a swipe or the arrow keys go up; going back returns to the last page.
-Scroll mode: it sits at the foot of the text, after "· end ·". "Mark as
+Leaving it lands where the Kobo's does (a document opened from the desk or
+Today goes back to the desk, 2026-12-03). Scroll mode: it sits at the foot of
+the text, after "· end ·". "Mark as
 finished" in the menu leads to it. The boxes open the note editor (titled with
 the question; keyboard, Pencil and "draw"). The web sends the same `reflect`
 event, keeping only its newest unsent one, and reads what was left from
