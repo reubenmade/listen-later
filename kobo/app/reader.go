@@ -206,6 +206,9 @@ func NewLayoutPanel(a *App) *LayoutPanel {
 
 func (m *LayoutPanel) Rect() image.Rectangle { return m.rect }
 
+// Reshape: the "Aa" sheet sits along the bottom of whichever shape.
+func (m *LayoutPanel) Reshape(a *App) Modal { return NewLayoutPanel(a) }
+
 func (m *LayoutPanel) change(a *App, f func(rs *ReaderSettings)) {
 	rs := RS
 	f(&rs)
@@ -330,6 +333,13 @@ func NewListSheet(a *App, title string, items []sheetItem) *ListSheet {
 }
 
 func (m *ListSheet) Rect() image.Rectangle { return m.rect }
+
+// Reshape keeps the items and the page; the sheet sits along the new bottom.
+func (m *ListSheet) Reshape(a *App) Modal {
+	n := NewListSheet(a, m.title, m.items)
+	n.page = m.page
+	return n
+}
 
 func (m *ListSheet) Render(a *App) {
 	c := a.D.Canvas()

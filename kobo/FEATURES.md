@@ -910,6 +910,10 @@ turn per tap; "Auto" follows the accelerometer (off by default until it is
 calibrated). In landscape the text column is at most 1100 pixels wide and the
 rest goes to the margins; lists show eight rows. Ink and notes follow their
 words through the change (INK-01). The orientation is saved.
+A turn applies with the control centre open, and with the sheets it opens
+(Wi-Fi, Bluetooth, Layout, a list sheet): the panel and the page beneath are
+laid out again for the new shape. A keyboard or pen pad holds the turn until
+it closes, so typing or drawing is never torn away.
 Reading on paper (READ-16) is always on its side: it turns the device as it
 opens, auto-rotate keeps to the two landscape turns while it is up, and the
 orientation from before comes back when it closes.

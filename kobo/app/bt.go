@@ -94,6 +94,13 @@ func NewBTPanel(a *App) *BTPanel {
 
 func (p *BTPanel) Rect() image.Rectangle { return p.rect }
 
+// Reshape keeps the devices and any operation in flight; only the footprint
+// changes (rows and buttons are laid out again on every render).
+func (p *BTPanel) Reshape(a *App) Modal {
+	p.rect = image.Rect(0, 0, a.W, min(a.H-80, 1400))
+	return p
+}
+
 // run does a blocking backend call off the main loop, then reports back.
 func (p *BTPanel) run(a *App, doing string, f func() error, done string) {
 	if p.busy || BT == nil {

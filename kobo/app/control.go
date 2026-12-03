@@ -85,6 +85,9 @@ func NewControlCenter(a *App) *ControlCenter {
 
 func (cc *ControlCenter) Rect() image.Rectangle { return cc.rect }
 
+// Reshape: the control centre follows a rotation, rebuilt for the new shape.
+func (cc *ControlCenter) Reshape(a *App) Modal { return NewControlCenter(a) }
+
 const ccM = 48 // panel margin
 
 func (cc *ControlCenter) Render(a *App) {
@@ -129,8 +132,7 @@ func (cc *ControlCenter) Render(a *App) {
 			icon: func(c *image.RGBA, cx, cy int, g uint8) { drawRotateIcon(c, cx, cy, 26, g) },
 			onTap: func() {
 				a.SetAutoRotate(false)
-				a.SetTurn(a.D.Turn() + 1)
-				a.ShowModal(NewControlCenter(a)) // rebuilt for the new shape
+				a.SetTurn(a.D.Turn() + 1) // the panel is rebuilt for the new shape
 			}},
 		{label: "Auto", sub: autoSub, active: AutoRotate,
 			icon:  func(c *image.RGBA, cx, cy int, g uint8) { drawAutoRotateIcon(c, cx, cy, 26, g) },

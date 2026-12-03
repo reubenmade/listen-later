@@ -1087,6 +1087,12 @@ func main() {
 	tap(800, 20)                 // chrome, then the status bar -> control center
 	tap(800, 20)
 	d.Snap("rot-landscape-control")
+	a.Orient(0) // turned upright with the control centre still open
+	a.rotateTick()
+	d.Snap("rot-control-turned-portrait")
+	a.Orient(1)
+	a.rotateTick()
+	d.Snap("rot-control-turned-landscape")
 	tap(800, 1240)
 	press(nextBtn)
 	d.Snap("rot-landscape-p2")

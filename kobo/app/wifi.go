@@ -100,6 +100,13 @@ func NewWifiPanel(a *App) *WifiPanel {
 
 func (p *WifiPanel) Rect() image.Rectangle { return p.rect }
 
+// Reshape keeps the scan and its state; only the panel's footprint changes
+// (rows and buttons are laid out again on every render).
+func (p *WifiPanel) Reshape(a *App) Modal {
+	p.rect = image.Rect(0, 0, a.W, min(a.H-80, 1400))
+	return p
+}
+
 func (p *WifiPanel) repaint(a *App) {
 	if a.modal != Modal(p) {
 		return

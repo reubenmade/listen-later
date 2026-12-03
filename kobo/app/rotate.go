@@ -51,14 +51,35 @@ func (a *App) SetTurn(k int) {
 	a.D.SetTurn(k)
 	b := a.D.Bounds()
 	a.W, a.H = b.Dx(), b.Dy()
-	a.modal = nil // laid out for the old shape
 	a.shapeChanged()
 	log.Printf("rotate: turn %d, %dx%d", k, a.W, a.H)
 	if a.OnLayoutChange != nil {
 		a.OnLayoutChange()
 	}
+	// A panel laid out for the old shape is rebuilt for the new one if it
+	// can be (the control centre and the sheets it opens); anything else
+	// (a keyboard mid-word, a pen pad) is closed.
+	if rm, ok := a.modal.(reshaper); ok {
+		a.modal = rm.Reshape(a)
+	} else {
+		a.modal = nil
+	}
 	a.Render(RefreshFull)
 	saveRotation(a)
+}
+
+// reshaper is a modal that can follow a rotation: Reshape returns it laid
+// out for the new canvas (a.W, a.H already updated), or nil to close it.
+type reshaper interface{ Reshape(a *App) Modal }
+
+// rotationWaits: a modal that cannot follow a rotation holds it back until
+// it closes, so typing or drawing in one is never torn away.
+func rotationWaits(m Modal) bool {
+	if m == nil {
+		return false
+	}
+	_, ok := m.(reshaper)
+	return !ok
 }
 
 // shapeChanged adjusts whatever depends on the canvas being tall or wide.
@@ -92,10 +113,10 @@ func (a *App) SetAutoRotate(on bool) {
 	saveRotation(a)
 }
 
-// rotateTick applies a waiting turn once nothing is in the way: no panel
-// open, no finger or pen down.
+// rotateTick applies a waiting turn once nothing is in the way: no finger
+// or pen down, and no panel open that cannot re-lay itself out.
 func (a *App) rotateTick() {
-	if pendingTurn < 0 || a.modal != nil || a.touching {
+	if pendingTurn < 0 || rotationWaits(a.modal) || a.touching {
 		return
 	}
 	k := pendingTurn
