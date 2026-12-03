@@ -55,6 +55,10 @@ with its history. **Read `kobo/CLAUDE.md` before touching anything under
 it**; it has its own rules (the simulator first, the e-ink golden rules, the
 feature spec).
 
+- **`kobo/DESIGN.md` is the design north star for every client**, the web
+  reader included: a well-loved, well-kept Moleskine, and the principles that
+  make marks feel like paper and ink. Read it before changing anything a
+  person sees or touches, on the Kobo or in `templates/`.
 - It is not part of the server: `.dockerignore` keeps it out of the image and
   the build workflow ignores `kobo/**`, so a commit that only touches `kobo/`
   deploys nothing. A commit that touches both deploys the server as usual.
@@ -91,7 +95,11 @@ pushes to `main` and deploys it on the server itself when it can
 image takes over again once GitHub builds a newer one; `Deployed-on-server:
 yes` / `Kobo-published-on-server: yes` trailers make the workflows stand
 down). Setup (`CLAUDE_CODE_OAUTH_TOKEN`, `BUILDER_GITHUB_TOKEN` in
-`.env`), the security model and settings: `docs/BUILDER.md`. If you are
+`.env`), the security model and settings: `docs/BUILDER.md`. Claude can
+ask the Kobo for its log, screen, state or a data file during a run
+(`tools/kobo_context.py`, `builder_context.py`, `kobo/app/context.go`):
+request by request, with a per-run token, and the device decides what it
+sends. If you are
 running *as* the builder, your rules arrive in the system prompt: do not
 commit or push yourself.
 

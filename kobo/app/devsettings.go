@@ -22,6 +22,9 @@ type DeviceSettings struct {
 	// ListSort orders the document list: "" (reading first, then newest),
 	// "old", "short", "long".
 	ListSort string `json:"list_sort"`
+	// ClaudeAskOff: refuse the builder's requests for context (DEV-14)
+	// instead of answering them. Off by default: answering is the point.
+	ClaudeAskOff bool `json:"claude_ask_off"`
 }
 
 var (

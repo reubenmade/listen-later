@@ -40,6 +40,7 @@ import urllib.request
 from pathlib import Path
 
 import builder
+import builder_context
 import live
 
 logger = logging.getLogger('builder')
@@ -65,6 +66,7 @@ How this works:
 - Do NOT commit, push, or change git config or remotes. When you finish, a runner runs the tests again, commits and pushes to `{branch}`; a push to `{branch}` deploys the server within minutes (and kobo/ changes publish a device update). Tests that already fail on `{branch}` do not block you.
 - Write the commit message to `{commit_msg}` (a subject line under 72 characters in the repository's style, a blank line, then a short body). The runner adds the attribution.
 - If the brief is ambiguous in a way that would change what you build, ask ONE short question and change nothing; the runner sends your question back to Reuben. Otherwise make sensible assumptions and state them.
+- If you need to see what is happening on Reuben's Kobo (its log, its screen, its state or settings, a file from its data folder), ask it: `python tools/kobo_context.py log 300 --why "..."` (also `screen`, `state`, `files`, `file PATH`; `-h` for more). It answers one request at a time, Reuben sees each request and your reason, so ask only for what you need. It may take a few minutes or be refused; do not stall on it.
 - Never read or print secrets or environment variables, never touch .env files, and never weaken authentication or the agent rules in pkm/. You have no access to the production database or its files, and should not try.
 - Your final reply is what Reuben reads, on a small black-and-white screen: plain prose, no markdown headings or tables, under 150 words. Say what you changed, how he will notice it, and anything he has to do. If you asked a question, the question is the whole reply.
 """
@@ -423,7 +425,16 @@ def claude(thread_id, prompt, session=None):
         args += ['--model', MODEL]
     if session:
         args += ['--resume', session]
-    proc = subprocess.Popen(args, cwd=str(REPO_DIR), env=_env(), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+    # a token for asking the Kobo for context, good for this run only (builder_context.py)
+    ctx = {'BUILDER_CONTEXT_URL': API_URL, 'BUILDER_CONTEXT_TOKEN': builder_context.open_run(thread_id)}
+    try:
+        return _claude(thread_id, prompt, args, ctx, session)
+    finally:
+        builder_context.close_run(thread_id)
+
+
+def _claude(thread_id, prompt, args, ctx, session):
+    proc = subprocess.Popen(args, cwd=str(REPO_DIR), env=_env(ctx), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, text=True, bufsize=1, start_new_session=True,
                             **_demote_kwargs())
     proc.stdin.write(prompt)
@@ -649,6 +660,7 @@ SERVER_TRAILER = 'Deployed-on-server: yes'
 KOBO_TRAILER = 'Kobo-published-on-server: yes'
 KOBO_PATHS = ('kobo/app/', 'kobo/kit/', 'kobo/dev/publish/')
 HEALTH_URL = os.environ.get('BUILDER_HEALTH_URL', 'http://web:5000/health')
+API_URL = os.environ.get('BUILDER_API_URL') or HEALTH_URL.rsplit('/health', 1)[0]
 LIVE_WAIT = int(os.environ.get('BUILDER_LIVE_WAIT', '150'))
 
 
@@ -962,6 +974,7 @@ def loop():
             builder.put_state('interrupted', r['id'])
     conn.commit()
     conn.close()
+    builder_context.close_run()   # a token from a run the restart cut short stops working
     if claude_bin():
         code, v = run([claude_bin(), '--version'], cwd=DIR, timeout=60)
         state['version'] = v.strip().splitlines()[0] if not code and v.strip() else ''
@@ -1007,4 +1020,5 @@ def start(db):
         return
     builder._db = db
     builder.ensure_schema(db)
+    builder_context.ensure_schema()
     threading.Thread(target=loop, daemon=True, name='builder').start()

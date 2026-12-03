@@ -54,6 +54,9 @@ def init_app(app, db, require_device):
         ('/api/builder/threads/<thread_id>/undo', api_undo, ['POST']),
     ):
         bp.add_url_rule(rule, fn.__name__, require_device(fn), methods=methods)
+    import builder_context   # the builder asks the Kobo for its log, screen, files
+    builder_context.ensure_schema()
+    builder_context.add_routes(bp, require_device)
     app.register_blueprint(bp)
 
 
@@ -290,7 +293,10 @@ def api_threads():
         return jsonify({'thread': t, 'status': runner_status()})
     device = request.args.get('full') == '1'
     limit = min(max(int(request.args.get('limit', 20) or 20), 1), 50)
-    return jsonify({'threads': [_brief(t, device) for t in list_threads(limit)], 'status': runner_status()})
+    import builder_context
+    return jsonify({'threads': [_brief(t, device) for t in list_threads(limit)], 'status': runner_status(),
+                    # requests from Claude the Kobo has not answered yet (builder_context.py)
+                    'context_pending': builder_context.pending_count()})
 
 
 def api_thread(thread_id):

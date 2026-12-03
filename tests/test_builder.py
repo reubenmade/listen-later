@@ -35,7 +35,8 @@ else:
     with open('feature.txt', 'a') as f:
         f.write(prompt[:40] + '\n')
 out({'type': 'assistant', 'message': {'content': [
-    {'type': 'text', 'text': 'Adding the feature.'},
+    {'type': 'text', 'text': 'Adding the feature (kobo context: %s).'
+     % ('yes' if os.environ.get('BUILDER_CONTEXT_TOKEN') and os.environ.get('BUILDER_CONTEXT_URL') else 'no')},
     {'type': 'tool_use', 'name': 'Edit', 'input': {'file_path': os.getcwd() + '/feature.txt'}}]}})
 open('.git/builder-commit-msg', 'w').write('Add the feature\n\nAs briefed.')
 out({'type': 'result', 'result': 'Done: feature.txt has it.', 'is_error': False, 'total_cost_usd': 0.02})
@@ -107,6 +108,76 @@ def test_threads_over_the_api(client, device_headers):
     assert client.get('/api/builder/threads/nope', headers=device_headers).status_code == 404
 
 
+def test_claude_asks_the_kobo_for_context(client, device_headers):
+    import base64
+    import builder
+    import builder_context
+    t = builder.create_thread('Why does the reader freeze?', source='kobo')
+    token = builder_context.open_run(t['id'])
+    claude = {'X-Builder-Context': token}
+
+    # only the run's token asks, with a reason, for a known kind with a sane argument
+    assert client.post('/api/builder/context', json={'kind': 'log', 'reason': 'x'}).status_code == 401
+    assert client.post('/api/builder/context', json={'kind': 'log', 'reason': 'x'},
+                       headers=device_headers).status_code == 401
+    assert client.post('/api/builder/context', json={'kind': 'shell', 'reason': 'x'}, headers=claude).status_code == 400
+    assert client.post('/api/builder/context', json={'kind': 'log'}, headers=claude).status_code == 400
+    for bad in ('../config.cfg', '/etc/passwd', 'a/../../b', 'x y'):
+        r = client.post('/api/builder/context', json={'kind': 'file', 'arg': bad, 'reason': 'x'}, headers=claude)
+        assert r.status_code == 400, bad
+    r = client.post('/api/builder/context', json={'kind': 'log', 'arg': '5000', 'reason': 'see the freeze'},
+                    headers=claude)
+    assert r.status_code == 200
+    log_id = r.get_json()['id']
+    shot_id = client.post('/api/builder/context', json={'kind': 'screen', 'reason': 'what it shows'},
+                          headers=claude).get_json()['id']
+    assert client.get('/api/builder/context/' + log_id, headers=claude).get_json()['state'] == 'pending'
+
+    # the Kobo hears of it at sync and on the Claude screen, and answers
+    assert client.get('/api/kobo/sync', headers=device_headers).get_json()['builder_context'] == 2
+    assert client.get('/api/builder/threads?full=1', headers=device_headers).get_json()['context_pending'] == 2
+    assert client.get('/api/builder/context-pending').status_code == 401
+    reqs = client.get('/api/builder/context-pending', headers=device_headers).get_json()['requests']
+    assert {(q['kind'], q['arg']) for q in reqs} == {('log', '1000'), ('screen', '')}
+    assert client.post('/api/builder/context/%s/answer' % log_id, json={'text': 'line 1\nline 2'}).status_code == 401
+    r = client.post('/api/builder/context/%s/answer' % log_id, json={'text': 'line 1\nline 2', 'mime': 'text/plain'},
+                    headers=device_headers)
+    assert r.status_code == 200
+    assert client.post('/api/builder/context/%s/answer' % log_id, json={'text': 'again'},
+                       headers=device_headers).status_code == 409
+    png = b'\x89PNG\r\n\x1a\nfake'
+    client.post('/api/builder/context/%s/answer' % shot_id, headers=device_headers,
+                json={'data_b64': base64.b64encode(png).decode(), 'mime': 'image/png', 'note': 'the reader'})
+
+    got = client.get('/api/builder/context/' + log_id, headers=claude).get_json()
+    assert got['state'] == 'answered' and base64.b64decode(got['data_b64']) == b'line 1\nline 2'
+    got = client.get('/api/builder/context/' + shot_id, headers=claude).get_json()
+    assert got['mime'] == 'image/png' and base64.b64decode(got['data_b64']) == png
+
+    # a refusal reaches Claude with its reason
+    rid = client.post('/api/builder/context', json={'kind': 'file', 'arg': 'highlights.json', 'reason': 'x'},
+                      headers=claude).get_json()['id']
+    client.post('/api/builder/context/%s/answer' % rid, json={'refused': 'switched off'}, headers=device_headers)
+    got = client.get('/api/builder/context/' + rid, headers=claude).get_json()
+    assert got['state'] == 'refused' and got['note'] == 'switched off'
+
+    # Reuben sees every request and answer in the thread
+    steps = [m['text'] for m in builder.get_thread(t['id'])['messages'] if m['role'] == 'step']
+    assert any('Asked the Kobo for the last 1000 lines of its log: see the freeze' in s for s in steps)
+    assert any(s.startswith('The Kobo sent a picture of its screen') for s in steps)
+    assert any('did not send the file highlights.json: switched off' in s for s in steps)
+
+    # when the run ends the token stops working and what is pending expires
+    rid = client.post('/api/builder/context', json={'kind': 'state', 'reason': 'x'}, headers=claude).get_json()['id']
+    other = builder_context.open_run('another-thread')
+    assert client.get('/api/builder/context/' + rid, headers={'X-Builder-Context': other}).status_code == 404
+    builder_context.close_run('another-thread')
+    builder_context.close_run(t['id'])
+    assert client.get('/api/builder/context/' + rid, headers=claude).status_code == 401
+    assert builder_context.pending_count() == 0
+    builder.stop(t['id'])
+
+
 def test_builder_page_needs_login(client):
     assert client.get('/builder').status_code in (302, 401)
     login(client)
@@ -138,6 +209,9 @@ def test_runner_ships_a_change_and_undoes_it(runner):
     assert 'claude' in roles and 'step' in roles and roles[-1] == 'runner'
     assert any(m['text'].startswith('Shipped') for m in t['messages'])
     assert t['session_id'] == 'sess-1'
+    # Claude could ask the Kobo during the run, and cannot once it ended
+    assert any('kobo context: yes' in m['text'] for m in t['messages'])
+    assert not builder.get_state('context_run')
 
     # a reply resumes the same session on the new tip
     builder.reply(t['id'], 'And a second line')
