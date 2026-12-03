@@ -1,6 +1,6 @@
 from pkm import reading, store
 
-from conftest import FOXES
+from conftest import FOXES, push
 
 
 def test_session_words_capped_at_the_fastest_reading_pace():
@@ -23,7 +23,7 @@ def test_stats_clamp_inflated_sessions_and_leave_the_rows(app_module):
     try:
         s = reading.stats(1)
         mine = [r for r in s['recent'] if r['device'] == 'test-stats']
-        assert sorted(r['words'] for r in mine) == [900, 1583]
+        assert sorted(r['words'] for r in mine) == [900, 95 * reading.READ_MAX_WPM // 60]
         assert all(r['wpm'] is None or r['wpm'] <= reading.READ_MAX_WPM for r in mine)
         with store.read() as cur:
             stored = [store.loads(r['data']) for r in cur.execute(
@@ -82,29 +82,52 @@ def test_habit_empty_and_goal_bounds(app_module):
             cur.execute("DELETE FROM kobo_events WHERE device = 'test-goal'")
 
 
-def test_old_inflated_sessions_are_rewritten_once_with_a_backup(app_module):
+def test_sessions_too_fast_to_be_reading_are_removed_once_with_a_backup(app_module):
     # what the pre-fix clients recorded: a contents jump, and an honest sitting
-    assert reading.repaired({'seconds': 278, 'words': 867, 'pages': 3}) is None
-    fixed = reading.repaired({'seconds': 95, 'words': 137204, 'pages': 15, 'local_day': '2026-12-01'})
-    assert fixed['words'] == 95 * reading.TYPICAL_WPM // 60 and fixed['estimated']
-    assert fixed['recorded'] == {'words': 137204, 'pages': 15} and fixed['local_day'] == '2026-12-01'
-    assert fixed['pages'] == 1
-    assert reading.repaired(fixed) is None                       # never twice
+    assert reading.plausible({'seconds': 278, 'words': 867, 'pages': 3})
+    assert not reading.plausible({'seconds': 95, 'words': 137204, 'pages': 15})
+    assert not reading.plausible({'seconds': 540, 'words': 8000})   # the 1,000 wpm clamp's own sittings
     with store.tx() as cur:
-        cur.execute("INSERT INTO kobo_events (type, article_id, ts, data, device) VALUES ('session', ?, ?, ?, 'test-repair')",
-                    (FOXES, store.now(), store.dumps({'seconds': 204, 'words': 400000, 'pages': 138})))
-        rid = cur.lastrowid
+        ins = "INSERT INTO kobo_events (type, article_id, ts, data, device) VALUES ('session', ?, ?, ?, 'test-repair')"
+        cur.execute(ins, (FOXES, store.now(), store.dumps({'seconds': 204, 'words': 400000, 'pages': 138})))
+        fast = cur.lastrowid
+        cur.execute(ins, (FOXES, store.now(), store.dumps({'seconds': 300, 'words': 1200, 'pages': 4})))
+        honest = cur.lastrowid
+        for rid in (fast, honest):
+            cur.execute("INSERT INTO events (ts, kind, article_id, data, legacy_id) VALUES (?, 'device.session', ?, '{}', ?)",
+                        (store.now(), FOXES, rid))
         cur.execute('DELETE FROM pkm_repairs WHERE key = ?', (reading.REPAIR_KEY,))
     try:
         with store.tx() as cur:
-            assert reading.repair_sessions(cur) >= 1
-            assert reading.repair_sessions(cur) == 0             # the marker stops a second run
+            assert reading.remove_implausible_sessions(cur) >= 1
+            assert reading.remove_implausible_sessions(cur) == 0     # the marker stops a second run
         with store.read() as cur:
-            d = store.loads(cur.execute('SELECT data FROM kobo_events WHERE id = ?', (rid,)).fetchone()['data'])
-            b = store.loads(cur.execute('SELECT data FROM kobo_events_session_backup WHERE id = ?', (rid,)).fetchone()['data'])
-        assert d['words'] == 204 * reading.TYPICAL_WPM // 60 and d['pages'] == 1 and d['recorded']['words'] == 400000
-        assert b['words'] == 400000
+            assert cur.execute('SELECT 1 FROM kobo_events WHERE id = ?', (fast,)).fetchone() is None
+            assert cur.execute('SELECT 1 FROM events WHERE legacy_id = ?', (fast,)).fetchone() is None
+            assert cur.execute('SELECT 1 FROM kobo_events WHERE id = ?', (honest,)).fetchone()
+            assert cur.execute('SELECT 1 FROM events WHERE legacy_id = ?', (honest,)).fetchone()
+            b = cur.execute('SELECT data, mirror FROM kobo_events_session_backup WHERE id = ?', (fast,)).fetchone()
+        assert store.loads(b['data'])['words'] == 400000
+        assert store.loads(b['mirror'])['legacy_id'] == fast
     finally:
         with store.tx() as cur:
+            cur.execute("DELETE FROM events WHERE legacy_id IN (SELECT id FROM kobo_events WHERE device = 'test-repair')")
             cur.execute("DELETE FROM kobo_events WHERE device = 'test-repair'")
-            cur.execute('DELETE FROM kobo_events_session_backup WHERE id = ?', (rid,))
+            cur.execute('DELETE FROM kobo_events_session_backup WHERE id IN (?, ?)', (fast, honest))
+
+
+def test_push_refuses_sessions_too_fast_to_be_reading(client, device_headers):
+    def sess(i, seconds, words):
+        return {'id': f'fast-{i}', 'op': 'event', 'data': {'type': 'session', 'article': FOXES, 'ts': store.now(),
+                                                           'data': {'seconds': seconds, 'words': words, 'pages': 1}}}
+    try:
+        out = push(client, device_headers, [sess(1, 95, 137204), sess(2, 300, 1200)], device='test-fast')
+        assert set(out['stored']) == {'fast-1', 'fast-2'}           # both acknowledged, so the queue drains
+        with store.read() as cur:
+            kept = [store.loads(r['data'])['words'] for r in cur.execute(
+                "SELECT data FROM kobo_events WHERE device = 'test-fast' AND type = 'session'").fetchall()]
+        assert kept == [1200]
+    finally:
+        with store.tx() as cur:
+            cur.execute("DELETE FROM events WHERE legacy_id IN (SELECT id FROM kobo_events WHERE device = 'test-fast')")
+            cur.execute("DELETE FROM kobo_events WHERE device = 'test-fast'")

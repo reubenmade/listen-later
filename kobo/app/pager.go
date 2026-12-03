@@ -98,9 +98,12 @@ type pageVisit struct {
 const idleCap = 3 * time.Minute
 
 // readMaxWPM is the fastest pace that still counts as reading. Average adult
-// silent reading is about 240 words a minute; this is four times that. A page
-// left sooner than its words allow at this pace was skimmed or flicked past.
-const readMaxWPM = 1000
+// silent reading is about 240 words a minute; this is two and a half times
+// that. A page left sooner than its words allow at this pace was skimmed or
+// flicked past. (1,000 until 2026-12-03, when the owner ruled that anything
+// that fast was not read; the server drops a sitting faster than this,
+// pkm/reading.py READ_MAX_WPM.)
+const readMaxWPM = 600
 
 // readMinDwell is the least time on a page that counts, however few words it
 // holds (the tail of a chapter, a page with one figure).
@@ -155,6 +158,14 @@ func (s *readSession) step(now time.Time, pg int) {
 // long enough to be read, and the range of blocks they cover (the block of
 // the page you ended on when none did).
 func (s *readSession) tally() (pages, words, blockLo, blockHi int) {
+	pages, words, blockLo, blockHi, _ = s.tallyTime()
+	return
+}
+
+// tallyTime is tally with the time spent on the pages read: the sitting's
+// reading time. Time on pages flicked past, jumped through or left too soon
+// is travel and is not reported.
+func (s *readSession) tallyTime() (pages, words, blockLo, blockHi int, read time.Duration) {
 	blockLo, blockHi = s.on.block, s.on.block
 	first := true
 	for k, d := range s.dwell {
@@ -164,6 +175,7 @@ func (s *readSession) tally() (pages, words, blockLo, blockHi int) {
 		}
 		pages++
 		words += v.words
+		read += d
 		if first {
 			blockLo, blockHi, first = v.block, v.block, false
 		}
@@ -181,11 +193,11 @@ func (p *Pager) endSession(a *App) {
 	}
 	p.sess = nil
 	s.tick(s.art.cur)
-	secs := int(s.active.Seconds())
-	if secs < 10 {
-		return // a glance, not a sitting
+	pages, words, blockLo, blockHi, read := s.tallyTime()
+	secs := int(read.Seconds())
+	if secs < 10 || words == 0 {
+		return // a glance, or only travel (a jump, a link, flicking): not reading
 	}
-	pages, words, blockLo, blockHi := s.tally()
 	a.Store.Event("session", s.art.def.ID, map[string]any{
 		"seconds": secs, "pages": pages, "words": words,
 		"local_day": s.start.Format("2006-01-02"), "started": s.start.UTC().Format(time.RFC3339),

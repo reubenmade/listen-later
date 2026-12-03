@@ -12,10 +12,10 @@ from . import store
 # (kobo/app/pager.go, readMaxWPM), so a session can never honestly report more
 # than seconds * READ_MAX_WPM / 60 words. Sessions recorded before that rule
 # counted the span from the first to the last word shown, and a jump through
-# the contents of a book made a 95-second sitting report 137,000 words; the web
-# reader still counts that way. The stored rows are left as they were and
-# clamped when read.
-READ_MAX_WPM = 1000
+# the contents of a book made a 95-second sitting report 137,000 words. Those
+# rows are deleted (remove_implausible_sessions, below), the server refuses new
+# ones (kobo_sync), and anything that slips through is still clamped when read.
+READ_MAX_WPM = 600
 
 
 def session_words(d):
@@ -280,67 +280,55 @@ def habit_from(sessions, goal, today):
 # Sessions recorded before the Kobo and the web reader counted only pages read
 # (2026-12-03) carry the span from the first to the last word shown: a jump
 # through a book's contents became a 95-second sitting of 137,000 words. Until
-# now they were only clamped when read (session_words, at 1,000 wpm), which
-# left the stored rows, the event log agents read, and the clamp's own 1,000
-# wpm sittings ("Goliath, 9 minutes, 8,000 words") all wrong.
+# then they were only clamped when read (session_words), which left the stored
+# rows, the event log agents read, and the clamp's own sittings ("Goliath, 9
+# minutes, 8,000 words") all wrong.
 #
-# repair_sessions rewrites them once: a sitting faster than PLAUSIBLE_WPM is
-# given the words its time would hold at TYPICAL_WPM, and its pages scaled the
-# same way. The row keeps what it said before under "recorded" and gains
-# "estimated": true; the untouched original row is copied to
-# kobo_events_session_backup first. The event log's mirror of each row
-# (events.legacy_id) is rewritten to match. Runs at start, once (a marker in
-# pkm_repairs), inside its own savepoint.
+# A sitting faster than READ_MAX_WPM was not reading (flicking, a contents
+# jump, following links), so remove_implausible_sessions deletes it, once: the
+# row is copied whole to kobo_events_session_backup (with its event-log mirror,
+# events.legacy_id, under "mirror") and then removed from kobo_events and
+# events. Reversible by copying the backup back. Runs at start, once (a marker
+# in pkm_repairs), inside its own savepoint. kobo_sync refuses such sittings
+# from now on, and both readers no longer record them.
 
-PLAUSIBLE_WPM = 600
-TYPICAL_WPM = 238
-REPAIR_KEY = 'sessions_repaired_v1'
+REPAIR_KEY = 'sessions_removed_v1'
 BACKUP_TABLE = '''CREATE TABLE IF NOT EXISTS kobo_events_session_backup (
-    id INTEGER PRIMARY KEY, type TEXT, article_id TEXT, ts TEXT, data TEXT, device TEXT, backed_up_at TEXT)'''
+    id INTEGER PRIMARY KEY, type TEXT, article_id TEXT, ts TEXT, data TEXT, device TEXT, backed_up_at TEXT,
+    mirror TEXT)'''
 REPAIRS_TABLE = 'CREATE TABLE IF NOT EXISTS pkm_repairs (key TEXT PRIMARY KEY, at TEXT, detail TEXT)'
 
 
-def repaired(d):
-    """-> the corrected session data, or None when it is plausible as it is."""
+def plausible(d):
+    """Whether a session's data could be reading: no faster than READ_MAX_WPM.
+    Data that does not parse is left to session_words to zero, not judged."""
     try:
-        words, secs, pages = int(d.get('words') or 0), int(d.get('seconds') or 0), int(d.get('pages') or 0)
-    except (TypeError, ValueError):
-        return None
-    if secs <= 0 or words * 60 <= secs * PLAUSIBLE_WPM or d.get('estimated'):
-        return None
-    new_words = secs * TYPICAL_WPM // 60
-    out = dict(d)
-    out['words'] = new_words
-    out['pages'] = max(1, round(pages * new_words / words)) if pages else 0
-    out['estimated'] = True
-    out['recorded'] = {'words': words, 'pages': pages}
-    return out
+        words, secs = int(d.get('words') or 0), int(d.get('seconds') or 0)
+    except (TypeError, ValueError, AttributeError):
+        return True
+    return words * 60 <= max(0, secs) * READ_MAX_WPM
 
 
-def repair_sessions(cur):
+def remove_implausible_sessions(cur):
     cur.execute(BACKUP_TABLE)
     cur.execute(REPAIRS_TABLE)
     if cur.execute('SELECT 1 FROM pkm_repairs WHERE key = ?', (REPAIR_KEY,)).fetchone():
         return 0
     now = store.now()
-    n = 0
+    n = words = 0
     for r in cur.execute("SELECT id, type, article_id, ts, data, device FROM kobo_events WHERE type = 'session'").fetchall():
         d = store.loads(r['data'], {}) or {}
-        if not isinstance(d, dict):
+        if not isinstance(d, dict) or plausible(d):
             continue
-        fixed = repaired(d)
-        if fixed is None:
-            continue
-        cur.execute('INSERT OR IGNORE INTO kobo_events_session_backup (id, type, article_id, ts, data, device, backed_up_at) '
-                    'VALUES (?, ?, ?, ?, ?, ?, ?)', (r['id'], r['type'], r['article_id'], r['ts'], r['data'], r['device'], now))
-        cur.execute('UPDATE kobo_events SET data = ? WHERE id = ?', (store.dumps(fixed), r['id']))
-        m = cur.execute('SELECT id, data FROM events WHERE legacy_id = ?', (r['id'],)).fetchone()
-        if m:
-            md = store.loads(m['data'], {}) or {}
-            if isinstance(md, dict):
-                md['data'] = fixed
-                cur.execute('UPDATE events SET data = ? WHERE id = ?', (store.dumps(md), m['id']))
+        m = cur.execute('SELECT * FROM events WHERE legacy_id = ?', (r['id'],)).fetchone()
+        cur.execute('INSERT OR IGNORE INTO kobo_events_session_backup '
+                    '(id, type, article_id, ts, data, device, backed_up_at, mirror) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+                    (r['id'], r['type'], r['article_id'], r['ts'], r['data'], r['device'], now,
+                     store.dumps(dict(m)) if m else None))
+        cur.execute('DELETE FROM events WHERE legacy_id = ?', (r['id'],))
+        cur.execute('DELETE FROM kobo_events WHERE id = ?', (r['id'],))
         n += 1
+        words += int(d.get('words') or 0)
     cur.execute('INSERT OR REPLACE INTO pkm_repairs (key, at, detail) VALUES (?, ?, ?)',
-                (REPAIR_KEY, now, store.dumps({'rows': n})))
+                (REPAIR_KEY, now, store.dumps({'rows': n, 'words': words})))
     return n

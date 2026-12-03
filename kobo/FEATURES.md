@@ -853,25 +853,26 @@ as finished" sends `{"manual": true}`.
 
 ### READ-12 Reading sessions
 
-**Behaviour.** A sitting in one document is measured from opening it to
-leaving it, the device sleeping, or the app closing. Active time adds the time
-between page turns, but a gap longer than 3 minutes counts as 3 minutes. A
-sitting under 10 seconds is dropped. Pages and words count only the pages
-read: a page is read when it stayed up long enough for its words at 1,000
-words a minute (at least 2 seconds), time on it adding up across visits. A
-page passed through on a contents jump, a note link or a run of quick turns is
-not read. `block_from` and `block_to` are the first and last block of the
-pages read (both the block of the page you ended on when none was).
-The server caps a session's words at its active seconds at 1,000 words a
-minute when it reports stats, which bounds sessions recorded under the old
-span rule without rewriting them.
+**Behaviour.** A sitting in one document runs from opening it to leaving it,
+the device sleeping, or the app closing. Only reading counts. A page is read
+when it stayed up long enough for its words at 600 words a minute (at least 2
+seconds), time on it adding up across visits, and a gap longer than 3 minutes
+counts as 3 minutes. The sitting's pages and words are the pages read, and its
+seconds are the time on those pages: a page passed through on a contents
+jump, a note link or a run of quick turns is travel, and neither its words nor
+its time count. A sitting with no page read, or under 10 seconds of reading,
+is not recorded at all. `block_from` and `block_to` are the first and last
+block of the pages read.
+The server refuses a session faster than 600 words a minute (it acknowledges
+the op and stores nothing), and still caps words at that pace when it reports
+stats.
 The Kobo also adds each sitting to the reading band's local log at once
 (STAT-01).
-On 2026-12-03 the stored sessions from before this rule were corrected once
-on the server (`pkm/reading.py repair_sessions`): a sitting faster than 600
-words a minute now holds the words its time allows at 238 a minute, its pages
-scaled to match, with `"estimated": true` and what it first said under
-`recorded`; the original rows are kept in `kobo_events_session_backup`.
+On 2026-12-03 every stored session faster than 600 words a minute (the
+sittings recorded before this rule, when a jump through a book counted every
+page between) was deleted on the server, once
+(`pkm/reading.py remove_implausible_sessions`). The rows and their event-log
+entries are kept in `kobo_events_session_backup`, so it can be undone.
 
 **Data.** `{"op": "event", "data": {"type": "session", "article", "ts", "data":
 {"seconds", "pages", "words", "local_day": "YYYY-MM-DD", "started": "<RFC 3339
@@ -883,9 +884,11 @@ UTC>", "block_from", "block_to"}}}`.
 the tab is visible and the last action was under 90 s ago; a session ends
 after 5 idle minutes). It sends the start time as `ts` and no `started` field.
 Its pages are screens: a screen counts when it stayed up long enough for its
-words at the same 1,000 words a minute, the words of a sitting are the union of
-the screens that counted, and in scroll mode a screen is the blocks in view. A
-jump through the contents ends the sitting and starts a new one.
+words at the same 600 words a minute, the words of a sitting are the union of
+the screens that counted, its seconds the time on them, and in scroll mode a
+screen is the blocks in view. A jump through the contents ends the sitting and
+starts a new one. A paper sitting (READ-11) faster than 600 words a minute is
+a skip ahead and is not recorded.
 
 ### READ-13 Page-turn refresh
 

@@ -195,12 +195,15 @@ func (s *Paper) endSitting(a *App, now time.Time) {
 		return
 	}
 	secs := int(b.SessActive * 60)
-	if secs >= 30 {
+	words := max(0, b.FixWord-b.SessWord)
+	// finding a page far ahead is travel, not reading: a sitting faster than
+	// readMaxWPM is not recorded (the server would drop it too)
+	if secs >= 30 && words*60 <= secs*readMaxWPM {
 		lo, _ := s.x.local(b.SessWord)
 		hi, _ := s.x.local(b.FixWord)
 		a.Store.Event("session", s.def.ID, map[string]any{
 			"seconds": secs, "pages": max(0, s.x.pageAt(b.FixWord)-s.x.pageAt(b.SessWord)),
-			"words": max(0, b.FixWord-b.SessWord), "local_day": b.SessAt.Format("2006-01-02"),
+			"words": words, "local_day": b.SessAt.Format("2006-01-02"),
 			"started": b.SessAt.UTC().Format(time.RFC3339), "block_from": lo, "block_to": hi,
 			"paper": true, "fixes": b.SessFixes,
 		})

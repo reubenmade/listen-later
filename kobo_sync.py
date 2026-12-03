@@ -1064,6 +1064,14 @@ def _apply(cur, device, op):
                     (0 if d.get('archived') is False else 1, d.get('article')))
     elif name == 'event' and isinstance(op.get('data'), dict):
         d = op['data']
+        if d.get('type') == 'session' and isinstance(d.get('data'), dict):
+            from pkm.reading import plausible
+            if not plausible(d['data']):
+                # faster than anyone reads: travel (a contents jump, links,
+                # flicking), not reading. Acknowledged so the client drops it.
+                logger.info(f'kobo push: dropped a {d["data"].get("words")}-word, '
+                            f'{d["data"].get("seconds")} s session from {device} as not reading')
+                return
         cur.execute('INSERT INTO kobo_events (type, article_id, ts, data, device) VALUES (?, ?, ?, ?, ?)',
                     (d.get('type', '?'), d.get('article'), d.get('ts'), json.dumps(d.get('data') or {}), device))
     else:

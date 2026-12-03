@@ -80,14 +80,14 @@ func TestSessionSteadyReadingAndRereading(t *testing.T) {
 // Time on a page adds up across visits: two short looks that together are
 // long enough make it read.
 func TestSessionDwellAddsAcrossVisits(t *testing.T) {
-	a := sessionBook(10, 300) // 300 words needs 18 s at 1,000 wpm
+	a := sessionBook(10, 300) // 300 words needs 30 s at 600 wpm
 	t0 := time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC)
 	s := newSession(a, 3, t0)
-	s.step(t0.Add(10*time.Second), 4)
-	s.step(t0.Add(11*time.Second), 3)
-	s.step(t0.Add(21*time.Second), 4)
+	s.step(t0.Add(16*time.Second), 4)
+	s.step(t0.Add(17*time.Second), 3)
+	s.step(t0.Add(33*time.Second), 4)
 	if pages, _, _, _ := s.tally(); pages != 1 {
-		t.Fatalf("got %d pages read, want 1 (page 3, 20 s over two visits)", pages)
+		t.Fatalf("got %d pages read, want 1 (page 3, 32 s over two visits)", pages)
 	}
 }
 
@@ -113,7 +113,33 @@ func TestReadDwell(t *testing.T) {
 	if d := readDwell(0); d != readMinDwell {
 		t.Errorf("empty page: %v", d)
 	}
-	if d := readDwell(250); d != 15*time.Second {
-		t.Errorf("250 words: %v, want 15s", d)
+	if d := readDwell(250); d != 25*time.Second {
+		t.Errorf("250 words: %v, want 25s", d)
+	}
+}
+
+// The time reported is the time on pages read: a minute of reading and half
+// a minute of flicking through links and the contents is a minute.
+func TestSessionTimeIsTimeOnPagesRead(t *testing.T) {
+	a := sessionBook(100, 250)
+	t0 := time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC)
+	s := newSession(a, 0, t0)
+	now := t0.Add(60 * time.Second)
+	s.step(now, 50) // page 0 read; a jump
+	for pg := 51; pg <= 80; pg++ {
+		now = now.Add(time.Second)
+		s.step(now, pg)
+	}
+	_, words, _, _, read := s.tallyTime()
+	if words != 250 || read != 60*time.Second {
+		t.Fatalf("got %d words in %v; want 250 in 1m0s", words, read)
+	}
+	// nothing but travel: no sitting at all
+	s = newSession(a, 0, t0)
+	for pg := 1; pg <= 40; pg++ {
+		s.step(t0.Add(time.Duration(pg)*time.Second), pg)
+	}
+	if _, words, _, _, _ := s.tallyTime(); words != 0 {
+		t.Fatalf("flicking read %d words", words)
 	}
 }

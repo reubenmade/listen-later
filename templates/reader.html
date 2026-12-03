@@ -2290,13 +2290,15 @@ function sendProgress(leaving) {
    One session per sitting in a document. Only ACTIVE time counts: the 1 s
    ticker adds time while the tab is visible and the last page turn / scroll /
    tap was under 90 s ago. The session is emitted when the reader closes, the
-   tab is hidden, or after 5 idle minutes; under 10 s it is dropped.
+   tab is hidden, or after 5 idle minutes.
 
-   Words and pages count only what was read (READ-12): a screen counts when it
-   stayed up long enough for its words at READ_MAX_WPM, and the words of a
-   sitting are the union of the screens that counted. Scrolling or flicking
-   past text, or a jump, is travel, not reading. */
-const IDLE_MS = 90e3, END_MS = 300e3, READ_MAX_WPM = 1000, READ_MIN_MS = 2000;
+   Words, pages and time count only what was read (READ-12): a screen counts
+   when it stayed up long enough for its words at READ_MAX_WPM, the words of a
+   sitting are the union of the screens that counted, and its seconds are the
+   time on those screens. Scrolling or flicking past text, a jump, following
+   links: travel, not reading. A sitting with no screen read, or under 10 s of
+   reading, is not recorded. */
+const IDLE_MS = 90e3, END_MS = 300e3, READ_MAX_WPM = 600, READ_MIN_MS = 2000;
 let sess = null;
 const readMs = words => Math.max(READ_MIN_MS, words * 60000 / READ_MAX_WPM);
 function posWord() { return R.doc.cum[R.block] + (R.word || 0); }
@@ -2318,7 +2320,7 @@ function sessCredit(next) {
   const s = sess, adv = next - s.at, dwell = s.active - s.atActive;
   // a turn to the next page: the page held exactly what you moved past
   const span = paged() && adv > 0 && adv <= 2 * s.span ? adv : s.span;
-  if (dwell >= readMs(span)) { s.read.push([s.at, Math.min(s.at + span, s.doc.total)]); return true; }
+  if (dwell >= readMs(span)) { s.read.push([s.at, Math.min(s.at + span, s.doc.total)]); s.readMs += dwell; return true; }
   return adv > 0 && adv < s.span ? null : false;   // null: still the same screen
 }
 function sessMoved() {
@@ -2338,7 +2340,7 @@ function sessTally(s) {
 function noteActivity() {
   if (!R || !R.doc.total || R.paper) return;
   const now = Date.now();
-  if (!sess) { sess = { doc: R.doc, start: new Date(), day: localDay(), active: 0, last: now, tick: now, read: [] }; sessScreen(); }
+  if (!sess) { sess = { doc: R.doc, start: new Date(), day: localDay(), active: 0, last: now, tick: now, read: [], readMs: 0 }; sessScreen(); }
   else accrue();
   sess.last = now;
 }
@@ -2360,9 +2362,9 @@ function endSession(leaving) {
   const s = sess, d = s.doc;
   if (R && R.doc === d) sessCredit(Infinity);      // the screen you end on
   sess = null;
-  const seconds = Math.round(s.active / 1000);
-  if (seconds < 10) return;
-  const t = sessTally(s), pages = t.words ? Math.max(1, Math.round(t.words / (s.span || 250))) : 0;
+  const seconds = Math.round(s.readMs / 1000), t = sessTally(s);
+  if (seconds < 10 || !t.words) return;   // a glance, or only travel: not reading
+  const pages = t.words ? Math.max(1, Math.round(t.words / (s.span || 250))) : 0;
   outbox.add({ op: 'event', data: { type: 'session', article: d.id, ts: s.start.toISOString(),
     data: { seconds, words: t.words, pages, local_day: s.day, block_from: t.from, block_to: t.to } } });
   outbox.flush(leaving);
@@ -3755,10 +3757,10 @@ function paperProgress() {                 // the paper place is the ordinary po
 function paperEndSitting() {
   const c = PV.c, x = PV.x;
   if (!c.sessAt) return;
-  const secs = Math.round(c.sessActive * 60);
-  if (secs >= 30) {
+  const secs = Math.round(c.sessActive * 60), words = Math.max(0, c.fixWord - c.sessWord);
+  if (secs >= 30 && words * 60 <= secs * READ_MAX_WPM) {   // faster is a skip ahead, not reading
     outbox.add({ op: 'event', data: { type: 'session', article: PV.id, ts: iso(), data: {
-      seconds: secs, pages: Math.max(0, pxPageAt(x, c.fixWord) - pxPageAt(x, c.sessWord)), words: Math.max(0, c.fixWord - c.sessWord),
+      seconds: secs, pages: Math.max(0, pxPageAt(x, c.fixWord) - pxPageAt(x, c.sessWord)), words,
       local_day: localDay(new Date(c.sessAt)), started: new Date(c.sessAt).toISOString().replace(/\.\d+Z$/, 'Z'),
       block_from: R.doc.blockOfWord(c.sessWord), block_to: R.doc.blockOfWord(c.fixWord), paper: true, fixes: c.sessFixes } } });
     outbox.flush();
