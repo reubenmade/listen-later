@@ -1,0 +1,2 @@
+# <glob relative to this dir>  <dest dir under .adds/companion>
+assets/book.json  assets

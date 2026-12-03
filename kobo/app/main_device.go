@@ -173,6 +173,10 @@ func (h *handler) ExitScreen(c *image.RGBA) {
 	if h.app.Background != nil {
 		h.app.Background()
 	}
+	if handOffTo != "" { // not leaving: the companion takes over (LIST-16)
+		drawHandOff(c)
+		return
+	}
 	b := c.Bounds()
 	FillRect(c, b, 255)
 	DrawStringTop(c, H1, "Switching to Kobo", 80, b.Dy()/2-80, 0)
@@ -194,6 +198,7 @@ func main() {
 		base = os.Args[1]
 	}
 	cfg := kit.LoadConfig(filepath.Join(base, "config.cfg"))
+	initPaper(base)
 	BtnSwap = cfg.Bool("swapbtn", false)
 	if os.Getenv("REUBENOS") != "" {
 		// The main OS must not quit on a timer; the dead-man is for experiments.

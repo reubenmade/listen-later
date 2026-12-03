@@ -1,0 +1,19 @@
+# Reading companion on Kobo — config. Copied to config.cfg on first push.
+# Everything is local: no network needed.
+
+# ---- device safety ----
+# A reading session sits untouched for an hour: never auto-exit.
+deadman_min = 0
+
+# ---- sleep ----
+# Doze between touches (the screen stays as it is; a touch, the pen coming
+# near or a button wakes it). The session faces are drawn to stay true asleep.
+light_sleep_sec = 45
+# Full suspend (with the bookmark screen) only after this long untouched.
+auto_sleep_min = 120
+state_extended = 0
+
+# ---- touch calibration (see FIELD-NOTES.md) ----
+miry = 1
+pen_touch_min = 30
+input_debug = 0

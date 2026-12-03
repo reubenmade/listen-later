@@ -399,11 +399,34 @@ func RenderQueueCover(a *App, p *Pager, r image.Rectangle) []coverHit {
 		y += Small.Line + 22
 	}
 	section("OPEN")
-	nOpen := min(min(len(reading), 2), max(room-3, 1))
-	for _, d := range reading[:nOpen] {
+	// documents in progress and paper books (LIST-16), most recent first
+	type openItem struct {
+		ts string
+		d  *ArticleDef
+		p  *paperSummary
+	}
+	var open []openItem
+	for _, d := range reading {
+		open = append(open, openItem{ts: a.Store.Progress[d.ID].TS, d: d})
+	}
+	papers := paperBooks()
+	for i := range papers {
+		open = append(open, openItem{ts: paperTS(papers[i]), p: &papers[i]})
+	}
+	sort.SliceStable(open, func(i, j int) bool { return open[i].ts > open[j].ts })
+	nOpen := min(min(len(open), 2), max(room-3, 1))
+	var shownDocs []*ArticleDef
+	for _, it := range open[:nOpen] {
 		row := image.Rect(x0, y, x1, y+qRowH)
-		docRow(a, c, row, d, "")
-		hits = append(hits, coverHit{row, openDoc(*d)})
+		if it.p != nil {
+			pb := *it.p
+			paperRow(c, row, pb)
+			hits = append(hits, coverHit{row, func() { openPaper(a, pb) }})
+		} else {
+			docRow(a, c, row, it.d, "")
+			hits = append(hits, coverHit{row, openDoc(*it.d)})
+			shownDocs = append(shownDocs, it.d)
+		}
 		y += qRowH
 	}
 	if nOpen == 0 {
@@ -419,7 +442,7 @@ func RenderQueueCover(a *App, p *Pager, r image.Rectangle) []coverHit {
 	}
 	var next []nextItem
 	seen := map[string]bool{}
-	for _, d := range reading[:nOpen] {
+	for _, d := range shownDocs {
 		seen[d.ID] = true // already on the screen, under OPEN
 	}
 	for _, sg := range suggested {

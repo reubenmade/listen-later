@@ -1,0 +1,1 @@
+menu_item :main :Reading companion :cmd_spawn :quiet:/bin/sh /mnt/onboard/.adds/companion/run.sh

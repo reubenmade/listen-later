@@ -577,6 +577,33 @@ field: the server treats that as archiving).
 row to archive, and "Undo" in the toast, which sends `archived: false`
 (CONFLICT-08). The web sends `{article, archived: true}`.
 
+### LIST-16 Paper books
+
+**Behaviour.** A book being read on paper with the reading companion
+(`experiments/companion`, its own binary) shows in the desk's OPEN beside the
+documents in progress, ordered with them by when it was last read: a spine,
+the title, "Author · on paper · <the companion's last way of working>", and at
+the right the page the owner is on, as their copy numbers it ("p.50 of 274",
+"reading now · …" during a session), over a progress bar. A tap hands the
+device over: the app names the companion in `/tmp/reubenos/next` and exits;
+the reubenOS supervisor starts it (about a second, with an "opening the
+companion" splash). The companion opens straight into the way of working used
+last time (or the running session), and names this app the same way on
+start, so leaving it by any route — "‹ Reading", a crash, corner taps — comes
+back to the desk. Shown only under reubenOS (`REUBENOS=1`), when the
+companion's `state/summary.json` and binary are both present. Nothing else on
+the desk changes; the paper book takes one of OPEN's two places.
+
+**Data.** Device-local only: the companion's `state/summary.json`
+(`app, title, author, page, last, pct, ts, door, session`). Nothing is synced
+yet.
+
+**Applies to.** Kobo only (it needs the companion and a paper copy).
+
+**Web today.** *Not applicable.*
+
+**Screens.** `queue-desk-paper.png`.
+
 ---
 
 ## 4. Reading a document
