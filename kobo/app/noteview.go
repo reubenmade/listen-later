@@ -27,8 +27,12 @@ type NoteView struct {
 	// the same editor under a title, handing back what was written.
 	title  string
 	onSave func(text string, blocks []NoteBlock)
-	blocks []NoteBlock
-	orig   string // the blocks as opened, to tell whether anything changed
+	// A note that is sent somewhere (a brief for Claude, builder.go): "send"
+	// in the header hands over its text; onClose is where "done" goes back to.
+	onSend  func(text string)
+	onClose func()
+	blocks  []NoteBlock
+	orig    string // the blocks as opened, to tell whether anything changed
 
 	rect     image.Rectangle
 	keys     *Keys // nil while the keyboard is put away
@@ -267,7 +271,35 @@ func (n *NoteView) save(a *App) {
 func (n *NoteView) close(a *App) {
 	n.mic.end()
 	n.save(a)
+	if n.onClose != nil {
+		n.onClose()
+		return
+	}
 	a.CloseModal()
+}
+
+// text is the note's typed and spoken words, paragraphs apart.
+func (n *NoteView) text() string {
+	var texts []string
+	for _, b := range n.blocks {
+		if t := strings.TrimSpace(b.Text); b.T == "text" && t != "" {
+			texts = append(texts, t)
+		}
+	}
+	return strings.Join(texts, "\n\n")
+}
+
+// sendTo hands the note's text to onSend (its draft is kept by onSave until
+// the receiver says it arrived).
+func (n *NoteView) sendTo(a *App) {
+	n.mic.end()
+	n.save(a)
+	t := n.text()
+	if t == "" {
+		Toast(a, "Nothing to send yet: type or dictate it (handwriting is not sent)")
+		return
+	}
+	n.onSend(t)
 }
 
 func (n *NoteView) repaint(a *App) {
@@ -327,7 +359,11 @@ func (n *NoteView) Render(a *App) {
 	if n.pad || n.onSave != nil {
 		title, face := "Scratchpad", H2
 		if n.onSave != nil {
-			title, face = fitText(Bold, n.title, a.W-2*noteM-190), Bold
+			tw := a.W - 2*noteM - 190
+			if n.onSend != nil {
+				tw -= 180
+			}
+			title, face = fitText(Bold, n.title, tw), Bold
 		}
 		if n.mic.status != "" && n.onSave != nil {
 			title = fitText(Small, n.mic.status, a.W-2*noteM-190)
@@ -340,6 +376,10 @@ func (n *NoteView) Render(a *App) {
 		}
 		n.btns = []*Button{{R: image.Rect(a.W-noteM-160, r.Min.Y+14, a.W-noteM, r.Min.Y+78), Label: "done", Bold: true,
 			OnTap: func() { n.close(a) }}}
+		if n.onSend != nil {
+			n.btns = append(n.btns, &Button{R: image.Rect(a.W-noteM-340, r.Min.Y+14, a.W-noteM-180, r.Min.Y+78), Label: "send",
+				Fill: true, OnTap: func() { n.sendTo(a) }})
+		}
 		if n.pad { // hand the page to whoever is listening on the dev loop
 			n.btns = append(n.btns, &Button{R: image.Rect(a.W-noteM-340, r.Min.Y+14, a.W-noteM-180, r.Min.Y+78), Label: "send",
 				OnTap: func() { n.send(a) }})

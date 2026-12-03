@@ -679,4 +679,11 @@ def cleanup_old_files(db: Database, days: int):
 
 if __name__ == '__main__':
     worker = DownloadWorker()
+    # The builder's runner (Claude Code briefs, see docs/BUILDER.md) lives
+    # in this container: one process, so one brief at a time.
+    try:
+        import builder_runner
+        builder_runner.start(worker.db)
+    except Exception:
+        logger.exception('builder: runner did not start')
     worker.run()

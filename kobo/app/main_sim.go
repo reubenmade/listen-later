@@ -850,6 +850,71 @@ func main() {
 	} else {
 		log.Printf("sim: FAIL the Note tile did not open the scratchpad")
 	}
+	// ---- the builder (DEV-13): Claude's tile, its threads, a reply
+	tap(600, 20)
+	if cc, ok := a.modal.(*ControlCenter); ok {
+		for _, t := range cc.tiles {
+			if t.label == "Claude" {
+				tap(mid(t.r))
+			}
+		}
+	}
+	if bv, ok := a.modal.(*BuilderView); ok {
+		for len(a.Async) > 0 { // sync is not set up in the sim: it says so
+			(<-a.Async)()
+		}
+		now := time.Now().UTC()
+		ts := func(m int) string { return now.Add(-time.Duration(m) * time.Minute).Format(time.RFC3339) }
+		bv.data = bList{Status: bStatus{Alive: true, Ready: true}, Threads: []bThread{
+			{ID: "a1", Title: "Show reading streaks on the Today page", State: "running", Updated: ts(1),
+				Step: "Edit kobo/app/feed.go", Messages: []bMsg{{Role: "you", Text: "Show reading streaks on the Today page.", At: ts(6)}}},
+			{ID: "b2", Title: "Make the web reader's margins wider on iPad", State: "shipped", Updated: ts(80), Commits: []string{"4f9c2e1aa"},
+				Messages: []bMsg{
+					{Role: "you", Text: "Make the web reader's margins wider on iPad, it feels cramped in landscape.", At: ts(95)},
+					{Role: "claude", Text: "Done. On screens wider than 1000 pixels the reader's column now stops at 72 characters and the margins take the rest, so landscape on the iPad reads like a page.\n\nNothing for you to do: it is live once the server restarts.", At: ts(82)},
+					{Role: "runner", Text: "Shipped 4f9c2e1 to main (pytest passed). The server rebuilds and restarts in a few minutes.", At: ts(80)}}},
+			{ID: "c3", Title: "Add a weekly digest card", State: "waiting", Updated: ts(300),
+				Messages: []bMsg{{Role: "you", Text: "Add a weekly digest card", At: ts(310)}, {Role: "claude", Text: "Should the digest replace Sunday's brief, or sit beside it?", At: ts(300)}}},
+		}}
+		bv.note = ""
+		a.Render(RefreshAuto)
+		d.Snap("builder")
+		tap(mid(bv.rows[1]))
+		d.Snap("builder-thread")
+		for _, b := range bv.btns {
+			if b.Label == "undo" {
+				tap(mid(b.R))
+				break
+			}
+		}
+		if bv.confirm != "undo" {
+			log.Printf("sim: FAIL undo did not ask to be sure first")
+		}
+		bv.confirm = ""
+		for _, b := range bv.btns {
+			if b.Label == "reply" {
+				tap(mid(b.R))
+				break
+			}
+		}
+		if nv, ok := a.modal.(*NoteView); ok && nv.onSend != nil {
+			nv.add("Also on the phone, please.")
+			a.Render(RefreshAuto)
+			d.Snap("builder-reply")
+			nv.close(a) // "done": back to the thread, the draft kept
+			if _, err := os.Stat(builderDraftPath(store.dir, "b2")); err != nil {
+				log.Printf("sim: FAIL the reply's draft was not kept: %v", err)
+			}
+			if a.modal != Modal(bv) {
+				log.Printf("sim: FAIL done in a reply did not go back to the thread")
+			}
+		} else {
+			log.Printf("sim: FAIL reply did not open the editor")
+		}
+		a.CloseModal()
+	} else {
+		log.Printf("sim: FAIL the Claude tile did not open the builder")
+	}
 	a.ShowModal(NewBTPanel(a))
 	d.Snap("bluetooth")
 	a.CloseModal()

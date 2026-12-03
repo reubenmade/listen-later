@@ -143,9 +143,12 @@ func (cc *ControlCenter) Render(a *App) {
 		{label: "Sleep", sub: "now",
 			icon:  func(c *image.RGBA, cx, cy int, g uint8) { drawMoonIcon(c, cx, cy, 26, g) },
 			onTap: func() { a.CloseModal(); a.RequestSleep() }},
-		{label: "Note", sub: "scratchpad",
+		{label: "Note", sub: "pad",
 			icon:  func(c *image.RGBA, cx, cy int, g uint8) { drawNoteIcon(c, cx, cy, 26, g) },
 			onTap: func() { a.modal = nil; a.Render(RefreshAuto); openScratchpad(a) }},
+		{label: "Claude", sub: "build",
+			icon:  func(c *image.RGBA, cx, cy int, g uint8) { drawSparkIcon(c, cx, cy, 26, g) },
+			onTap: func() { a.modal = nil; a.Render(RefreshAuto); openBuilder(a) }},
 		{label: "Kobo", sub: "to Nickel",
 			icon:  func(c *image.RGBA, cx, cy int, g uint8) { drawBookIcon(c, cx, cy, 30, g) },
 			onTap: func() { a.Quit = true }},
@@ -162,7 +165,7 @@ func (cc *ControlCenter) Render(a *App) {
 		FillRect(c, t.r, bg)
 		StrokeRect(c, t.r, 3, 0)
 		t.icon(c, t.r.Min.X+tw/2, t.r.Min.Y+58, fg)
-		lf := Bold // seven tiles across: the longest label needs a lighter face
+		lf := Bold // eight tiles across: the longest label needs a lighter face
 		for _, f := range []Face{Body, Small} {
 			if Measure(lf, t.label) > tw-14 {
 				lf = f
@@ -522,4 +525,13 @@ func drawAutoRotateIcon(c *image.RGBA, cx, cy, r int, g uint8) {
 		q := pts[(i+1)%4]
 		Line(c, pts[i][0], pts[i][1], q[0], q[1], 3, g)
 	}
+}
+
+// drawSparkIcon: four strokes crossing — something being made.
+func drawSparkIcon(c *image.RGBA, cx, cy, r int, g uint8) {
+	Line(c, cx, cy-r, cx, cy+r, 4, g)
+	Line(c, cx-r, cy, cx+r, cy, 4, g)
+	d := r * 6 / 10
+	Line(c, cx-d, cy-d, cx+d, cy+d, 3, g)
+	Line(c, cx-d, cy+d, cx+d, cy-d, 3, g)
 }

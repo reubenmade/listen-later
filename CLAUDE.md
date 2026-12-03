@@ -68,6 +68,19 @@ feature spec).
   `kobo/dev/.state/` (ssh key, device token, the update signing key) is
   git-ignored and must never be committed.
 
+## The builder: Claude Code inside the server
+
+`builder.py` (threads + API + `/builder` page) and `builder_runner.py` (a
+thread in the worker container) let Reuben brief Claude Code from the Kobo's
+control centre ("Claude" tile, `kobo/app/builder.go`) or the web. The runner
+works on a clone in `/app/data/builder/repo` as the unprivileged `builder`
+user, gates on `pytest tests` (+ the Kobo Go tests when `kobo/app|kit`
+changed; only failures `main` does not already have count), then commits and
+pushes to `main`. Setup (`CLAUDE_CODE_OAUTH_TOKEN`, `BUILDER_GITHUB_TOKEN` in
+`.env`), the security model and settings: `docs/BUILDER.md`. If you are
+running *as* the builder, your rules arrive in the system prompt: do not
+commit or push yourself.
+
 ## Common Issues
 
 ### "Invalid duration format" in RSS feed
@@ -226,6 +239,7 @@ Optional:
 - `CLOUDFLARE_TUNNEL_TOKEN` - For cloudflared service
 - `YTDLP_COOKIES_FILE` - Netscape cookies.txt path, for YouTube bot checks
 - `YTDLP_EXTRACTOR_ARGS` - Passed to yt-dlp `--extractor-args` (first attempt)
+- `CLAUDE_CODE_OAUTH_TOKEN`, `BUILDER_GITHUB_TOKEN` - The builder (docs/BUILDER.md)
 - `YTDLP_FALLBACK_EXTRACTOR_ARGS` - Client for the retry after a 403 (default: `youtube:player_client=tv`)
 
 ## Deployment

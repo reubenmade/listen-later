@@ -60,6 +60,8 @@ lookup-card:reader-lookup
 lookup-wikipedia:reader-lookup-wikipedia
 note-lookup-control:note-lookup
 reflect:reader-reflect
+builder:builder-threads
+builder-thread:builder-thread
 "
 
 missing=0

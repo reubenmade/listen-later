@@ -236,8 +236,8 @@ and at the right the Bluetooth and Wi-Fi icons (struck through when off), the
 battery percentage ("+" in front while charging) and a battery icon; while
 Wi-Fi is kept on, the words "wifi kept on". A tap on the bar (or up to 30
 pixels below it) opens the **control centre**: tiles "Rotate", "Auto", "Wi-Fi",
-"Bluetooth", "Sleep", "Note" (the scratchpad, DEV-10), "Kobo" (switch to the
-stock Kobo software); sliders
+"Bluetooth", "Sleep", "Note" (the scratchpad, DEV-10), "Claude" (briefing
+Claude Code, DEV-13), "Kobo" (switch to the stock Kobo software); sliders
 "Brightness" and "Warmth"; battery detail, with a line for the pen (when the
 screen last sensed it, "charge not readable", and the raw undecoded pen
 signals — the pen's low-battery warning is not decoded, so the line never
@@ -2207,6 +2207,30 @@ left out. Each is **e-ink only**; *Web today* is *N/A* for all of them.
   "install build <id>" on the build line; a tap restarts into it in under a
   second, and it is also picked up by any other restart. A build that dies
   within 5 seconds of being swapped in is rolled back by the supervisor.
+- **DEV-13 Briefing Claude Code** (added 2026-12-03): the control centre's
+  "Claude" tile opens the builder's threads. A thread is one piece of work on
+  listen-later itself: a brief, Claude's replies, and what the server's runner
+  did ("Shipped <sha> to main …", "Not shipped: the tests still fail …",
+  "Undone …"). The list shows each thread's title, "waiting its turn" /
+  "Claude is working" (with its current step) / "Claude replied" / "shipped" /
+  "not shipped" / "undoing" / "undone", the time and the last message; a
+  black square marks one the server is still working on. "new" and, in a
+  thread, "reply" open the note editor titled "Brief Claude" or "Reply ·
+  <title>" with "send" (typed and dictated text only; ink is not sent). A
+  draft survives "done" and a failed send (`builder-draft-<id|new>.json`).
+  In a thread: "stop" while it is queued or running; "undo" (a second tap on
+  "undo: sure?") once it has shipped, which reverts its commits on main;
+  "refresh"; "back". A tap on the top or bottom half of the messages pages
+  back or on. Live, not through sync: opening fetches `GET
+  /api/builder/threads?full=1&limit=12` (raising the radio), and while any
+  thread is queued or running it fetches again every 15 seconds; the answer
+  is kept in `builder.json` so the view opens offline with what was last
+  seen. Sends are `POST /api/builder/threads {"text", "source": "kobo"}`,
+  `POST /api/builder/threads/<id>/messages {"text"}`, `…/stop`, `…/undo`,
+  each answering `{"thread", "status"}`. The web counterpart is the server's
+  `/builder` page, not the reader; how the server runs Claude Code is
+  `docs/BUILDER.md` at the repository root. (`builder-threads.png`,
+  `builder-thread.png`)
 
 ---
 

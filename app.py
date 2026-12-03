@@ -107,6 +107,11 @@ limiter.exempt(agent_api.bp)
 import voice
 voice.init_app(app, kobo_sync.require_device)
 limiter.exempt(voice.bp)
+# The builder: brief Claude Code from the Kobo or /builder; the runner lives
+# in the worker container (builder_runner.py, docs/BUILDER.md).
+import builder
+builder.init_app(app, db, kobo_sync.require_device)
+limiter.exempt(builder.bp)
 # The service layer every agent surface goes through (docs/AGENT-NATIVE.md):
 # migrations, then REST /api/agent/v1, MCP /mcp, OAuth, and the /agents page.
 import pkm
