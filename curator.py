@@ -270,7 +270,8 @@ def _note_offered(next_ids, now=None):
 
 
 def _build_input(lib):
-    docs = [d for d in lib['documents'] if not d['archived']][:MAX_DOCS]
+    briefs = _brief_ids()
+    docs = [d for d in lib['documents'] if not d['archived'] and d['id'] not in briefs][:MAX_DOCS]
     today = datetime.utcnow()
     lines = []
     for i, d in enumerate(docs, 1):
@@ -321,6 +322,18 @@ def _build_input(lib):
     return docs, prompt
 
 
+def _brief_ids():
+    """The daily reading briefs (pkm.brief): the curator's own write-ups, not
+    reading to suggest, group or drop."""
+    try:
+        import pkm.brief
+        import pkm.store
+        with pkm.store.read() as cur:
+            return pkm.brief.brief_ids(cur)
+    except Exception:
+        return set()
+
+
 def _fingerprint(lib):
     """Changes when the library itself has: a document arrived, left, was
     finished or got catalogued. Reading further into something, or
@@ -328,8 +341,9 @@ def _fingerprint(lib):
     threads that are rewritten every few hours stop being worth reading. The
     daily pass (MAX_AGE_HOURS) picks those up."""
     parts = []
+    briefs = _brief_ids()
     for d in lib['documents']:
-        if d['archived']:
+        if d['archived'] or d['id'] in briefs:
             continue
         e = d['engagement']
         parts.append(f"{d['id']}:{int(e['finished'])}:{bool(d.get('catalogue'))}")
@@ -553,3 +567,27 @@ def run_now():
         return jsonify(run(force=True))
     threading.Thread(target=run, kwargs={'force': True}, daemon=True, name='curator').start()
     return jsonify({'started': True})
+
+
+@bp.route('/api/kobo/brief', methods=['GET'])
+@kobo_sync.require_device
+def brief_status():
+    """The daily reading briefs made so far (pkm.brief)."""
+    import pkm.brief
+    return jsonify({'configured': enrich.configured(), 'hour': pkm.brief.BRIEF_HOUR,
+                    'due': pkm.brief.due_day(), 'briefs': pkm.brief.status()})
+
+
+@bp.route('/api/kobo/brief/run', methods=['POST'])
+@kobo_sync.require_device
+def brief_run():
+    """Make (or with ?force=1 remake) the brief for ?day=YYYY-MM-DD, default
+    yesterday in the owner's time zone. Waits for it."""
+    import pkm.brief
+    from datetime import date
+    day = request.args.get('day') or (pkm.brief.local_now().date() - timedelta(days=1)).isoformat()
+    try:
+        date.fromisoformat(day)
+    except ValueError:
+        return jsonify({'error': 'day must be YYYY-MM-DD'}), 400
+    return jsonify(pkm.brief.make(day, force=bool(request.args.get('force'))))

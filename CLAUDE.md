@@ -67,6 +67,16 @@ feature spec).
 - Kobo builds reach the device with `kobo/dev/dev run|publish listenlater`.
   `kobo/dev/.state/` (ssh key, device token, the update signing key) is
   git-ignored and must never be committed.
+- **Without the Mac**: a push to `main` that touches `kobo/app/`, `kobo/kit/`
+  or `kobo/dev/publish/` runs `.github/workflows/kobo-build.yml`: sim tests,
+  the ARM build, and a signed publish the Kobo offers at its next sync. Run it
+  by hand (Actions → "Build and publish the Kobo app" → Run workflow, or
+  `gh api -X POST repos/reubenmade/listen-later/actions/workflows/kobo-build.yml/dispatches -f ref=main`)
+  to republish. It publishes only once `kobo/dev/dev ci-secrets` has put the
+  signing key, device token and server into the repo's Actions settings;
+  until then it builds and leaves the binary as a run artifact. A commit that
+  changes the device contract on both sides can reach the Kobo a few minutes
+  before the server image does.
 
 ## The builder: Claude Code inside the server
 
@@ -235,6 +245,7 @@ Optional:
 - `CLEANUP_DAYS` - Days before files are deleted (default: 30)
 - `PDF_DIR` - Where source PDFs are retained for agent rework (default: `pdfs`)
 - `PDF_QUALITY_THRESHOLD` - Score below which an agent brief is offered (default: 70)
+- `BRIEF_HOUR` - Local hour (owner's zone, `OWNER_TZ`) from which the first device sync makes yesterday's reading brief (default: 5); `BRIEF_FALLBACK_HOUR` - when the worker makes it without a sync (default: 9)
 - `LOG_LEVEL` - Logging verbosity (default: INFO)
 - `CLOUDFLARE_TUNNEL_TOKEN` - For cloudflared service
 - `YTDLP_COOKIES_FILE` - Netscape cookies.txt path, for YouTube bot checks

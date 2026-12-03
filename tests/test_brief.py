@@ -1,0 +1,185 @@
+"""The daily reading brief (pkm.brief): the model call is mocked."""
+
+import secrets
+from datetime import date, datetime, timedelta
+
+import pytest
+
+from pkm import brief, cards, documents, principals, store
+
+from conftest import push
+
+_made = []
+
+
+@pytest.fixture(autouse=True)
+def _tidy(app_module):
+    """Archive what these tests add, so later tests that number the library
+    (the curator's) see it as it was."""
+    yield
+    with store.tx() as cur:
+        for aid in _made:
+            cur.execute('UPDATE articles SET archived = 1 WHERE id = ?', (aid,))
+        for r in cur.execute("SELECT id, meta FROM articles WHERE meta LIKE '%daily-brief%'").fetchall():
+            cur.execute('UPDATE articles SET archived = 1 WHERE id = ?', (r['id'],))
+        cur.execute("UPDATE cards SET removed_at = ? WHERE key = ?", (store.now(), brief.CARD_KEY))
+    _made.clear()
+
+
+def _yesterday():
+    return (brief.local_now().date() - timedelta(days=1)).isoformat()
+
+
+def _utc_at(day, hour):
+    """A UTC timestamp for a local hour of a local date."""
+    d = date.fromisoformat(day)
+    return store.iso(datetime(d.year, d.month, d.day, hour, tzinfo=store.owner_tz()))
+
+
+def _reading(owner, title):
+    tag = secrets.token_hex(4)
+    aid = documents.add(owner, text=(f'Rivers carve their valleys slowly {tag}. ' * 30) + f'\n\nThe sea waits {tag}.',
+                        title=f'{title} {tag}')['id']
+    _made.append(aid)
+    return aid
+
+
+def _read(client, device_headers, aid, day, seconds=600, highlight=None, note=None):
+    ops = [{'id': f'b-sess-{aid}-{day}', 'op': 'event', 'data': {
+        'type': 'session', 'article': aid, 'ts': _utc_at(day, 20),
+        'data': {'seconds': seconds, 'words': 1500, 'pages': 6, 'local_day': day}}}]
+    if highlight:
+        hl = {'id': f'b-hl-{aid}-{day}', 'article': aid, 'start': 0, 'end': 4, 'para': 0, 'text': highlight,
+              'created_at': _utc_at(day, 21)}
+        if note:
+            hl['note'] = {'type': 'text', 'text': note}
+        ops.append({'id': hl['id'], 'op': 'add', 'highlight': hl})
+    push(client, device_headers, ops)
+
+
+FAKE = {'headline': 'You spent the day with rivers and what they wear away.',
+        'themes': [{'name': 'Slow erosion', 'body': 'You highlighted how valleys are carved slowly.'},
+                   {'name': 'Waiting', 'body': 'The sea appears as patience.'}],
+        'insights': ['Slowness is a kind of force.'], 'questions': ['What in your work is a river?'],
+        'connections': []}
+
+
+def test_a_day_of_reading_becomes_a_document_and_a_card(app_module, client, device_headers):
+    owner = principals.owner()
+    day = _yesterday()
+    a = _reading(owner, 'Rivers')
+    b = _reading(owner, 'Seas')
+    _read(client, device_headers, a, day, highlight='Rivers carve their valleys', note='like habits do')
+    _read(client, device_headers, b, day, seconds=300)
+    _read(client, device_headers, b, (date.fromisoformat(day) - timedelta(days=1)).isoformat())  # the day before
+    prompts = []
+
+    def ask(p):
+        prompts.append(p)
+        return FAKE, 'claude-opus-5-5'
+    res = brief.make(day, force=True, ask=ask)
+    assert res['made'], res
+    assert 'Rivers carve their valleys' in prompts[0] and 'like habits do' in prompts[0]
+    got = documents.get(owner, res['article_id'])
+    assert got['added_by'] == 'curator' and got['title'].startswith('Reading brief: ')
+    # archived at the end of the day after the brief's morning
+    d = date.fromisoformat(day) + timedelta(days=3)
+    assert got['expires_at'] == store.iso(datetime(d.year, d.month, d.day, tzinfo=store.owner_tz()))
+    text = documents.text(owner, res['article_id'])['text']
+    for s in ('Themes', 'Slow erosion', 'Worth keeping', 'Questions to sit with', 'What you read',
+              'What you highlighted', 'like habits do', '15 min of reading'):
+        assert s in text, s
+    assert '20 min' not in text          # the day before is not counted
+    card = next(c for c in cards.feed() if c['key'] == brief.CARD_KEY)
+    assert card['kind'] == 'document' and card['body']['article_id'] == res['article_id']
+    assert card['body']['reason'].startswith('You spent the day with rivers')
+    # made once: the scheduler does not make it again
+    assert brief.make(day, ask=ask)['made'] is False
+    assert brief.status()[0]['day'] >= day
+
+
+def test_no_reading_no_brief(app_module):
+    res = brief.make('2001-01-01', ask=lambda p: (FAKE, 'm'))
+    assert res == {'made': False, 'why': 'no reading that day', 'day': '2001-01-01'}
+    assert brief.make('2001-01-01')['why'] == 'already made or in hand'
+    # reading that arrives late (the Kobo was asleep) is picked up on a later check
+    later = store.now_dt() + timedelta(minutes=31)
+    assert brief.make('2001-01-01', now=later)['why'] == 'no reading that day'
+
+
+def test_without_a_model_the_facts_still_come(app_module, client, device_headers):
+    owner = principals.owner()
+    day = '2001-02-03'
+    a = _reading(owner, 'Glaciers')
+    _read(client, device_headers, a, day, highlight='Rivers carve')
+
+    def broken(p):
+        raise RuntimeError('overloaded')
+    res = brief.make(day, force=True, ask=broken)
+    assert res['made'] and res['error'] == 'overloaded'
+    text = documents.text(owner, res['article_id'])['text']
+    assert 'What you highlighted' in text and '## Themes' not in text and '10 min of reading' in text and 'could not reach the model' in text
+
+
+def test_reading_the_brief_does_not_keep_it_but_writing_on_it_does(app_module, client, device_headers):
+    owner = principals.owner()
+    day = '2001-03-04'
+    a = _reading(owner, 'Deltas')
+    _read(client, device_headers, a, day, highlight='Rivers carve')
+    first = brief.make(day, force=True, ask=lambda p: (FAKE, 'm'))['article_id']
+    push(client, device_headers, [
+        {'id': 'b-read-' + first, 'op': 'event', 'data': {'type': 'session', 'article': first, 'ts': store.now(),
+                                                           'data': {'seconds': 900, 'words': 600}}},
+        {'id': 'b-prog-' + first, 'op': 'progress', 'data': {'article': first, 'block': 9, 'pct': 1.0, 'ts': store.now()}},
+        {'id': 'b-fin-' + first, 'op': 'event', 'data': {'type': 'finish', 'article': first, 'ts': store.now()}}])
+    assert not documents.get(owner, first)['kept_at']
+    later = store.iso(store.now_dt() + timedelta(days=4))
+    assert first in documents.expire_due(now=later)['expired']
+
+    second = brief.make(day, force=True, ask=lambda p: (FAKE, 'm'))['article_id']
+    assert second != first
+    push(client, device_headers, [{'id': 'b-hl-' + second, 'op': 'add', 'highlight': {
+        'id': 'b-hl-' + second, 'article': second, 'start': 0, 'end': 3, 'text': 'Reading brief'}}])
+    assert documents.get(owner, second)['kept_at']
+    assert second not in documents.expire_due(now=later)['expired']
+
+
+def test_notes_on_a_brief_reach_the_next_one_and_briefs_are_not_reading(app_module, client, device_headers):
+    owner = principals.owner()
+    day = '2001-04-05'
+    a = _reading(owner, 'Estuaries')
+    _read(client, device_headers, a, day, highlight='Rivers carve')
+    b1 = brief.make(day, force=True, ask=lambda p: (FAKE, 'm'))['article_id']
+    nxt = '2001-04-06'
+    _read(client, device_headers, b1, nxt, seconds=200, highlight='Slowness is a kind of force',
+          note='this is the one to keep')
+    prompts = []
+    res = brief.make(nxt, force=True, ask=lambda p: (prompts.append(p) or (FAKE, 'm')))
+    assert res['made']
+    assert 'this is the one to keep' in prompts[0].split('Their notes on the previous brief')[1]
+    facts = brief.gather(nxt)
+    assert b1 not in [d['id'] for d in facts['documents']]       # the brief is not "what you read"
+    text = documents.text(owner, res['article_id'])['text']
+    assert 'What you wrote on the last brief' in text and 'this is the one to keep' in text
+    import curator
+    _, prompt = curator._build_input(curator._library())
+    assert 'Reading brief:' not in prompt
+
+
+def test_due_from_the_morning(app_module):
+    tz = store.owner_tz()
+    early = datetime(2026, 12, 3, 4, 30, tzinfo=tz)
+    late = datetime(2026, 12, 3, 6, 0, tzinfo=tz)
+    assert brief.due_day(early) is None
+    assert brief.due_day(late) == '2026-12-02'                    # at a sync
+    assert brief.due_day(late, sync=False) is None                # the worker waits for the sync until 09:00
+    assert brief.due_day(datetime(2026, 12, 3, 9, 5, tzinfo=tz), sync=False) == '2026-12-02'
+
+
+def test_routes(app_module, client, device_headers):
+    st = client.get('/api/kobo/brief', headers=device_headers).get_json()
+    assert 'briefs' in st and st['hour'] == brief.BRIEF_HOUR
+    r = client.post('/api/kobo/brief/run?day=nope', headers=device_headers)
+    assert r.status_code == 400
+    r = client.post('/api/kobo/brief/run?day=1999-01-01', headers=device_headers).get_json()
+    assert r['made'] is False

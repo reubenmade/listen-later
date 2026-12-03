@@ -180,6 +180,8 @@ def migrate(db):
             cur.execute(sql)
         from . import ink
         cur.execute(ink.TABLE)
+        from . import brief
+        cur.execute(brief.TABLE)
         for table, col in COLUMNS:
             try:
                 cur.execute(f'ALTER TABLE {table} ADD COLUMN {col}')

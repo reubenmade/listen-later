@@ -108,6 +108,16 @@ What lives in the kit:
 - **FAT loses unsynced writes on a hard restart** — the log is fsync'd every 2s
   and is the only debugger. A wedge with input grabbed looks like a kernel hang.
 
+## Over-the-air updates (no ssh, no Mac)
+
+`./dev/dev publish listenlater` signs a build and leaves it on the server; the
+device pulls it at sync and offers "install" (`app/update.go`). GitHub Actions
+does the same on every push to `main` touching `app/`, `kit/` or
+`dev/publish/` (`.github/workflows/kobo-build.yml`), once `./dev/dev
+ci-secrets` has given it the key (`KOBO_UPDATE_KEY`, hex seed), device token
+and server. The workflow refuses a key whose public half isn't the
+`updatePubKey` in `app/update.go`.
+
 ## Deploy loop (device) — ssh over Wi-Fi, the default
 
 `dev/kobod` is a pure-Go ssh server (shell/exec/sftp, key auth, answers to

@@ -8,7 +8,9 @@
 // committed). The device carries the public key and installs nothing that
 // is not signed with it, so the server is only a place to leave the file.
 // Server and token come from dev/.state/update-server and update-token (the
-// device's own token), or KOBO_SERVER / KOBO_TOKEN.
+// device's own token), or KOBO_SERVER / KOBO_TOKEN. In CI the key comes from
+// KOBO_UPDATE_KEY instead: the 32-byte seed as 64 hex characters
+// (.github/workflows/kobo-build.yml; `dev ci-secrets` sets it).
 package main
 
 import (
@@ -38,6 +40,23 @@ func state(name, env string) string {
 	return strings.TrimSpace(string(b))
 }
 
+// signingSeed is the private key: KOBO_UPDATE_KEY (hex) when set, otherwise
+// the file `publish key` wrote.
+func signingSeed(keyPath string) ([]byte, error) {
+	if h := strings.TrimSpace(os.Getenv("KOBO_UPDATE_KEY")); h != "" {
+		b, err := hex.DecodeString(h)
+		if err != nil || len(b) != ed25519.SeedSize {
+			return nil, fmt.Errorf("KOBO_UPDATE_KEY must be %d bytes as hex", ed25519.SeedSize)
+		}
+		return b, nil
+	}
+	b, err := os.ReadFile(keyPath)
+	if err == nil && len(b) != ed25519.SeedSize {
+		err = fmt.Errorf("%s is %d bytes, want %d", keyPath, len(b), ed25519.SeedSize)
+	}
+	return b, err
+}
+
 func main() {
 	keyPath := filepath.Join(".state", "update.key")
 	if len(os.Args) >= 2 && os.Args[1] == "key" {
@@ -59,9 +78,16 @@ func main() {
 	}
 	app, build, file := os.Args[2], os.Args[3], os.Args[4]
 	notes := strings.Join(os.Args[5:], " ")
-	seed, err := os.ReadFile(keyPath)
+	seed, err := signingSeed(keyPath)
 	if err != nil {
-		die("no signing key (%v): run `publish key` first", err)
+		die("no signing key (%v): run `publish key` first, or set KOBO_UPDATE_KEY", err)
+	}
+	// CI passes the public key the device was built with: a wrong secret
+	// fails here, not as a build every Kobo quietly refuses.
+	if want := os.Getenv("KOBO_EXPECT_PUB"); want != "" {
+		if got := hex.EncodeToString(ed25519.NewKeyFromSeed(seed).Public().(ed25519.PublicKey)); got != want {
+			die("signing key's public half is %s, but the device trusts %s", got, want)
+		}
 	}
 	server, token := state("update-server", "KOBO_SERVER"), state("update-token", "KOBO_TOKEN")
 	if server == "" || token == "" {
