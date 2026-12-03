@@ -261,6 +261,27 @@ device and agent tokens.
   processes and the kernel's wlan/wmt lines; the panel then says the radio
   is probably stuck instead of "not in range"; the scan waits for results
   (up to 12 s, asking again) instead of reading them after a fixed 4 s.
+  **The deaf radio again, 2026-12-03 (cause narrowed, fix not yet seen
+  curing a deaf chip):** the powered-radio fix held, and the chip went deaf
+  anyway after a clean full sleep (radio down first, 32 min asleep). Both
+  deaf episodes on record (12-02 15:06, 12-03 19:47) were the first full
+  sleep of a session **started from Kobo mode**, i.e. running on the radio,
+  driver state and daemons Nickel had raised; radios the app raised itself
+  came back from dozens of sleeps, up to 8 h. Power-cycling `/dev/wmtWifi`
+  and fresh daemons never cleared it; **reloading `wlan_drv_gen4m` does
+  work cleanly** (6 s on a healthy chip; whether it cures a deaf one is the
+  thing still to see). Now: at launch a radio without the `wifi-ours` mark
+  is reloaded and raised our way (`wifiAdopt`); a bring-up whose scan hears
+  nothing after the power-cycle reloads the driver (`wifiReload`); every
+  shell and `wpa_cli` call on the radio path has a timeout, and a watchdog
+  (`wifiWatchdog`, 150 s) frees a stuck up/down, logs every process stuck
+  in the kernel (`wifi: stuck:`) and powers the chip down so the next use
+  starts clean. Also fixed from the same log: a cover shut with the cable in
+  (suspend EPERM ×20) woke the app every 30 s, which raised the radio, then
+  the still-shut cover powered it down mid-bring-up (supplicant left
+  `INTERFACE_DISABLED`). The kit now holds the sleep screen and retries each
+  minute instead of waking, and sleep waits for a radio up/down in flight
+  (`kit.RadioUser`). Logs of the episode: `dev/.state/wifi-hang-20261203/`.
 - **The nib** (`app/nib.go`, FEATURES INK-04): ink is as wide as pressure and
   speed make it, the width stored with every point (`[x, y, w]`, old points
   read as the old single width), one renderer for live and redrawn ink. The
@@ -326,6 +347,9 @@ device and agent tokens.
   Kobo" is now a one-shot **reboot** into Nickel (`nickel-once` flag). A
   Nickel that was merely killed by a takeover can still be restarted in place
   — its own radio processes are left running.
+- **Reload the Wi-Fi driver, never the WMT core.** `rmmod wlan_drv_gen4m`
+  + `insmod` is clean; unloading `wmt_drv` (with `wmt_chrdev_wifi`,
+  `wmt_cdev_bt`, `wmt_launcher`) to redo the cold start reset the device.
 - **Two `wmt_launcher` processes** = `WMT_open … -EIO` every 2s and no Wi-Fi.
 - **A Nickel started from ssh/udev has no environment** (dbus session
   address, `NICKEL_HOME`, `WIFI_MODULE`…). `nickel.sh` restores it from

@@ -188,7 +188,42 @@ func SetWifi(on bool) {
 		return
 	}
 	log.Printf("wifi: down (control center)")
-	shOut("ifconfig " + wlan + " down; [ -e /dev/wmtWifi ] && echo 0 > /dev/wmtWifi")
+	if _, ok := shOutTimeout("ifconfig "+wlan+" down; [ -e /dev/wmtWifi ] && echo 0 > /dev/wmtWifi", 20*time.Second); !ok {
+		log.Printf("wifi: down TIMED OUT after 20s: the chip did not answer")
+		wifiStuckReport()
+	}
+}
+
+// wifiStuckReport logs what is known when a radio call hangs: every process
+// stuck in the kernel (state D) and where, the radio's own processes, and the
+// kernel's last words about the chip. Every read has a timeout: a wedged
+// driver can make even these block.
+func wifiStuckReport() {
+	out, _ := shOutTimeout(`for d in /proc/[0-9]*; do s=$(cut -d' ' -f3 $d/stat 2>/dev/null); [ "$s" = D ] && echo "D ${d#/proc/} $(cat $d/comm 2>/dev/null) wchan=$(cat $d/wchan 2>/dev/null)"; done`, 5*time.Second)
+	for _, l := range strings.Split(strings.TrimSpace(out), "\n") {
+		if l != "" {
+			log.Printf("wifi: stuck: %s", l)
+		}
+	}
+	ps, _ := shOutTimeout("ps 2>/dev/null | grep -E 'wifi|wpa|dhcp|wmt|wlan' | grep -v grep", 5*time.Second)
+	log.Printf("wifi: processes: %s", strings.Join(strings.Fields(ps), " "))
+	km, _ := shOutTimeout("dmesg 2>/dev/null | grep -i -E 'wlan|wmt|wifi|gen4m|sdio|conn' | tail -n 25", 5*time.Second)
+	for _, l := range strings.Split(strings.TrimSpace(km), "\n") {
+		log.Printf("wifi: kernel: %s", l)
+	}
+}
+
+// wifiRecover puts the radio back to a clean "off" after a hang, so that the
+// next use raises it from scratch: the stuck bring-up's processes go, the
+// daemons go, the chip loses power. Bounded throughout; called off the UI
+// thread by the watchdog.
+func wifiRecover(why string) {
+	t0 := time.Now()
+	log.Printf("wifi: RECOVERING (%s)", why)
+	wifiStuckReport()
+	shOutTimeout("pkill -f "+wifiScript+" 2>/dev/null; killall wpa_cli wpa_supplicant dhcpcd udhcpc 2>/dev/null; rm -f /tmp/reubenos/wifi.pid /var/run/wpa_supplicant/"+wlan, 10*time.Second)
+	_, ok := shOutTimeout("ifconfig "+wlan+" down; [ -e /dev/wmtWifi ] && echo 0 > /dev/wmtWifi; sleep 2", 25*time.Second)
+	log.Printf("wifi: recovery done after %s (chip power-down answered: %v)", time.Since(t0).Round(100*time.Millisecond), ok)
 }
 
 // wifiWarmUp raises a radio whose driver is loaded but whose chip was
@@ -218,7 +253,7 @@ func wifiWarmUp() {
 			time.Sleep(500 * time.Millisecond)
 		}
 		time.Sleep(time.Second)
-		shOut("mkdir -p /tmp/reubenos && touch /tmp/reubenos/wifi-ours; ifconfig " + wlan + " up")
+		shOutTimeout("mkdir -p /tmp/reubenos && touch /tmp/reubenos/wifi-ours; ifconfig "+wlan+" up", 10*time.Second)
 	}
 	start := func() {
 		shOutTimeout("pkill -0 wpa_supplicant 2>/dev/null || wpa_supplicant -D nl80211,wext -s -i "+wlan+
@@ -232,14 +267,14 @@ func wifiWarmUp() {
 
 	// The supervisor starts its own bring-up when a session begins; two of
 	// them at once fight over the chip and the daemons. Let it finish.
-	if out := shOut("p=$(cat /tmp/reubenos/wifi.pid 2>/dev/null); t=0; while [ -n \"$p\" ] && kill -0 $p 2>/dev/null && [ $t -lt 50 ]; do sleep 1; t=$((t+1)); done; echo $t"); strings.TrimSpace(out) != "0" {
+	if out, _ := shOutTimeout("p=$(cat /tmp/reubenos/wifi.pid 2>/dev/null); t=0; while [ -n \"$p\" ] && kill -0 $p 2>/dev/null && [ $t -lt 50 ]; do sleep 1; t=$((t+1)); done; echo $t", 55*time.Second); strings.TrimSpace(out) != "0" {
 		log.Printf("wifi: waited %ss for the session's own bring-up", strings.TrimSpace(out))
 		if WifiUp() {
 			done("session bring-up")
 			return
 		}
 	}
-	shOut("killall udhcpc 2>/dev/null") // a fallback client left behind by an earlier bring-up
+	shOutTimeout("killall udhcpc 2>/dev/null", 5*time.Second) // a fallback client left behind by an earlier bring-up
 	power()
 	start()
 	wpa("enable_network", "all")
@@ -264,15 +299,82 @@ func wifiWarmUp() {
 	}
 	log.Printf("wifi: not joined after %s (supplicant state %q) — restarting the radio and its daemons",
 		time.Since(t0).Round(100*time.Millisecond), wpaStatus()["wpa_state"])
-	shOut("killall wpa_supplicant dhcpcd udhcpc 2>/dev/null; sleep 1; ifconfig " + wlan + " down; echo 0 > /dev/wmtWifi; sleep 2")
+	shOutTimeout("killall wpa_supplicant dhcpcd udhcpc 2>/dev/null; sleep 1; ifconfig "+wlan+" down; echo 0 > /dev/wmtWifi; sleep 2", 25*time.Second)
 	power()
 	start()
 	if waitUp(25 * time.Second) {
 		done("restart")
 		return
 	}
-	log.Printf("wifi: still not joined after %s (supplicant state %q): no known network in range?",
+	if heard, _ := wpa("scan_results"); strings.Count(heard, "\n") > 0 {
+		log.Printf("wifi: still not joined after %s (supplicant state %q): no known network in range?",
+			time.Since(t0).Round(100*time.Millisecond), wpaStatus()["wpa_state"])
+		return
+	}
+	// Powered, scanning, and hearing not one network, not even a
+	// neighbour's, after a power-cycle and fresh daemons: the deaf chip. Only
+	// a reload of its driver has been seen to clear it short of a restart.
+	if !wifiReload("deaf after a power-cycle") {
+		return
+	}
+	power()
+	start()
+	if waitUp(25 * time.Second) {
+		done("driver reload")
+		return
+	}
+	log.Printf("wifi: still not joined after %s and a driver reload (supplicant state %q)",
 		time.Since(t0).Round(100*time.Millisecond), wpaStatus()["wpa_state"])
+}
+
+// wlanModule is the Wi-Fi driver proper. Only it is reloaded: unloading the
+// WMT core under it (wmt_drv, with wmt_launcher) reset the device outright
+// when tried on 2026-12-03.
+const wlanModule = "/drivers/mt8113t-ntx/mt66xx/wlan_drv_gen4m.ko"
+
+// wifiReload takes the radio down and reloads its driver, leaving the chip
+// off with no daemons: the caller powers it and starts them. Six seconds on a
+// healthy chip.
+func wifiReload(why string) bool {
+	t0 := time.Now()
+	log.Printf("wifi: reloading the driver (%s)", why)
+	shOutTimeout("killall wpa_supplicant dhcpcd udhcpc 2>/dev/null; ifconfig "+wlan+" down; echo 0 > /dev/wmtWifi; sleep 1", 25*time.Second)
+	out, ok := shOutTimeout("rmmod wlan_drv_gen4m && sleep 1 && insmod "+wlanModule+" && echo reloaded", 30*time.Second)
+	if !ok || !strings.Contains(out, "reloaded") {
+		log.Printf("wifi: driver reload failed after %s (%s)", time.Since(t0).Round(100*time.Millisecond), strings.TrimSpace(out))
+		wifiStuckReport()
+		return false
+	}
+	for i := 0; i < 20; i++ {
+		if _, err := os.Stat("/dev/wmtWifi"); err == nil {
+			break
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	log.Printf("wifi: driver reloaded in %s", time.Since(t0).Round(100*time.Millisecond))
+	return true
+}
+
+// wifiAdopt runs once at launch. A radio that is up without our mark
+// (/tmp/reubenos/wifi-ours) is Nickel's: the app was started from Kobo mode
+// and Nickel's chip, driver state and daemons were left running. Every deaf
+// radio on record (2026-12-02 15:06, 2026-12-03 19:47) followed the first
+// full sleep of such a session, while radios this app raised itself came
+// back from dozens of sleeps, eight hours long among them. So it is not
+// kept: the driver is reloaded and the radio raised our way, as after a boot.
+func wifiAdopt() {
+	if _, err := os.Stat("/tmp/reubenos/wifi-ours"); err == nil || !WifiPowered() {
+		return
+	}
+	gen, ok := wifiBegin()
+	if !ok {
+		return
+	}
+	defer wifiEnd(gen)
+	log.Printf("wifi: the radio is Kobo mode's — taking it over")
+	if wifiReload("taking over from Kobo mode") {
+		wifiWarmUp()
+	}
 }
 
 // ensureDHCP starts a DHCP client if none is running. dhcpcd goes to the
@@ -311,6 +413,16 @@ func SystemPowerOff() {
 	shOut("sync; poweroff")
 }
 
+// wpaQuick: the control centre opens on the UI thread, and a supplicant
+// stuck on a hung driver must not freeze the screen with it.
+func wpaQuick(cmd string) string {
+	out, ok := shOutTimeout(cmd, 3*time.Second)
+	if !ok {
+		log.Printf("wifi: wpa_cli did not answer in 3s")
+	}
+	return out
+}
+
 // ReadSysInfo gathers the control center's detail. ~50ms (one wpa_cli exec).
 func ReadSysInfo() SysInfo {
 	in := SysInfo{WifiOn: WifiUp(), Build: kit.Build}
@@ -336,7 +448,7 @@ func ReadSysInfo() SysInfo {
 		}
 	}
 	if in.WifiOn {
-		for _, line := range strings.Split(shOut("wpa_cli -p /var/run/wpa_supplicant -i "+wlan+" status; wpa_cli -p /var/run/wpa_supplicant -i "+wlan+" signal_poll"), "\n") {
+		for _, line := range strings.Split(wpaQuick("wpa_cli -p /var/run/wpa_supplicant -i "+wlan+" status; wpa_cli -p /var/run/wpa_supplicant -i "+wlan+" signal_poll"), "\n") {
 			k, v, ok := strings.Cut(strings.TrimSpace(line), "=")
 			if !ok {
 				continue

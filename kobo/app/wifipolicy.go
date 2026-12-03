@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync/atomic"
@@ -26,7 +27,50 @@ var (
 	wifiKeepPath  string
 	wifiLastUse   = time.Now() // boot counts as a use: the launch sync needs it
 	wifiBusy      atomic.Bool  // an up/down is in flight
+	wifiBusySince atomic.Int64 // when it began (unix seconds)
+	wifiBusyGen   atomic.Uint64
 )
+
+// wifiWedgedAfter: an up or down still running after this long is not slow,
+// it is stuck. Every step of a bring-up has its own timeout and the whole of
+// one ends well inside this; what outlives it is a call the chip never
+// answered.
+const wifiWedgedAfter = 150 * time.Second
+
+// wifiBegin claims the radio for an up or down. The token it returns is
+// what wifiEnd needs: a bring-up the watchdog gave up on may finish (or never
+// finish) long after, and must not release a newer one.
+func wifiBegin() (uint64, bool) {
+	if !wifiBusy.CompareAndSwap(false, true) {
+		return 0, false
+	}
+	wifiBusySince.Store(time.Now().Unix())
+	return wifiBusyGen.Add(1), true
+}
+
+func wifiEnd(gen uint64) {
+	if wifiBusyGen.Load() == gen {
+		wifiBusy.Store(false)
+	}
+}
+
+// wifiRaise brings the radio up for a use that needs it now (a sync, a
+// lookup), blocking. Nothing happens if it is up or already being raised.
+func wifiRaise() {
+	if WifiUp() {
+		return
+	}
+	if gen, ok := wifiBegin(); ok {
+		SetWifi(true)
+		wifiEnd(gen)
+		return
+	}
+	// Someone else is raising it (the launch takeover, the panel): wait for
+	// that instead of failing at once with no network.
+	for t0 := time.Now(); wifiBusy.Load() && time.Since(t0) < 90*time.Second; {
+		time.Sleep(500 * time.Millisecond)
+	}
+}
 
 func LoadWifiPolicy(dataDir string) {
 	wifiKeepPath = filepath.Join(dataDir, "wifi-keep.json")
@@ -57,12 +101,13 @@ func wifiTouch() { wifiLastUse = time.Now() }
 
 // wifiSet flips the radio off the UI thread; then() runs on the UI thread.
 func wifiSet(a *App, on bool, then func()) {
-	if !wifiBusy.CompareAndSwap(false, true) {
+	gen, ok := wifiBegin()
+	if !ok {
 		return
 	}
 	go func() {
 		SetWifi(on)
-		wifiBusy.Store(false)
+		wifiEnd(gen)
 		a.Async <- func() {
 			wifiTouch()
 			if then != nil {
@@ -75,6 +120,7 @@ func wifiSet(a *App, on bool, then func()) {
 // wifiPolicyTick is called every few seconds by the device loop: drop the
 // radio once nothing needs it.
 func wifiPolicyTick(a *App) {
+	wifiWatchdog()
 	// "On" here is the chip having power, not being joined: a radio raised
 	// where no known network is must be dropped too, or it stays on for good
 	// (and sleep over a powered radio breaks it: kit.WifiPowered).
@@ -90,4 +136,29 @@ func wifiPolicyTick(a *App) {
 			a.D.Refresh(statusBarRect(a), RefreshAuto)
 		}
 	})
+}
+
+// wifiWatchdog frees a radio whose up or down has hung. Without it one call
+// the chip never answers holds wifiBusy for good: every later sync, the Wi-Fi
+// panel ("Turning Wi-Fi on…") and the control centre ("working…") wait on it
+// until the device is restarted. It logs what is stuck, lets go of the claim
+// and starts a recovery (wifiRecover) that has timeouts of its own.
+func wifiWatchdog() {
+	if !wifiBusy.Load() {
+		return
+	}
+	since := time.Unix(wifiBusySince.Load(), 0)
+	if time.Since(since) < wifiWedgedAfter {
+		return
+	}
+	gen := wifiBusyGen.Load()
+	go func() {
+		wifiRecover(fmt.Sprintf("an up/down still running after %s", time.Since(since).Round(time.Second)))
+		// Let go only now, so nothing else touches the chip mid-recovery;
+		// the stuck call, if it ever returns, ends a generation that is gone.
+		if wifiBusyGen.CompareAndSwap(gen, gen+1) {
+			wifiBusy.Store(false)
+		}
+	}()
+	wifiBusySince.Store(time.Now().Unix()) // the recovery's own clock
 }
