@@ -38,6 +38,10 @@ type Level struct {
 	Idx  int      // sibling index at this depth
 	Art  *Article // LvlArticle payload
 	Mode string   // LvlGroups: "length" | "type" | "topic" | "source"
+	// Peek: a document opened from a passage quoted elsewhere (a brief's
+	// highlights, FEED-10), to look at the place and come back. Nothing done
+	// here is reading: no open event, no session, no position, no finish.
+	Peek bool
 }
 
 const longPress = 550 * time.Millisecond
@@ -223,7 +227,7 @@ func (p *Pager) attach(a *App) {
 	}
 	a.OnRemotePosition = func(block int) bool {
 		t := p.top()
-		if t.Kind != LvlArticle {
+		if t.Kind != LvlArticle || t.Peek {
 			return false
 		}
 		page := t.Art.pageForBlock(block)
@@ -237,6 +241,13 @@ func (p *Pager) attach(a *App) {
 	a.OnGotoBlock = func(block int) { p.jump(a, block) }
 	a.OnGotoNote = func(block int) { p.goToNote(a, block) }
 	a.OnReturn = func() { p.goBack(a) }
+	a.OnPeek = func(l docLink) { p.peek(a, l) }
+	a.ReturnLabel = func() string {
+		if t := p.top(); t.Kind == LvlArticle && t.Peek {
+			return "back to the brief"
+		}
+		return ""
+	}
 	a.ReturnPage = func() int {
 		if t := p.top(); t.Kind == LvlArticle {
 			if r, pg := p.retFor(a, t.Art); r != nil && pg != t.Art.cur {
@@ -354,6 +365,10 @@ func (p *Pager) goToNote(a *App, block int) {
 	if t.Kind != LvlArticle {
 		return
 	}
+	if t.Peek {
+		p.jump(a, block) // peeking already: the way back is to the brief
+		return
+	}
 	if r, _ := p.retFor(a, t.Art); r == nil { // a second hop from the notes keeps the first way back
 		lo, _ := t.Art.wordSpan(t.Art.cur)
 		p.setReturn(a, &returnPoint{Art: t.Art.def.ID, Block: t.Art.blockAt(t.Art.cur), Word: lo})
@@ -361,10 +376,49 @@ func (p *Pager) goToNote(a *App, block int) {
 	p.jump(a, block)
 }
 
+// peek opens the place a quoted passage comes from (FEED-10): the
+// document at that page, on a level of its own above the one quoting it, so
+// that the way back is the way up. The sitting in the quoting document ends
+// here and a new one starts on the way back; none is kept for the peek.
+func (p *Pager) peek(a *App, l docLink) {
+	var def *ArticleDef
+	for i := range articles {
+		if articles[i].ID == l.Article {
+			def = &articles[i]
+			break
+		}
+	}
+	if def == nil {
+		Toast(a, "That document isn't on this device yet — sync first")
+		return
+	}
+	v, ok := p.arts[def.ID]
+	if !ok {
+		v = NewArticle(a, *def)
+		p.arts[def.ID] = v
+	}
+	pg := v.pageForBlock(l.Block)
+	if l.Word != nil {
+		pg = v.pageForWord(*l.Word, l.Block)
+	}
+	p.endSession(a)
+	p.chrome = false
+	lvl := Level{Kind: LvlArticle, Art: v, Peek: true}
+	p.pushQuiet(lvl)
+	t := p.top()
+	t.Idx, v.cur = pg, pg
+	log.Printf("pager: peek %q block %d page %d", def.Title, l.Block, pg)
+	a.Render(RefreshFull)
+}
+
 // goBack returns to where the text was left.
 func (p *Pager) goBack(a *App) {
 	t := p.top()
 	if t.Kind != LvlArticle {
+		return
+	}
+	if t.Peek {
+		p.ascend(a) // back to the brief, on the page it was left at
 		return
 	}
 	r, pg := p.retFor(a, t.Art)
@@ -420,6 +474,10 @@ func (p *Pager) TopTap(a *App, t Touch) bool {
 // turned records the new position after any page change in a document.
 func (p *Pager) turned(a *App, t *Level) {
 	p.chrome = false // turning the page puts the chrome away
+	if t.Peek {
+		t.Art.cur = t.Idx // looking, not reading: nothing is recorded
+		return
+	}
 	n := len(t.Art.pages)
 	p.last[ident(t)] = t.Idx
 	t.Art.cur = t.Idx
@@ -456,7 +514,12 @@ func (p *Pager) docMenu(a *App) {
 		}},
 		{Label: "Reading layout", Sub: "font · size · spacing · margins", OnTap: func() { a.ShowModal(NewLayoutPanel(a)) }},
 	}
-	if r, pg := p.retFor(a, t.Art); r != nil {
+	if t.Peek {
+		items[0] = sheetItem{Label: "Back to the brief", Sub: "you are looking, not reading: nothing here moves your place", OnTap: func() {
+			a.modal = nil
+			p.ascend(a)
+		}}
+	} else if r, pg := p.retFor(a, t.Art); r != nil {
 		items = append([]sheetItem{{Label: fmt.Sprintf("Back to p. %d", pg+1), Sub: "where you left the text for the notes", OnTap: func() {
 			a.modal = nil
 			p.goBack(a)
@@ -615,6 +678,9 @@ func ident(l *Level) string {
 	case LvlIndex:
 		return "index"
 	case LvlArticle:
+		if l.Peek {
+			return "peek:" + l.Art.def.ID // never the document's own remembered page
+		}
 		return "article:" + l.Art.def.ID
 	case LvlStats:
 		return "stats"
@@ -755,6 +821,10 @@ func (p *Pager) ascend(a *App) {
 	if nt := p.top(); nt.Kind == LvlIndex {
 		nt.Idx = clamp(nt.Idx, 0, len(indexPages)-1)
 	}
+	if nt := p.top(); t.Peek && nt.Kind == LvlArticle && !nt.Peek {
+		nt.Art.cur = nt.Idx
+		p.startSession(nt.Art, nt.Idx) // back from a peek: reading the brief again
+	}
 	log.Printf("pager: ascend -> %s [%d]", ident(p.top()), p.top().Idx)
 	a.Render(RefreshFull)
 }
@@ -809,7 +879,7 @@ func (p *Pager) lateral(a *App, dir int) {
 		// on from the last page of a document: the page after the last page
 		// (reflect.go). Not while away at the back looking at a note — the
 		// end of the notes is not the end of the reading.
-		if dir > 0 && t.Kind == LvlArticle {
+		if dir > 0 && t.Kind == LvlArticle && !t.Peek {
 			if r, _ := p.retFor(a, t.Art); r == nil {
 				if pr := a.Store.Progress[t.Art.def.ID]; pr == nil || !pr.Finished { // a one-page document
 					a.Store.SetProgress(t.Art.def.ID, t.Art.blockAt(t.Idx), t.Art.pct(t.Idx), true)

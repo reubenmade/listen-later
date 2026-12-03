@@ -90,6 +90,13 @@ def test_a_day_of_reading_becomes_a_document_and_a_card(app_module, client, devi
               'What you highlighted', 'like habits do', '15 min of reading'):
         assert s in text, s
     assert '20 min' not in text          # the day before is not counted
+    # each quoted highlight is a link to its place in its own document
+    got = client.get(f"/api/kobo/articles/{res['article_id']}", headers=device_headers).get_json()
+    linked = [b for b in got['blocks'] if b.get('link')]
+    assert len(linked) == 1 and linked[0]['t'] == 'quote' and linked[0]['text'].startswith('Rivers carve')
+    assert linked[0]['link'] == {'article': a, 'block': 0, 'word': 0, 'end': 4, 'annotation': f'b-hl-{a}-{day}'}
+    plain = client.get(f'/api/kobo/articles/{a}', headers=device_headers).get_json()
+    assert not any(b.get('link') for b in plain['blocks'])
     card = next(c for c in cards.feed() if c['key'] == brief.CARD_KEY)
     assert card['kind'] == 'document' and card['body']['article_id'] == res['article_id']
     assert card['body']['reason'].startswith('You spent the day with rivers')
@@ -211,6 +218,8 @@ def test_it_suggests_one_or_two_things_from_the_library_and_earlier_highlights(a
     nxt = text.split('## Next')[1].split('## What you read')[0]
     assert 'Read: Watersheds unread' in nxt and 'It takes the valley idea further.' in nxt
     assert 'Revisit: Floodplains' in nxt and 'The sea waits' in nxt
+    links = brief.links_of(res['article_id'])
+    assert {l['article'] for l in links.values()} == {old, read}        # the revisited highlight and yesterday's
     assert 'a third one' not in nxt
     card = next(c for c in cards.feed() if c['key'] == brief.CARD_KEY)
     assert 'Next: read Watersheds unread' in card['body']['reason']

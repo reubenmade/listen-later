@@ -62,6 +62,18 @@ type libBlock struct {
 	// Refs: note numbers in this block's text, paired by the server with the
 	// notes at the back: [word in block, first character, length, target block].
 	Refs [][4]int `json:"refs,omitempty"`
+	// Link: the passage this block quotes, in its own document (FEED-10).
+	Link *docLink `json:"link,omitempty"`
+}
+
+// docLink is a place in another document: its block, and the words of the
+// passage when the server knows them (global word numbers, inclusive).
+type docLink struct {
+	Article    string `json:"article"`
+	Block      int    `json:"block"`
+	Word       *int   `json:"word,omitempty"`
+	End        *int   `json:"end,omitempty"`
+	Annotation string `json:"annotation,omitempty"`
 }
 
 type libArticle struct {
@@ -147,6 +159,12 @@ func LoadLibrary(dataDir string, store *Store) int {
 				if st, err := os.Stat(p); err == nil && st.Size() > 0 {
 					def.Imgs[i] = p
 				}
+			}
+			if b.Link != nil && b.Link.Article != "" {
+				if def.Links == nil {
+					def.Links = map[int]docLink{}
+				}
+				def.Links[i] = *b.Link
 			}
 			if len(b.Refs) > 0 {
 				if def.Refs == nil {
