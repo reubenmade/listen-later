@@ -595,7 +595,20 @@ def _progress_map():
     out = {r['article_id']: {'block': r['block'], 'word': r['word'], 'pct': r['pct'],
                              'finished': bool(r['finished']), 'ts': r['ts'], 'device': r['device']}
            for r in cur.fetchall()}
+    # additive: when a finished document was finished (its latest finish
+    # event; the position's time for one finished before events existed),
+    # so the Finished list can be in the order things were read
+    cur.execute("SELECT article_id, MAX(ts) AS ts FROM kobo_events WHERE type = 'finish' GROUP BY article_id")
+    finishes = {}
+    for r in cur.fetchall():
+        try:
+            finishes[r['article_id']] = _utc(r['ts'])
+        except Exception:
+            pass
     conn.close()
+    for aid, p in out.items():
+        if p['finished']:
+            p['finished_at'] = finishes.get(aid) or p['ts']
     return out
 
 

@@ -485,7 +485,10 @@ Order: under "Newest" (the default), server order: newest saved first (an
 Instapaper import carries the time it was saved there, not the time it was
 imported). Until 2026-12-03 "Newest" put documents in progress first, which
 buried a fresh save under everything half-read; the "Reading" filter word is
-the way to see those. Inside a curator thread, the thread's own order wins
+the way to see those. With the "Finished" filter word, "Newest" means most recently finished
+first (`progress.finished_at`: the server's latest finish event, else the
+position's time; a document finished on this device since the last sync goes
+by its own position's time). Inside a curator thread, the thread's own order wins
 (documents it does not list go last). "Oldest" is server order reversed;
 "Shortest" and "Longest" go by reading time (the whole document's, not what
 is left), newest first among equals. These three override a thread's order. Rows (LIST-06) are paged, eleven to a
