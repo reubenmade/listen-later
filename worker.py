@@ -204,8 +204,9 @@ class DownloadWorker:
 
     def reading_chores(self):
         """Every few minutes while idle: make yesterday's reading brief once
-        it is due (pkm.brief), and archive agent-sent documents whose expiry
-        has passed (otherwise that waits for a device sync). Never raises."""
+        it is due (pkm.brief), archive agent-sent documents whose expiry
+        has passed (otherwise that waits for a device sync), and read
+        handwriting that has no reading yet (pkm.ink). Never raises."""
         now = time.time()
         if now - getattr(self, '_chores_at', 0) < self.CHORES_EVERY:
             return
@@ -221,6 +222,10 @@ class DownloadWorker:
             if res:
                 logger.info(f"Reading brief: {res}")
             pkm.documents.expire_due()
+            # handwriting not read yet: a device sync reads a few, this clears the rest
+            # (and so an evening's writing that arrived with the night sync)
+            import pkm.ink
+            pkm.ink.run_pending()
         except Exception as e:
             logger.error(f"Reading chores failed: {e}", exc_info=True)
 

@@ -28,8 +28,9 @@ type NoteView struct {
 	title  string
 	onSave func(text string, blocks []NoteBlock)
 	// A note that is sent somewhere (a brief for Claude, builder.go): "send"
-	// in the header hands over its text; onClose is where "done" goes back to.
-	onSend  func(text string)
+	// in the header hands over its text and, when there is handwriting, its
+	// blocks (the server reads the ink); onClose is where "done" goes back to.
+	onSend  func(text string, blocks []NoteBlock)
 	onClose func()
 	blocks  []NoteBlock
 	orig    string // the blocks as opened, to tell whether anything changed
@@ -289,17 +290,32 @@ func (n *NoteView) text() string {
 	return strings.Join(texts, "\n\n")
 }
 
-// sendTo hands the note's text to onSend (its draft is kept by onSave until
-// the receiver says it arrived).
+// hasInk: some of the note is written with the pen.
+func (n *NoteView) hasInk() bool {
+	for _, b := range n.blocks {
+		if b.T == "ink" && len(b.Strokes) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// sendTo hands the note to onSend: its text, and its blocks when some of it
+// is handwriting (the receiver reads the ink). Its draft is kept by onSave
+// until the receiver says it arrived.
 func (n *NoteView) sendTo(a *App) {
 	n.mic.end()
 	n.save(a)
 	t := n.text()
-	if t == "" {
-		Toast(a, "Nothing to send yet: type or dictate it (handwriting is not sent)")
+	if t == "" && !n.hasInk() {
+		Toast(a, "Nothing to send yet: write, type or dictate it")
 		return
 	}
-	n.onSend(t)
+	var blocks []NoteBlock
+	if n.hasInk() {
+		blocks = append(blocks, n.blocks...)
+	}
+	n.onSend(t, blocks)
 }
 
 func (n *NoteView) repaint(a *App) {

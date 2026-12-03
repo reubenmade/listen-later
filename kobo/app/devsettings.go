@@ -15,6 +15,10 @@ type DeviceSettings struct {
 	// sleeping device wakes, syncs and goes back to sleep, so the morning's
 	// brief is there when the cover opens. "" = never.
 	WakeAt string `json:"wake_at"`
+	// NightAt is a second such wake, late at night ("01:00" = 1am), so what
+	// was written in an evening's reading reaches the server (and the
+	// agents that read it overnight) without waiting for the morning. "" = off.
+	NightAt string `json:"night_at"`
 	// The keyboard at half width, for swiping with one thumb, and the side
 	// of the screen it sits on.
 	KeysSmall bool `json:"keys_small"`
@@ -28,7 +32,7 @@ type DeviceSettings struct {
 }
 
 var (
-	Dev     = DeviceSettings{WakeAt: "06:10"}
+	Dev     = DeviceSettings{WakeAt: "06:10", NightAt: nightDefault}
 	devPath string
 )
 
@@ -52,10 +56,25 @@ func saveDeviceSettings() {
 // other "HH:MM" written into device.json works as well.
 var wakeTimes = []string{"", "05:00", "05:30", "06:00", "06:10", "06:30", "07:00", "07:30", "08:00"}
 
-// nextWake is the next moment the device should wake itself after now (zero
-// when that is switched off).
+// nightDefault is the night sync's time, and the one "on" turns it back to.
+const nightDefault = "01:00"
+
+// nextWake is the next moment the device should wake itself after now: the
+// sooner of the night sync and the morning sync (zero when both are off).
 func nextWake(now time.Time) time.Time {
-	t, err := time.Parse("15:04", Dev.WakeAt)
+	var next time.Time
+	for _, hm := range []string{Dev.NightAt, Dev.WakeAt} {
+		if at := nextAt(now, hm); !at.IsZero() && (next.IsZero() || at.Before(next)) {
+			next = at
+		}
+	}
+	return next
+}
+
+// nextAt is the next time after now that the clock reads hm ("HH:MM"); zero
+// for "" or anything else that is not a time.
+func nextAt(now time.Time, hm string) time.Time {
+	t, err := time.Parse("15:04", hm)
 	if err != nil {
 		return time.Time{}
 	}

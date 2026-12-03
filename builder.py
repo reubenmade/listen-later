@@ -80,6 +80,9 @@ def ensure_schema(db):
         text TEXT NOT NULL,
         handled INTEGER NOT NULL DEFAULT 0,   -- a "you" message the runner has passed on
         created_at TEXT NOT NULL)''')
+    cols = {r[1] for r in conn.execute('PRAGMA table_info(builder_messages)').fetchall()}
+    if 'ink' not in cols:   # the picture of a handwritten brief, for Claude to look at
+        conn.execute('ALTER TABLE builder_messages ADD COLUMN ink TEXT')
     conn.execute('CREATE INDEX IF NOT EXISTS idx_builder_messages_thread ON builder_messages(thread_id, id)')
     conn.execute('CREATE TABLE IF NOT EXISTS builder_state (key TEXT PRIMARY KEY, value TEXT)')
     conn.commit()
@@ -113,7 +116,7 @@ def get_thread(thread_id, messages=True, limit=200):
         return None
     t = _thread_dict(r)
     if messages:
-        rows = conn.execute('''SELECT * FROM (SELECT id, role, text, created_at FROM builder_messages
+        rows = conn.execute('''SELECT * FROM (SELECT id, role, text, ink, created_at FROM builder_messages
                                WHERE thread_id = ? ORDER BY id DESC LIMIT ?) ORDER BY id''',
                             (thread_id, limit)).fetchall()
         t['messages'] = [dict(m) for m in rows]
@@ -136,14 +139,14 @@ def list_threads(limit=30):
     return out
 
 
-def add_message(thread_id, role, text, handled=None, conn=None):
+def add_message(thread_id, role, text, handled=None, conn=None, ink=None):
     own = conn is None
     conn = conn or _conn()
     text = (text or '').strip()[:MAX_STORED]
     if handled is None:
         handled = 0 if role == 'you' else 1
-    conn.execute('INSERT INTO builder_messages (thread_id, role, text, handled, created_at) VALUES (?, ?, ?, ?, ?)',
-                 (thread_id, role, text, handled, now()))
+    conn.execute('INSERT INTO builder_messages (thread_id, role, text, handled, created_at, ink) VALUES (?, ?, ?, ?, ?, ?)',
+                 (thread_id, role, text, handled, now(), ink))
     conn.execute('UPDATE builder_threads SET updated_at = ? WHERE id = ?', (now(), thread_id))
     if own:
         conn.commit()
@@ -163,26 +166,72 @@ def set_thread(thread_id, **fields):
 
 def _title_of(text):
     line = next((ln.strip() for ln in text.splitlines() if ln.strip()), 'Untitled')
+    line = line[len(HANDWRITTEN):].strip() if line.startswith(HANDWRITTEN) else line
     return line if len(line) <= 70 else line[:67].rstrip() + '…'
 
 
-def create_thread(text, source='web'):
+HANDWRITTEN = '[handwritten] '
+
+
+def handwriting(blocks, typed=''):
+    """A brief written with the pen (the Kobo sends its note blocks): the
+    picture of the ink, saved where Claude can look at it, and the server's
+    transcription of it. Returns (text to add, picture path or None)."""
+    inks = [b for b in blocks or [] if isinstance(b, dict) and b.get('t') == 'ink' and b.get('strokes')]
+    if not inks:
+        return '', None
+    from pkm import ink
+    import builder_runner
+    png = ink.render_note({'blocks': inks})
+    if not png:
+        return '', None
+    d = builder_runner.DIR / 'ink'
+    d.mkdir(parents=True, exist_ok=True)
+    path = d / ('%s.png' % uuid.uuid4().hex[:16])
+    path.write_bytes(png)
+    try:
+        d.chmod(0o755)
+        path.chmod(0o644)
+    except OSError:
+        pass
+    said = ''
+    if ink.configured():
+        try:
+            note = '\n\nHe also typed this with it: "%s"' % typed[:1500] if typed else ''
+            data, _ = ink._ask(ink.BRIEF_PROMPT.format(typed=note), png, timeout=12)
+            said = (data.get('transcript') or '').strip()
+        except Exception as e:
+            logger.warning('builder: reading a handwritten brief failed: %s', e)
+    if not said:
+        said = '(not read: Claude will look at the handwriting itself)'
+    return HANDWRITTEN + said, str(path)
+
+
+def _compose(text, blocks):
     text = (text or '').strip()
+    written, picture = handwriting(blocks, text)
+    if written:
+        text = (text + '\n\n' + written).strip()
+    return text, picture
+
+
+def create_thread(text, source='web', blocks=None):
+    text, picture = _compose(text, blocks)
     if not text:
         raise ValueError('Say what you would like built.')
     tid = uuid.uuid4().hex[:12]
     conn = _conn()
     conn.execute('''INSERT INTO builder_threads (id, title, state, source, created_at, updated_at)
                     VALUES (?, ?, 'queued', ?, ?, ?)''', (tid, _title_of(text), source, now(), now()))
-    add_message(tid, 'you', text[:MAX_TEXT], conn=conn)
+    add_message(tid, 'you', text[:MAX_TEXT], conn=conn, ink=picture)
     conn.commit()
     conn.close()
     logger.info('builder: new thread %s from %s: %s', tid, source, _title_of(text))
     return get_thread(tid)
 
 
-def reply(thread_id, text):
-    text = (text or '').strip()
+def reply(thread_id, text, blocks=None):
+    text, picture = _compose(text, blocks)
     if not text:
         raise ValueError('The reply is empty.')
     t = get_thread(thread_id, messages=False)
@@ -191,7 +240,7 @@ def reply(thread_id, text):
     if t['state'] in ('undo-queued',):
         raise ValueError('Wait for the undo to finish first.')
     conn = _conn()
-    add_message(thread_id, 'you', text[:MAX_TEXT], conn=conn)
+    add_message(thread_id, 'you', text[:MAX_TEXT], conn=conn, ink=picture)
     # A reply while it runs is picked up when this run ends: the runner sees
     # an unhandled message and queues the thread again.
     if t['state'] not in ('running', 'stopping'):
@@ -287,7 +336,7 @@ def api_threads():
     if request.method == 'POST':
         body = request.get_json(silent=True) or {}
         try:
-            t = create_thread(body.get('text', ''), source=body.get('source') or 'web')
+            t = create_thread(body.get('text', ''), source=body.get('source') or 'web', blocks=body.get('blocks'))
         except ValueError as e:
             return jsonify({'error': str(e)}), 400
         return jsonify({'thread': t, 'status': runner_status()})
@@ -316,7 +365,8 @@ def _act(fn, thread_id, *args):
 
 
 def api_reply(thread_id):
-    return _act(reply, thread_id, (request.get_json(silent=True) or {}).get('text', ''))
+    body = request.get_json(silent=True) or {}
+    return _act(reply, thread_id, body.get('text', ''), body.get('blocks'))
 
 
 def api_stop(thread_id):

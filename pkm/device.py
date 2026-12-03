@@ -143,8 +143,29 @@ def scratchpad():
     if not row:
         return {'text': '', 'updated_at': None, 'handwriting': 0}
     val = store.loads(row['value'], {}) or {}
-    ink = sum(len(b.get('strokes') or []) for b in val.get('blocks') or [] if isinstance(b, dict) and b.get('t') == 'ink')
-    return {'text': val.get('text') or '', 'updated_at': row['ts'], 'handwriting': ink}
+    blocks = [b for b in val.get('blocks') or [] if isinstance(b, dict)]
+    ink = sum(len(b.get('strokes') or []) for b in blocks if b.get('t') == 'ink')
+    out = {'text': val.get('text') or '', 'updated_at': row['ts'], 'handwriting': ink}
+    if ink:
+        # the handwriting, read by the server (pkm.ink), in its place among the typing
+        from . import ink as inkmod
+        with store.read() as cur:
+            stored = inkmod.readings(cur)
+        parts, pending = [], 0
+        for b in blocks:
+            if b.get('t') == 'text' and (b.get('text') or '').strip():
+                parts.append(b['text'].strip())
+            elif b.get('t') == 'ink' and b.get('strokes'):
+                r = stored.get('pad:' + inkmod.block_hash(b))
+                t = ((r or {}).get('data') or {}).get('transcript')
+                if t:
+                    parts.append('[handwritten] ' + t.strip())
+                else:
+                    pending += 1
+                    parts.append('[handwriting not read yet]' if not (r and r.get('error')) else '[handwriting unreadable]')
+        out['with_handwriting'] = '\n\n'.join(parts)
+        out['handwriting_status'] = 'read' if not pending else f'{pending} patch(es) not read yet'
+    return out
 
 
 def paper_states(cur, article_id=None):

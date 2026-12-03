@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"math"
+	"strings"
 	"time"
 )
 
@@ -277,10 +278,16 @@ func (cc *ControlCenter) Render(a *App) {
 		DrawStringTop(c, Small, lbl, r.Min.X+18, y+80, 255)
 		cc.btns = append(cc.btns, &Button{R: r, OnTap: installUpdate})
 	}
-	// the morning sync: asleep, the device wakes itself for it
-	wake := "Morning sync  off"
-	if !nextWake(now).IsZero() {
-		wake = "Morning sync  " + Dev.WakeAt + "  ·  wakes, syncs, sleeps again"
+	// the night and morning syncs: asleep, the device wakes itself for them
+	var times []string
+	for _, t := range []string{Dev.NightAt, Dev.WakeAt} {
+		if !nextAt(now, t).IsZero() {
+			times = append(times, t)
+		}
+	}
+	wake := "Wakes to sync  off"
+	if len(times) > 0 {
+		wake = "Wakes to sync  " + strings.Join(times, " and ") + "  ·  syncs, sleeps again"
 	}
 	DrawStringTop(c, Small, wake, ccM, y+120, 0)
 	chg := "change"
@@ -288,11 +295,24 @@ func (cc *ControlCenter) Render(a *App) {
 	DrawStringTop(c, Small, chg, a.W-ccM-cw-18, y+120, 0)
 	cc.btns = append(cc.btns, &Button{R: image.Rect(a.W-ccM-cw-36, y+108, a.W-ccM, y+162), OnTap: func() {
 		var items []sheetItem
+		night, nightSub := "Night sync  "+nightDefault, "off · tap to turn on"
+		if Dev.NightAt != "" {
+			night, nightSub = "Night sync  "+Dev.NightAt, "on · tap to turn off"
+		}
+		items = append(items, sheetItem{Label: night, Sub: nightSub, OnTap: func() {
+			if Dev.NightAt != "" {
+				Dev.NightAt = ""
+			} else {
+				Dev.NightAt = nightDefault
+			}
+			saveDeviceSettings()
+			a.ShowModal(NewControlCenter(a))
+		}})
 		for _, t := range wakeTimes {
 			t := t
-			label := t
+			label := "Morning sync  " + t
 			if t == "" {
-				label = "Off"
+				label = "Morning sync  off"
 			}
 			sub := ""
 			if t == Dev.WakeAt {
@@ -304,7 +324,7 @@ func (cc *ControlCenter) Render(a *App) {
 				a.ShowModal(NewControlCenter(a))
 			}})
 		}
-		a.ShowModal(NewListSheet(a, "Wake to sync at", items))
+		a.ShowModal(NewListSheet(a, "Wake to sync", items))
 	}})
 
 	// power row

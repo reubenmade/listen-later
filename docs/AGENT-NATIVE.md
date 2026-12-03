@@ -204,6 +204,21 @@ copy their parent's anchor. Agents never edit the owner's annotations.
 An owner note (highlight note text, or a reply) starting with `?` or
 `@agent-id` / `@Agent Name` also emits an **`ask`** event (audience: the named
 agent, or nobody for `?`), data `{question, to, annotation_id, passage, block, start, end}`.
+`@grok` finds the agent whose id or name is or (uniquely) starts with it, so
+"GrokBot" answers to it; a name that matches nobody leaves the audience empty
+(`to` still says who was meant), so only agents polling without `mine` see it.
+
+Handwriting asks too (added 2026-12-03). Once `pkm/ink.py` has read the ink
+(at a device sync, and every five minutes from the worker), a transcript that
+starts with `?` or `@name` emits the same event with `handwritten: true`:
+margin ink (subject `annotation:<unit id>`), a highlight's handwritten note
+(`annotation:<highlight id>`, unless its typed text already asked), and the
+scratchpad, where any written line can start one (subject
+`scratchpad:<block>#<n>`; the ask runs to the next ask). The model is told to
+write an addressed note as `@name`, and "@ name" is joined up. The scratchpad's
+handwriting is read patch by patch (`pad:<hash>` in `ink_readings`), and
+`scratchpad_get` returns `with_handwriting`: the whole pad, each patch's
+transcript in its place.
 
 ### Collections
 
@@ -567,7 +582,8 @@ ignored by it.
   canonical keep: it answers archive proposals **and** cancels expiry. `keep`
   is an alias for clients that prefer an op.
 * An owner highlight note (or `reply` text) starting with `?` or `@agent`
-  reaches that agent as an `ask` event; no device change needed.
+  reaches that agent as an `ask` event; no device change needed. Handwritten
+  ones do too, once read (see Annotations above).
 
 ### Unchanged but now shared by every agent
 

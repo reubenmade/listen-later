@@ -45,7 +45,9 @@ SCHEMA = {
     'type': 'object',
     'properties': {
         'transcript': {'type': 'string', 'description': 'The handwritten words, as written. Empty if there is no writing '
-                                                        '(only lines, circles, arrows). Mark a word you cannot make out as [?].'},
+                                                        '(only lines, circles, arrows). Mark a word you cannot make out as [?]. '
+                                                        'A note addressed to someone begins with @ and a name ("@grok"): '
+                                                        'write it that way, the @ joined to the name.'},
         'marks': {'type': 'array', 'items': {
             'type': 'object',
             'properties': {
@@ -100,6 +102,21 @@ The passage between >>> and <<< is what was highlighted.{typed}
 
 Transcribe the handwriting exactly, then say in a sentence or two what the reader means by it, using the source text \
 to make sense of it. Be honest about anything you cannot read. Use `marks` only for things that are not writing.'''
+
+PAD_PROMPT = '''A reader wrote by hand on the scratchpad of their e-reader: a free-standing note, not about any \
+document, where they jot things to fix, to do and to remember. The picture shows one patch of the handwriting \
+(dark blue), redrawn from the stored strokes.{typed}
+
+Transcribe the handwriting exactly, a line of the transcript for each line written, then say in a sentence what it \
+is about. Be honest about anything you cannot read. Use `marks` only for things that are not writing.'''
+
+BRIEF_PROMPT = '''Reuben wrote this by hand on his e-reader as a brief (or a reply) for a coding agent that works on \
+his software: a reading app on the e-reader and the server behind it. The picture shows the handwriting (dark blue), \
+redrawn from the stored strokes.{typed}
+
+Transcribe the handwriting exactly, a line of the transcript for each line written, keeping his words; product \
+words he is likely to use include sync, Kobo, MCP, highlights, pen, ink, Grok, Claude, brief, feed, card. Then say \
+in a sentence what he is asking for. Be honest about anything you cannot read.'''
 
 _lock = threading.Lock()
 
@@ -331,6 +348,17 @@ def note_hash(note):
     return hashlib.sha1(json.dumps(note_ink(note), sort_keys=True).encode()).hexdigest()[:16]
 
 
+def block_hash(block):
+    return hashlib.sha1(json.dumps(block.get('strokes'), sort_keys=True).encode()).hexdigest()[:16]
+
+
+def pad_blocks(cur):
+    """The scratchpad's blocks, as the device last sent them."""
+    row = cur.execute("SELECT value FROM kobo_settings WHERE key = 'scratchpad'").fetchone()
+    val = store.loads(row['value'], {}) if row else {}
+    return [b for b in (val or {}).get('blocks') or [] if isinstance(b, dict)]
+
+
 def render_note(note):
     """PNG of the handwriting in a note, its ink blocks one under another."""
     from PIL import Image, ImageDraw
@@ -358,9 +386,9 @@ def render_note(note):
 
 # ------------------------------------------------------------------ reading
 
-def _ask(prompt, png):
+def _ask(prompt, png, timeout=None):
     import anthropic
-    client = anthropic.Anthropic()
+    client = anthropic.Anthropic(**({'timeout': timeout, 'max_retries': 0} if timeout else {}))
     request = dict(
         max_tokens=1500,
         output_config={'format': {'type': 'json_schema', 'schema': SCHEMA}},
@@ -437,7 +465,24 @@ def run_pending(limit=PER_TRIGGER):
             d = _data(r)
             if note_ink(d.get('note')) and have.get('note:' + r['id']) != note_hash(d['note']):
                 todo.append(('note', (r, d)))
+        with store.read() as cur:
+            pad = pad_blocks(cur)
+        for i, b in enumerate(pad):
+            if b.get('t') == 'ink' and b.get('strokes') and ('pad:' + block_hash(b)) not in have:
+                typed = ' '.join((x.get('text') or '').strip() for x in pad[max(0, i - 1):i] if x.get('t') == 'text')
+                todo.append(('pad', (i, b, typed[-600:])))
         for what, x in todo[:limit]:
+            if what == 'pad':
+                i, b, typed = x
+
+                def make(b=b, typed=typed):
+                    t = f'\n\nJust above it on the scratchpad the reader typed: "{typed}"' if typed else ''
+                    return PAD_PROMPT.format(typed=t), render_note({'blocks': [b]})
+                key = 'pad:' + block_hash(b)
+                data = _read_one(key, None, block_hash(b), None, make)
+                _asks(data, f'scratchpad:{i}', lines=True)
+                done += 1
+                continue
             aid = x['article'] if what == 'unit' else x[0]['article_id']
             try:
                 blocks = documents.blocks_of(aid)
@@ -447,7 +492,8 @@ def run_pending(limit=PER_TRIGGER):
                 def make(u=x, blocks=blocks, aid=aid):
                     ctx = context.around(blocks, block=u['lo'], last_block=u['hi'], size='page')
                     return _fill(PROMPT, titles.get(aid), ctx, facts=_facts(marks(u, blocks))), render(u, blocks)
-                _read_one('ink:' + x['id'], aid, x['hash'], titles.get(aid), make)
+                data = _read_one('ink:' + x['id'], aid, x['hash'], titles.get(aid), make)
+                _asks(data, 'annotation:' + x['id'], article=aid, annotation_id=x['id'], block=x['lo'])
             else:
                 r, d = x
 
@@ -456,13 +502,54 @@ def run_pending(limit=PER_TRIGGER):
                     typed = ' '.join(b.get('text') or '' for b in note_blocks(d['note']) if b.get('t') == 'text').strip()
                     typed = f'\n\nThe reader also typed this in the same note: "{typed}"' if typed else ''
                     return _fill(NOTE_PROMPT, titles.get(aid), ctx, typed=typed), render_note(d['note'])
-                _read_one('note:' + r['id'], aid, note_hash(d['note']), titles.get(aid), make)
+                data = _read_one('note:' + r['id'], aid, note_hash(d['note']), titles.get(aid), make)
+                typed = ' '.join(b.get('text') or '' for b in note_blocks(d['note']) if b.get('t') == 'text').strip()
+                from .annotations import ask_in
+                if not ask_in(typed):            # a typed "@name" already made the ask
+                    _asks(data, 'annotation:' + r['id'], article=aid, annotation_id=r['id'], passage=d.get('text'),
+                          block=d.get('para'), start=d.get('start'), end=d.get('end'))
             done += 1
     except Exception:
         logger.exception('ink: run failed')
     finally:
         _lock.release()
     return done
+
+
+def _asks(data, subject, lines=False, **more):
+    """Handwriting that is a note to an agent ("@grok ...", "? ...") becomes
+    an "ask" event, as a typed note does. On the scratchpad any line can be
+    one: the ask is that line and the lines after it, up to the next ask."""
+    from .annotations import ask_in
+    t = ((data or {}).get('transcript') or '').strip()
+    if not t:
+        return 0
+    found = []
+    if lines:
+        for ln in t.splitlines():
+            a = ask_in(ln)
+            if a:
+                found.append([a[0], a[1]])
+            elif found and ln.strip():
+                found[-1][0] += '\n' + ln.strip()
+    else:
+        a = ask_in(t)
+        if a:
+            found.append(list(a))
+    n = 0
+    try:
+        with store.tx() as cur:
+            for i, (q, handle) in enumerate(found):
+                sub = subject if len(found) == 1 else f'{subject}#{i}'
+                n += bool(_emit(cur, sub, q, handle, handwritten=True, **more))
+    except Exception:
+        logger.exception(f'ink: ask from {subject} failed')
+    return n
+
+
+def _emit(cur, subject, question, handle, **data):
+    from .annotations import emit_ask
+    return emit_ask(cur, subject, question, handle, **data)
 
 
 def maybe_run_async():

@@ -220,6 +220,9 @@ func (v *BuilderView) post(a *App, path string, body any, after func(ok bool)) {
 		Status bStatus `json:"status"`
 	}
 	v.note = "Sending…"
+	if m, ok := body.(map[string]any); ok && m["blocks"] != nil {
+		v.note = "Sending… reading the handwriting"
+	}
 	v.repaintHead(a)
 	v.online(a, func() error { return Sync.do("POST", path, body, &got) }, func(err error) {
 		if err != nil {
@@ -255,10 +258,13 @@ func (v *BuilderView) compose(a *App, id string) {
 			writeFileAtomic(draft, data)
 		}
 	}
-	n.onSend = func(text string) {
+	n.onSend = func(text string, blocks []NoteBlock) {
 		path, body := "/api/builder/threads", map[string]any{"text": text, "source": "kobo"}
 		if id != "" {
 			path, body = "/api/builder/threads/"+id+"/messages", map[string]any{"text": text}
+		}
+		if len(blocks) > 0 { // handwriting: the server reads it and keeps the picture for Claude
+			body["blocks"] = blocks
 		}
 		a.ShowModal(v)
 		v.post(a, path, body, func(ok bool) {

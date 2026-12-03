@@ -112,8 +112,13 @@ Poll `events_since`. You will see, among others: documents opened and
 finished, reading sessions, highlights and notes with their text, list items
 ticked, questions answered, cards dismissed, documents kept or expired, and
 `ask` events. An **`ask`** is a note he wrote that starts with `?` or
-`@your-name`: a question in the margin, addressed to you. Answer it with
-`note_reply`; he will see it at the next sync, on the page where he asked.
+`@your-name`: a question in the margin, addressed to you, typed or written
+with the pen (handwriting arrives once the server has read it, marked
+`handwritten`). Answer it with `note_reply`; he will see it at the next sync,
+on the page where he asked. An ask from his scratchpad (subject
+`scratchpad:…`) has no passage to reply on: answer it with a card. The device
+wakes to sync at 01:00 as well as in the morning, so an evening's writing is
+there overnight.
 
 ## What you must not do, and cannot
 

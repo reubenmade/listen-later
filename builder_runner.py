@@ -510,14 +510,26 @@ def _transcript(thread_id):
 
 def _take_unhandled(thread_id):
     conn = builder._conn()
-    rows = conn.execute("SELECT id, text FROM builder_messages WHERE thread_id = ? AND role = 'you' AND handled = 0 "
+    rows = conn.execute("SELECT id, text, ink FROM builder_messages WHERE thread_id = ? AND role = 'you' AND handled = 0 "
                         "ORDER BY id", (thread_id,)).fetchall()
     if rows:
         conn.execute('UPDATE builder_messages SET handled = 1 WHERE id IN (%s)' % ','.join('?' * len(rows)),
                      [r['id'] for r in rows])
         conn.commit()
     conn.close()
-    return [r['text'] for r in rows]
+    return [for_claude(r) for r in rows]
+
+
+def for_claude(m):
+    """One of Reuben's messages as Claude gets it: a handwritten one comes
+    with where its picture is."""
+    text = m['text']
+    ink = m['ink'] if 'ink' in m.keys() else None
+    if ink and os.path.exists(ink):
+        text += ('\n\n(He wrote this by hand on the Kobo. The part marked %s is the server\'s transcription; '
+                 'the handwriting itself is the image %s. Look at it with Read before you act, and trust it over '
+                 'the transcription where they differ.)' % (builder.HANDWRITTEN.strip(), ink))
+    return text
 
 
 def _has_unhandled(thread_id):
@@ -551,7 +563,7 @@ def work(thread_id):
     session = t.get('session_id')
     if not session:
         # a first run (or a retry of one that never started): everything Reuben has said
-        mine = [m['text'] for m in builder.get_thread(thread_id)['messages'] if m['role'] == 'you']
+        mine = [for_claude(m) for m in builder.get_thread(thread_id)['messages'] if m['role'] == 'you']
         prompt = '\n\n'.join(mine)
     elif new:
         prompt = '\n\n'.join(new)

@@ -279,11 +279,41 @@ _ASK = re.compile(r'^\s*(\?|@([A-Za-z0-9][\w.-]*))')
 
 
 def _agent_for(cur, handle):
-    h = handle.lower()
-    for r in cur.execute("SELECT id, name FROM agents WHERE kind IN ('builtin', 'token', 'oauth') AND revoked_at IS NULL"):
-        if r['id'].lower() == h or re.sub(r'[^a-z0-9]+', '', (r['name'] or '').lower()) == re.sub(r'[^a-z0-9]+', '', h):
+    """The agent "@handle" means: its id or name, or failing that the one
+    agent whose id or name starts with it ("@grok" for "GrokBot")."""
+    def norm(s):
+        return re.sub(r'[^a-z0-9]+', '', (s or '').lower())
+    h = norm(handle)
+    if not h:
+        return None
+    rows = cur.execute("SELECT id, name FROM agents WHERE kind IN ('builtin', 'token', 'oauth') "
+                       "AND revoked_at IS NULL").fetchall()
+    for r in rows:
+        if r['id'].lower() == handle.lower() or norm(r['id']) == h or norm(r['name']) == h:
             return r['id']
-    return None
+    starts = {r['id'] for r in rows if norm(r['id']).startswith(h) or norm(r['name']).startswith(h)}
+    return starts.pop() if len(starts) == 1 else None
+
+
+def ask_in(text):
+    """(question, handle) if text is a note to an agent: it starts with "?" or
+    "@name" (handwriting read as "@ name" counts too), else None."""
+    t = re.sub(r'^\s*@\s+(?=[A-Za-z0-9])', '@', text or '').strip()
+    m = _ASK.match(t)
+    return (t, m.group(2)) if m else None
+
+
+def emit_ask(cur, subject, question, handle, article=None, **data):
+    """An "ask" event, once per subject and question."""
+    seen = cur.execute("SELECT data FROM events WHERE kind = 'ask' AND subject = ? ORDER BY id DESC LIMIT 1",
+                       (subject,)).fetchone()
+    if seen and (store.loads(seen['data'], {}) or {}).get('question') == question:
+        return False
+    target = _agent_for(cur, handle) if handle else None
+    events.emit(cur, 'ask', 'user', article_id=article, subject=subject, audience=target,
+                data={'question': question, 'to': target or handle or None,
+                      **{k: v for k, v in data.items() if v is not None}})
+    return True
 
 
 def observe_owner(cur, kind, obj, op_name, parent_id=None):
@@ -304,14 +334,7 @@ def observe_owner(cur, kind, obj, op_name, parent_id=None):
             audience = p['author'] if p and p['author'] and p['author'] != 'user' else None
         events.emit(cur, 'annotation.created', 'user', article_id=article, subject=f'annotation:{aid}',
                     audience=audience, data={k: v for k, v in data.items() if v is not None})
-    if note_text:
+    if note_text and _ASK.match(note_text):
         m = _ASK.match(note_text)
-        if m:
-            seen = cur.execute("SELECT data FROM events WHERE kind = 'ask' AND subject = ? ORDER BY id DESC LIMIT 1",
-                               (f'annotation:{aid}',)).fetchone()
-            if not seen or (store.loads(seen['data'], {}) or {}).get('question') != note_text:
-                target = _agent_for(cur, m.group(2)) if m.group(2) else None
-                events.emit(cur, 'ask', 'user', article_id=article, subject=f'annotation:{aid}', audience=target,
-                            data={'question': note_text, 'to': target or (m.group(2) if m.group(2) else None),
-                                  'annotation_id': aid, 'passage': obj.get('text'), 'block': obj.get('para'),
-                                  'start': obj.get('start'), 'end': obj.get('end')})
+        emit_ask(cur, f'annotation:{aid}', note_text, m.group(2), article=article, annotation_id=aid,
+                 passage=obj.get('text'), block=obj.get('para'), start=obj.get('start'), end=obj.get('end'))

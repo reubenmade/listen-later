@@ -46,7 +46,9 @@ card_upsert says so in "hint". At most 8 cards show at once across all agents, b
 priority and recency.
 - Poll events_since with the cursor it returns to hear back: list items ticked, \
 questions answered, notes the owner wrote to you (kind "ask": a note starting with "?" or \
-"@your-name"), documents opened, finished, kept or expired.
+"@your-name", typed or handwritten -- handwriting arrives once the server has read it, \
+with "handwritten": true; an ask whose name matches no agent is addressed to nobody, so \
+poll without mine to see those), documents opened, finished, kept or expired.
 - Document ids are UUIDs; get them from library_search. Block numbers (from \
 document_text) address paragraphs.
 - Time: the owner's time zone is {tz}. Anywhere a time is accepted (expires_at, not_before) \
@@ -225,7 +227,9 @@ TOOLS = [
          read_only=True, title='Get an annotation'),
     Tool('scratchpad_get', 'read', 'The owner\'s scratchpad: one free-standing note kept on the e-reader, where '
          'they jot things that are not about a document (things to fix, things to remember). Returns its text, when '
-         'it last changed, and how many pen strokes it also holds (handwriting there is not transcribed). Read-only: '
+         'it last changed, and how many pen strokes it also holds. Handwriting is read for you: `with_handwriting` is the '
+         'whole pad with each handwritten patch transcribed in place (marked [handwritten]); a line written there '
+         'starting "@your-name" or "?" also reaches you as an "ask" event. Read-only: '
          'it is theirs.',
          _obj({}), lambda p, a: _scratchpad(p), read_only=True, title='Read the scratchpad'),
     Tool('note_add', 'notes:write', 'Write a note in the margin of a document. Anchor it by quoting the exact words '

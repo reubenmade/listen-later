@@ -246,8 +246,8 @@ Claude Code, DEV-13), "Kobo" (switch to the stock Kobo software); sliders
 screen last sensed it, "charge not readable", and the raw undecoded pen
 signals — the pen's low-battery warning is not decoded, so the line never
 says the pen is fine); network and storage; "reubenOS
-build … · last sync <time | never | failed <time> | not set up>"; "Morning sync
-<HH:MM | off>" with "change" (DEV-11); buttons "Sync
+build … · last sync <time | never | failed <time> | not set up>"; "Wakes to sync
+<01:00 and HH:MM | off>" with "change" (DEV-11); buttons "Sync
 now" (shows "Syncing…" while one runs), "Layout" (READ-07), "Restart" and
 "Power off" (each needs a second tap on "Confirm?"). A tap below the panel
 closes it.
@@ -2406,8 +2406,10 @@ left out. Each is **e-ink only**; *Web today* is *N/A* for all of them.
   `{"op": "scratchpad", "data": {"text": "<the text blocks joined by blank
   lines>", "blocks": [<note blocks, NOTE-08>], "ts": "<UTC, RFC 3339>"}}`; the
   newest `ts` wins on the server. `GET /api/kobo/scratchpad` returns `{"text",
-  "updated_at", "handwriting": <pen strokes, not transcribed>}`; agents read the
-  same through the `scratchpad_get` tool and cannot change it. The device does
+  "updated_at", "handwriting": <pen strokes>}`; agents read the same through
+  the `scratchpad_get` tool, which also has `with_handwriting` (each patch of
+  handwriting transcribed by the server, in its place; a written line starting
+  "@name" or "?" reaches that agent as an ask), and cannot change it. The device does
   not pull it back: it is one-way until another client can edit it.
   (`scratchpad.png`)
 - **DEV-11 Morning sync** (added 2026-12-01): at a set time of day (default
@@ -2418,6 +2420,12 @@ left out. Each is **e-ink only**; *Web today* is *N/A* for all of them.
   screen and the light stays off. The power button during it wakes the device
   normally. Pretending to sleep on charge (DEV-06), the same happens at the
   same time without the clock's alarm. Awake at that time, it simply syncs.
+  **The night sync** (added 2026-12-03) is a second such wake, at 01:00
+  (`night_at` in `device.json`, on by default; "Night sync" at the top of
+  "change" turns it off and on), so what was written in an evening's reading
+  reaches the server, and the agents that read it overnight, before morning.
+  The device wakes for whichever of the two comes next; the control centre
+  says "Wakes to sync 01:00 and 06:10".
 - **DEV-07 Rotation** (READ-14) and **DEV-08 page-turn refresh** (READ-13).
 - **DEV-09 Switching to the stock Kobo software** ("Kobo" tile).
 
@@ -2439,7 +2447,12 @@ left out. Each is **e-ink only**; *Web today* is *N/A* for all of them.
   "not shipped" / "undoing" / "undone", the time and the last message; a
   black square marks one the server is still working on. "new" and, in a
   thread, "reply" open the note editor titled "Brief Claude" or "Reply ·
-  <title>" with "send" (typed and dictated text only; ink is not sent). A
+  <title>" with "send". Handwriting is sent too (added 2026-12-03): with any
+  ink in it the note's blocks go with its text (`"blocks"` on the POST), the
+  header says "Sending… reading the handwriting", and the server transcribes
+  the ink into the message ("[handwritten] …") and keeps its picture for
+  Claude, who is told where it is and to trust it over the transcript. Only
+  an empty note is refused ("Nothing to send yet: write, type or dictate it"). A
   draft survives "done" and a failed send (`builder-draft-<id|new>.json`).
   In a thread: "stop" while it is queued or running; "undo" (a second tap on
   "undo: sure?") once it has shipped, which reverts its commits on main;
