@@ -203,6 +203,20 @@ def migrate(db):
             logger.exception('pkm: importing older data failed; continuing without it')
             cur.execute('ROLLBACK TO legacy_import')
             cur.execute('RELEASE legacy_import')
+        # Session rows recorded before pages-read counting: corrected once,
+        # originals kept (pkm/reading.py repair_sessions). Like the imports,
+        # a failure here must not stop the app; it is retried at the next start.
+        cur.execute('SAVEPOINT session_repair')
+        try:
+            from . import reading
+            n = reading.repair_sessions(cur)
+            if n:
+                logger.info(f'pkm: corrected {n} inflated reading sessions (originals in kobo_events_session_backup)')
+            cur.execute('RELEASE session_repair')
+        except Exception:
+            logger.exception('pkm: correcting old reading sessions failed; continuing')
+            cur.execute('ROLLBACK TO session_repair')
+            cur.execute('RELEASE session_repair')
         cur.execute('COMMIT')
     except BaseException:
         cur.execute('ROLLBACK')

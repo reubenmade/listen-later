@@ -273,3 +273,74 @@ def habit_from(sessions, goal, today):
         'bests': bests,
         'lifetime': lifetime,
     }
+
+
+# ------------------------------------------------------------------ repair
+#
+# Sessions recorded before the Kobo and the web reader counted only pages read
+# (2026-12-03) carry the span from the first to the last word shown: a jump
+# through a book's contents became a 95-second sitting of 137,000 words. Until
+# now they were only clamped when read (session_words, at 1,000 wpm), which
+# left the stored rows, the event log agents read, and the clamp's own 1,000
+# wpm sittings ("Goliath, 9 minutes, 8,000 words") all wrong.
+#
+# repair_sessions rewrites them once: a sitting faster than PLAUSIBLE_WPM is
+# given the words its time would hold at TYPICAL_WPM, and its pages scaled the
+# same way. The row keeps what it said before under "recorded" and gains
+# "estimated": true; the untouched original row is copied to
+# kobo_events_session_backup first. The event log's mirror of each row
+# (events.legacy_id) is rewritten to match. Runs at start, once (a marker in
+# pkm_repairs), inside its own savepoint.
+
+PLAUSIBLE_WPM = 600
+TYPICAL_WPM = 238
+REPAIR_KEY = 'sessions_repaired_v1'
+BACKUP_TABLE = '''CREATE TABLE IF NOT EXISTS kobo_events_session_backup (
+    id INTEGER PRIMARY KEY, type TEXT, article_id TEXT, ts TEXT, data TEXT, device TEXT, backed_up_at TEXT)'''
+REPAIRS_TABLE = 'CREATE TABLE IF NOT EXISTS pkm_repairs (key TEXT PRIMARY KEY, at TEXT, detail TEXT)'
+
+
+def repaired(d):
+    """-> the corrected session data, or None when it is plausible as it is."""
+    try:
+        words, secs, pages = int(d.get('words') or 0), int(d.get('seconds') or 0), int(d.get('pages') or 0)
+    except (TypeError, ValueError):
+        return None
+    if secs <= 0 or words * 60 <= secs * PLAUSIBLE_WPM or d.get('estimated'):
+        return None
+    new_words = secs * TYPICAL_WPM // 60
+    out = dict(d)
+    out['words'] = new_words
+    out['pages'] = max(1, round(pages * new_words / words)) if pages else 0
+    out['estimated'] = True
+    out['recorded'] = {'words': words, 'pages': pages}
+    return out
+
+
+def repair_sessions(cur):
+    cur.execute(BACKUP_TABLE)
+    cur.execute(REPAIRS_TABLE)
+    if cur.execute('SELECT 1 FROM pkm_repairs WHERE key = ?', (REPAIR_KEY,)).fetchone():
+        return 0
+    now = store.now()
+    n = 0
+    for r in cur.execute("SELECT id, type, article_id, ts, data, device FROM kobo_events WHERE type = 'session'").fetchall():
+        d = store.loads(r['data'], {}) or {}
+        if not isinstance(d, dict):
+            continue
+        fixed = repaired(d)
+        if fixed is None:
+            continue
+        cur.execute('INSERT OR IGNORE INTO kobo_events_session_backup (id, type, article_id, ts, data, device, backed_up_at) '
+                    'VALUES (?, ?, ?, ?, ?, ?, ?)', (r['id'], r['type'], r['article_id'], r['ts'], r['data'], r['device'], now))
+        cur.execute('UPDATE kobo_events SET data = ? WHERE id = ?', (store.dumps(fixed), r['id']))
+        m = cur.execute('SELECT id, data FROM events WHERE legacy_id = ?', (r['id'],)).fetchone()
+        if m:
+            md = store.loads(m['data'], {}) or {}
+            if isinstance(md, dict):
+                md['data'] = fixed
+                cur.execute('UPDATE events SET data = ? WHERE id = ?', (store.dumps(md), m['id']))
+        n += 1
+    cur.execute('INSERT OR REPLACE INTO pkm_repairs (key, at, detail) VALUES (?, ?, ?)',
+                (REPAIR_KEY, now, store.dumps({'rows': n})))
+    return n

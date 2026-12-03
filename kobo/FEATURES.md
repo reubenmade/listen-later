@@ -867,6 +867,11 @@ minute when it reports stats, which bounds sessions recorded under the old
 span rule without rewriting them.
 The Kobo also adds each sitting to the reading band's local log at once
 (STAT-01).
+On 2026-12-03 the stored sessions from before this rule were corrected once
+on the server (`pkm/reading.py repair_sessions`): a sitting faster than 600
+words a minute now holds the words its time allows at 238 a minute, its pages
+scaled to match, with `"estimated": true` and what it first said under
+`recorded`; the original rows are kept in `kobo_events_session_backup`.
 
 **Data.** `{"op": "event", "data": {"type": "session", "article", "ts", "data":
 {"seconds", "pages", "words", "local_day": "YYYY-MM-DD", "started": "<RFC 3339

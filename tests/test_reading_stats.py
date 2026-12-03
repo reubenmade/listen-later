@@ -80,3 +80,31 @@ def test_habit_empty_and_goal_bounds(app_module):
     finally:
         with store.tx() as cur:
             cur.execute("DELETE FROM kobo_events WHERE device = 'test-goal'")
+
+
+def test_old_inflated_sessions_are_rewritten_once_with_a_backup(app_module):
+    # what the pre-fix clients recorded: a contents jump, and an honest sitting
+    assert reading.repaired({'seconds': 278, 'words': 867, 'pages': 3}) is None
+    fixed = reading.repaired({'seconds': 95, 'words': 137204, 'pages': 15, 'local_day': '2026-12-01'})
+    assert fixed['words'] == 95 * reading.TYPICAL_WPM // 60 and fixed['estimated']
+    assert fixed['recorded'] == {'words': 137204, 'pages': 15} and fixed['local_day'] == '2026-12-01'
+    assert fixed['pages'] == 1
+    assert reading.repaired(fixed) is None                       # never twice
+    with store.tx() as cur:
+        cur.execute("INSERT INTO kobo_events (type, article_id, ts, data, device) VALUES ('session', ?, ?, ?, 'test-repair')",
+                    (FOXES, store.now(), store.dumps({'seconds': 204, 'words': 400000, 'pages': 138})))
+        rid = cur.lastrowid
+        cur.execute('DELETE FROM pkm_repairs WHERE key = ?', (reading.REPAIR_KEY,))
+    try:
+        with store.tx() as cur:
+            assert reading.repair_sessions(cur) >= 1
+            assert reading.repair_sessions(cur) == 0             # the marker stops a second run
+        with store.read() as cur:
+            d = store.loads(cur.execute('SELECT data FROM kobo_events WHERE id = ?', (rid,)).fetchone()['data'])
+            b = store.loads(cur.execute('SELECT data FROM kobo_events_session_backup WHERE id = ?', (rid,)).fetchone()['data'])
+        assert d['words'] == 204 * reading.TYPICAL_WPM // 60 and d['pages'] == 1 and d['recorded']['words'] == 400000
+        assert b['words'] == 400000
+    finally:
+        with store.tx() as cur:
+            cur.execute("DELETE FROM kobo_events WHERE device = 'test-repair'")
+            cur.execute('DELETE FROM kobo_events_session_backup WHERE id = ?', (rid,))
