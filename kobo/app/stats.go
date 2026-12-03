@@ -315,6 +315,8 @@ func currentHabit(now time.Time) habitView {
 func (v habitView) nudge() string {
 	need := func(min int) string { return plural(max(min, 1), "minute") }
 	switch {
+	case v.Snap == nil:
+		return "Your numbers arrive with the next sync."
 	case v.Empty:
 		return fmt.Sprintf("Read for %s to start a streak.", need(v.StreakMin))
 	case v.NewBest != "":
