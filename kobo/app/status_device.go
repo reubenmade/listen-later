@@ -188,7 +188,7 @@ func SetWifi(on bool) {
 		return
 	}
 	log.Printf("wifi: down (control center)")
-	if _, ok := shOutTimeout("ifconfig "+wlan+" down; [ -e /dev/wmtWifi ] && echo 0 > /dev/wmtWifi", 20*time.Second); !ok {
+	if _, ok := shOutTimeout(radioOff, 20*time.Second); !ok {
 		log.Printf("wifi: down TIMED OUT after 20s: the chip did not answer")
 		wifiStuckReport()
 	}
@@ -222,7 +222,7 @@ func wifiRecover(why string) {
 	log.Printf("wifi: RECOVERING (%s)", why)
 	wifiStuckReport()
 	shOutTimeout("pkill -f "+wifiScript+" 2>/dev/null; killall wpa_cli wpa_supplicant dhcpcd udhcpc 2>/dev/null; rm -f /tmp/reubenos/wifi.pid /var/run/wpa_supplicant/"+wlan, 10*time.Second)
-	_, ok := shOutTimeout("ifconfig "+wlan+" down; [ -e /dev/wmtWifi ] && echo 0 > /dev/wmtWifi; sleep 2", 25*time.Second)
+	_, ok := shOutTimeout(radioOff+"; sleep 2", 25*time.Second)
 	log.Printf("wifi: recovery done after %s (chip power-down answered: %v)", time.Since(t0).Round(100*time.Millisecond), ok)
 }
 
@@ -256,7 +256,7 @@ func wifiWarmUp() {
 		shOutTimeout("mkdir -p /tmp/reubenos && touch /tmp/reubenos/wifi-ours; ifconfig "+wlan+" up", 10*time.Second)
 	}
 	start := func() {
-		shOutTimeout("pkill -0 wpa_supplicant 2>/dev/null || wpa_supplicant -D nl80211,wext -s -i "+wlan+
+		shOutTimeout("pidof wpa_supplicant >/dev/null || wpa_supplicant -D nl80211,wext -s -i "+wlan+
 			" -c /etc/wpa_supplicant/wpa_supplicant.conf -C /var/run/wpa_supplicant -B", 15*time.Second)
 		ensureDHCP()
 	}
@@ -299,7 +299,7 @@ func wifiWarmUp() {
 	}
 	log.Printf("wifi: not joined after %s (supplicant state %q) — restarting the radio and its daemons",
 		time.Since(t0).Round(100*time.Millisecond), wpaStatus()["wpa_state"])
-	shOutTimeout("killall wpa_supplicant dhcpcd udhcpc 2>/dev/null; sleep 1; ifconfig "+wlan+" down; echo 0 > /dev/wmtWifi; sleep 2", 25*time.Second)
+	shOutTimeout("killall wpa_supplicant dhcpcd dhcpcd-dbus udhcpc 2>/dev/null; sleep 1; "+radioOff+"; sleep 2", 25*time.Second)
 	power()
 	start()
 	if waitUp(25 * time.Second) {
@@ -311,10 +311,10 @@ func wifiWarmUp() {
 			time.Since(t0).Round(100*time.Millisecond), wpaStatus()["wpa_state"])
 		return
 	}
-	// Powered, scanning, and hearing not one network, not even a
-	// neighbour's, after a power-cycle and fresh daemons: the deaf chip. Only
-	// a reload of its driver has been seen to clear it short of a restart.
-	if !wifiReload("deaf after a power-cycle") {
+	// Hearing not one network, not even a neighbour's, after the chip core
+	// was powered off and on and the daemons started afresh: the last thing
+	// left short of a restart is the driver itself.
+	if !wifiReload("deaf after a full power-cycle") {
 		return
 	}
 	power()
@@ -327,6 +327,19 @@ func wifiWarmUp() {
 		time.Since(t0).Round(100*time.Millisecond), wpaStatus()["wpa_state"])
 }
 
+// radioOff powers the radio all the way down. "echo 0 > /dev/wmtWifi" only
+// switches the Wi-Fi function off: the chip core (CONSYS) stays powered for
+// as long as any WMT function holds it, and the cold start (wifi.sh, after
+// Nickel's own sequence) leaves the loopback function on ("7 9 1"). So the
+// core was never powered off: not by the policy, not before a sleep, not by
+// the "power-cycle" meant to revive a deaf radio, and it went through every
+// suspend half-on. Dropping the loopback ("7 9 0") with Wi-Fi off powers the
+// core down (CONSYS-HW-PWR-OFF in dmesg); the next "echo 1" powers it up
+// from scratch, firmware patch and all, and joins in seconds (2026-12-03).
+// Bluetooth, when on, holds the core itself; this leaves it be.
+const radioOff = "ifconfig " + wlan + " down; [ -e /dev/wmtWifi ] && echo 0 > /dev/wmtWifi; " +
+	"[ -w /proc/driver/wmt_dbg ] && { echo 0xDB9DB9 > /proc/driver/wmt_dbg; echo '7 9 0' > /proc/driver/wmt_dbg; }"
+
 // wlanModule is the Wi-Fi driver proper. Only it is reloaded: unloading the
 // WMT core under it (wmt_drv, with wmt_launcher) reset the device outright
 // when tried on 2026-12-03.
@@ -338,7 +351,8 @@ const wlanModule = "/drivers/mt8113t-ntx/mt66xx/wlan_drv_gen4m.ko"
 func wifiReload(why string) bool {
 	t0 := time.Now()
 	log.Printf("wifi: reloading the driver (%s)", why)
-	shOutTimeout("killall wpa_supplicant dhcpcd udhcpc 2>/dev/null; ifconfig "+wlan+" down; echo 0 > /dev/wmtWifi; sleep 1", 25*time.Second)
+	// dhcpcd-dbus is Kobo mode's: left alive it outlives the dhcpcd it ran.
+	shOutTimeout("killall wpa_supplicant dhcpcd dhcpcd-dbus udhcpc 2>/dev/null; "+radioOff+"; sleep 1", 25*time.Second)
 	out, ok := shOutTimeout("rmmod wlan_drv_gen4m && sleep 1 && insmod "+wlanModule+" && echo reloaded", 30*time.Second)
 	if !ok || !strings.Contains(out, "reloaded") {
 		log.Printf("wifi: driver reload failed after %s (%s)", time.Since(t0).Round(100*time.Millisecond), strings.TrimSpace(out))
@@ -359,9 +373,9 @@ func wifiReload(why string) bool {
 // (/tmp/reubenos/wifi-ours) is Nickel's: the app was started from Kobo mode
 // and Nickel's chip, driver state and daemons were left running. Every deaf
 // radio on record (2026-12-02 15:06, 2026-12-03 19:47) followed the first
-// full sleep of such a session, while radios this app raised itself came
-// back from dozens of sleeps, eight hours long among them. So it is not
-// kept: the driver is reloaded and the radio raised our way, as after a boot.
+// full sleep of such a session. Our own radios went deaf too, later the same
+// day (radioOff has the cause), but a radio handed over still comes with
+// Kobo mode's daemons: it is powered all the way down and raised our way.
 func wifiAdopt() {
 	if _, err := os.Stat("/tmp/reubenos/wifi-ours"); err == nil || !WifiPowered() {
 		return
@@ -372,17 +386,19 @@ func wifiAdopt() {
 	}
 	defer wifiEnd(gen)
 	log.Printf("wifi: the radio is Kobo mode's — taking it over")
-	if wifiReload("taking over from Kobo mode") {
-		wifiWarmUp()
-	}
+	shOutTimeout("killall wpa_supplicant dhcpcd dhcpcd-dbus udhcpc 2>/dev/null; "+radioOff+"; sleep 2", 30*time.Second)
+	wifiWarmUp()
 }
 
-// ensureDHCP starts a DHCP client if none is running. dhcpcd goes to the
+// ensureDHCP starts a DHCP client if none is running. pidof, not pkill -0:
+// pkill matches by pattern, so Kobo mode's leftover dhcpcd-dbus passed for a
+// running dhcpcd and none was started; the radio joined and got no address
+// (no DNS: "lookup … on [::1]:53", 2026-12-03 18:46 and 20:55). dhcpcd goes to the
 // background at once (-b): run in the foreground it blocks until it has a
 // lease, and with no known network in range a timeout killed it, leaving
 // nothing to ask for an address when a network was joined later.
 func ensureDHCP() {
-	shOutTimeout("pkill -0 dhcpcd 2>/dev/null || dhcpcd -b "+wlan+" || udhcpc -S -i "+wlan+" -t15 -T10 -A3 -b -q", 10*time.Second)
+	shOutTimeout("pidof dhcpcd >/dev/null || dhcpcd -b "+wlan+" || udhcpc -S -i "+wlan+" -t15 -T10 -A3 -b -q", 10*time.Second)
 }
 
 // noSavedInRange: the last scan found networks, and none of them is saved.

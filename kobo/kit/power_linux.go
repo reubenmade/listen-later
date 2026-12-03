@@ -304,6 +304,10 @@ func wifiDown() {
 	if !shWithin("echo 0 > /dev/wmtWifi", 20*time.Second) {
 		log.Printf("wifi: chip power-down TIMED OUT after 20s")
 	}
+	// And the chip core with it: with only the Wi-Fi function off, the
+	// loopback function the cold start leaves on keeps CONSYS powered
+	// through the suspend (app/status_device.go, radioOff).
+	shWithin("[ -w /proc/driver/wmt_dbg ] && { echo 0xDB9DB9 > /proc/driver/wmt_dbg; echo '7 9 0' > /proc/driver/wmt_dbg; }", 5*time.Second)
 }
 
 // shWithin runs cmd but stops waiting after d. A process stuck in the kernel
@@ -329,8 +333,8 @@ func shWithin(cmd string, d time.Duration) bool {
 func wifiUp() {
 	log.Printf("wifi: reviving after wake")
 	sh("echo 1 > /dev/wmtWifi && sleep 2 && ifconfig wlan0 up")
-	sh("pkill -0 wpa_supplicant || wpa_supplicant -D nl80211,wext -s -i wlan0 -c /etc/wpa_supplicant/wpa_supplicant.conf -C /var/run/wpa_supplicant -B")
-	sh("pkill -0 dhcpcd || dhcpcd wlan0 || udhcpc -S -i wlan0 -t15 -T10 -A3 -b -q &")
+	sh("pidof wpa_supplicant >/dev/null || wpa_supplicant -D nl80211,wext -s -i wlan0 -c /etc/wpa_supplicant/wpa_supplicant.conf -C /var/run/wpa_supplicant -B")
+	sh("pidof dhcpcd >/dev/null || dhcpcd wlan0 || udhcpc -S -i wlan0 -t15 -T10 -A3 -b -q &")
 	logNet()
 }
 

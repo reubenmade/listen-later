@@ -282,6 +282,22 @@ device and agent tokens.
   `INTERFACE_DISABLED`). The kit now holds the sleep screen and retries each
   minute instead of waking, and sleep waits for a radio up/down in flight
   (`kit.RadioUser`). Logs of the episode: `dev/.state/wifi-hang-20261203/`.
+  **Later the same evening: the real cause, the chip core never powered
+  down.** Our own radios went deaf too (21:07, after one 4 s doze), and
+  neither a power-cycle nor the driver reload cured it. `echo 0 >
+  /dev/wmtWifi` only switches the Wi-Fi *function* off; the chip core
+  (CONSYS) stays powered while any WMT function holds it, and the cold start
+  (Nickel's sequence, copied into `wifi.sh`) leaves the loopback function on
+  (`7 9 1` → `lpbk:2` in `wmt_core_dump_func_state`). So the core rode
+  through every suspend half-on, and every "power-cycle" left it up.
+  `echo '7 9 0'` with Wi-Fi off powers it down (`CONSYS-HW-PWR-OFF`); the
+  next `echo 1 > /dev/wmtWifi` powers it up from scratch and joins in
+  seconds (verified on the device). Every way down now does this
+  (`radioOff`, and `kit` before a suspend); the driver reload stays as a
+  last resort. Also: `pkill -0 dhcpcd` matched Kobo mode's `dhcpcd-dbus`,
+  so no DHCP client was started and a joined radio had no address
+  ("lookup … on [::1]:53"); exact `pidof` now. **Not yet seen: a night of
+  sleeps with the core going down each time.**
 - **The nib** (`app/nib.go`, FEATURES INK-04): ink is as wide as pressure and
   speed make it, the width stored with every point (`[x, y, w]`, old points
   read as the old single width), one renderer for live and redrawn ink. The
@@ -347,6 +363,10 @@ device and agent tokens.
   Kobo" is now a one-shot **reboot** into Nickel (`nickel-once` flag). A
   Nickel that was merely killed by a takeover can still be restarted in place
   — its own radio processes are left running.
+- **`echo 0 > /dev/wmtWifi` does not power the chip down.** The loopback
+  function the cold start turns on keeps the core up; `echo 0xDB9DB9` then
+  `echo '7 9 0'` into `/proc/driver/wmt_dbg` releases it. `cat` the func
+  state from dmesg (`wmt_core_dump_func_state`) to see what holds it.
 - **Reload the Wi-Fi driver, never the WMT core.** `rmmod wlan_drv_gen4m`
   + `insmod` is clean; unloading `wmt_drv` (with `wmt_chrdev_wifi`,
   `wmt_cdev_bt`, `wmt_launcher`) to redo the cold start reset the device.
