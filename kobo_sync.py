@@ -645,6 +645,8 @@ def sync():
     ink.maybe_run_async()  # background: read handwriting that has no reading yet
     import curator
     curator.maybe_run_async()  # background: threads, what to read next, what to drop
+    from pkm import brief
+    brief.maybe_run_async()  # background: yesterday's reading brief, if due (the worker makes it too)
     threads_of, curation = curator.for_sync()
     import pkm.device
     extras = pkm.device.sync_extras()  # runs document expiry first, so the listing is current

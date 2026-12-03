@@ -232,6 +232,7 @@ Optional:
 - `CLEANUP_DAYS` - Days before files are deleted (default: 30)
 - `PDF_DIR` - Where source PDFs are retained for agent rework (default: `pdfs`)
 - `PDF_QUALITY_THRESHOLD` - Score below which an agent brief is offered (default: 70)
+- `BRIEF_HOUR` - Local hour (owner's zone, `OWNER_TZ`) from which the first device sync makes yesterday's reading brief (default: 5); `BRIEF_FALLBACK_HOUR` - when the worker makes it without a sync (default: 9)
 - `LOG_LEVEL` - Logging verbosity (default: INFO)
 - `CLOUDFLARE_TUNNEL_TOKEN` - For cloudflared service
 - `YTDLP_COOKIES_FILE` - Netscape cookies.txt path, for YouTube bot checks

@@ -553,7 +553,9 @@ agent); failing that, the agent id with its first letter capitalised. "user"
 or an empty id is "You".
 
 **Data.** `added_by`, `added_note`, `expires_at` (RFC 3339). Keep writes an
-`event` of type `keep`.
+`event` of type `keep`. Reading a document a quarter through, or for five
+minutes, also keeps it, except the daily reading brief (FEED-10), which only
+an annotation or a keep does.
 
 **Applies to.** Every client.
 
@@ -1869,6 +1871,52 @@ day, done, today, minutes}], done_days, streak, pct?}`; `log`, `done_days`,
 **Applies to.** Every client. **Web today.** *Has.*
 
 **Screens.** `home-feed-habit.png`.
+
+### FEED-10 The daily reading brief (added 2026-12-03)
+
+**Behaviour.** Each morning the curator makes a document out of the day
+before. It is made at the first sync from 05:00 in the owner's time zone
+(that sync's pushes carry last night's sittings, which the Kobo only sends
+on waking), or by the server alone from 09:00 when nothing has synced; the
+model takes about a minute, so the brief arrives with the sync after that.
+It holds a line of totals ("45 min
+of reading, 3 sittings, 2 documents, 6 passages marked"), a one-sentence
+headline, then "Themes" (two to four, each a short paragraph across
+documents), "Worth keeping" (three to five claims), "Questions to sit
+with", "Connections" to earlier threads (when there are any), "What you
+read" (each document with its minutes, pages, how far through or
+"finished", and the rating left on its last page, END-01), "What you
+highlighted" (per document: each passage as a quote with the owner's typed
+note, the handwriting in a note as the vision model read it, and margin ink
+as "In the margin: <transcript>"), and "What you wrote on the last brief".
+Its title is "Reading brief: <Weekday> <d> <Month>", it is sent by the
+curator with the note "Yesterday's reading, gathered. Write on it to keep
+it.", and a `document` card titled "Yesterday's reading" (FEED-06, key
+`reading-brief`, priority 70) points to it, its reason the headline and
+"<minutes>, <n> highlights, <n> themes". Each morning's card replaces the
+last; the card leaves Today when the brief expires.
+
+The brief expires at midnight at the end of the day after it was made (two
+days on the reading list), as any agent-sent document does (LIST-14), with
+one difference: reading it, even to the end, does not keep it. A highlight,
+a note or ink on it, or "Keep this" does. What the owner writes on one
+brief is carried into the next. Nothing is made for a day with under a
+minute of reading and no annotations. Without a model the brief still
+comes, with the facts and without the themes.
+
+Clients draw it with what they already have: it is an ordinary document
+and an ordinary `document` card. The brief is left out of the curator's
+own reading suggestions, threads and drop proposals.
+
+**Data.** Server-made (`pkm/brief.py`; made by the worker, and at a sync
+as a backstop). The document's `meta` is `{"kind": "daily-brief", "day":
+"YYYY-MM-DD"}`; `added_by` is `curator`. `GET /api/kobo/brief` lists the
+briefs made; `POST /api/kobo/brief/run?day=YYYY-MM-DD[&force=1]` makes one
+now (device auth).
+
+**Applies to.** Every client (nothing client-side to build).
+
+**Web today.** *Has* (through FEED-06 and LIST-14).
 
 ---
 
