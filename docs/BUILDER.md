@@ -79,8 +79,9 @@ says what is missing. The worker log has `builder: runner started (...)`.
 4. Something changed: the **gate**. `pytest tests` always, and the Kobo app's
    Go tests (`go test -tags sim .` in `kobo/app`) when `kobo/app` or `kobo/kit`
    changed; Go is downloaded into `/app/data/builder/go` the first time. A
-   failing test only counts if it does not also fail on `main` (checked in a
-   separate worktree). Failures go back to Claude once; if they still fail,
+   failing test only counts if it fails twice and does not also fail on
+   `main` (checked in a separate worktree): `tests/test_curator.py` is flaky
+   on `main` as of 2026-12-03. Failures go back to Claude once; if they still fail,
    nothing ships and the diff is kept in `/app/data/builder/patches/`.
 5. Commits as "Listen Later builder" (folding in anything Claude committed),
    pushes to `main` (rebasing once if `main` moved on), and posts

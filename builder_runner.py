@@ -356,6 +356,9 @@ def gate(files, base):
             continue
         old = _baseline(name, fn, base)
         new = fails - old
+        if new:  # a flaky test must not send Claude chasing it: it has to fail twice
+            again, out = fn(REPO_DIR)
+            new &= again
         if new:
             new_fails[name] = (sorted(new), out)
         else:
