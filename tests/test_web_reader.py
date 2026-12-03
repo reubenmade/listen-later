@@ -47,3 +47,19 @@ def test_reader_may_ask_the_lookup_services(app_module, client):
     # every other page keeps the app's own policy
     other = client.get('/kobo').headers['Content-Security-Policy']
     assert 'connect-src' not in other and 'wikipedia' not in other
+
+
+def test_document_download_carries_what_was_left_after_the_last_page(app_module, client, device_headers):
+    """END-01 on a second client: the newest `reflect` event comes back whole on
+    the document's download, so the web shows it and carries on from it."""
+    from conftest import FOXES
+    blocks = [{'t': 'text', 'text': 'They cache food.'}, {'t': 'ink', 'strokes': [[[1, 2, 30], [3, 4, 31]]], 'w': 700, 'h': 20}]
+    for op_id, ts, rating in (('wr-1', '2026-12-03T08:00:00Z', 2), ('wr-2', '2026-12-03T09:00:00Z', 4)):
+        push(client, device_headers, [{'id': op_id, 'op': 'event', 'data': {'type': 'reflect', 'article': FOXES, 'ts': ts, 'data': {
+            'rating': rating, 'question': 'Why that one?', 'answer': 'They cache food.', 'answer_ink': 1, 'answer_blocks': blocks,
+            'connects': ['Wild Things'], 'connect': '', 'connect_ink': 0, 'connect_blocks': []}}}], device='web')
+    got = client.get(f'/api/kobo/articles/{FOXES}', headers=device_headers).get_json()['reflection']
+    assert got['rating'] == 4 and got['answer_blocks'] == blocks and got['connects'] == ['Wild Things']
+    assert got['ts'] == '2026-12-03T09:00:00Z' and 'connect_blocks' not in got          # empty values are left out
+    listing = client.get('/api/kobo/sync', headers=device_headers).get_json()
+    assert all('reflection' not in a for a in listing['articles'])                     # the listing stays light
