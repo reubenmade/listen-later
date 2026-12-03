@@ -453,7 +453,7 @@ func (d *Dashboard) drawCard(a *App, c *image.RGBA, card *Card, x0, x1, y int) i
 					a.Store.CardAction(card.ID, "open", nil)
 					d.pager.levels = d.pager.levels[:1]
 					d.pager.levels[0].Idx = 1
-					d.pager.pushQuiet(Level{Kind: LvlIndex})
+					d.pager.pushQuiet(Level{Kind: LvlIndex, Passing: true})
 					at := -1
 					if block != nil {
 						at = *block

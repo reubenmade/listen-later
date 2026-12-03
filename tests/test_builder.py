@@ -181,7 +181,11 @@ def test_claude_asks_the_kobo_for_context(client, device_headers):
 def test_builder_page_needs_login(client):
     assert client.get('/builder').status_code in (302, 401)
     login(client)
-    assert b'Builder' in client.get('/builder').data
+    assert b'Brief Claude Code' in client.get('/builder').data
+    page = client.get('/read/claude').data   # the reader app's Claude tab
+    assert b'Brief Claude Code' in page and b'href="/read"' in page
+    assert client.get('/build').status_code == 200
+    assert b'id="tabClaude"' in client.get('/read').data
     client.get('/logout')
 
 

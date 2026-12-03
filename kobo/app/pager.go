@@ -42,6 +42,10 @@ type Level struct {
 	// highlights, FEED-10), to look at the place and come back. Nothing done
 	// here is reading: no open event, no session, no position, no finish.
 	Peek bool
+	// Passing: a list only passed through on the way into a document (the
+	// desk's and Today's openings go by Everything). Finishing the document
+	// skips it and goes straight back to the reading list.
+	Passing bool
 }
 
 const longPress = 550 * time.Millisecond
@@ -606,6 +610,7 @@ func (p *Pager) leaveDoc(a *App) {
 	if len(p.levels) > 1 {
 		p.levels = p.levels[:len(p.levels)-1]
 	}
+	p.skipPassing()
 	kept := articles[:0]
 	for _, d := range articles {
 		if pr := a.Store.Progress[d.ID]; pr != nil && pr.Archived {
@@ -812,12 +817,16 @@ func (p *Pager) ascend(a *App) {
 	t := p.top()
 	p.last[ident(t)] = t.Idx
 	p.chrome = false
+	finished := t.Kind == LvlArticle && p.reflect != nil // up from the page after the last page
 	p.dropReflect(a)
 	if t.Kind == LvlArticle {
 		p.endSession(a)
 		rebuildIndex(a.Store) // its status line (and maybe its filter bucket) changed
 	}
 	p.levels = p.levels[:len(p.levels)-1]
+	if finished {
+		p.skipPassing()
+	}
 	if nt := p.top(); nt.Kind == LvlIndex {
 		nt.Idx = clamp(nt.Idx, 0, len(indexPages)-1)
 	}
@@ -827,6 +836,16 @@ func (p *Pager) ascend(a *App) {
 	}
 	log.Printf("pager: ascend -> %s [%d]", ident(p.top()), p.top().Idx)
 	a.Render(RefreshFull)
+}
+
+// skipPassing: after a document is finished, a list it was only opened
+// through (the desk's or Today's way in passes by Everything) is skipped, so
+// you land back on the reading list rather than on Everything.
+func (p *Pager) skipPassing() {
+	if t := p.top(); len(p.levels) > 1 && t.Kind == LvlIndex && t.Passing {
+		p.levels = p.levels[:len(p.levels)-1]
+		p.levels[0].Idx = 1 // the Reading desk
+	}
 }
 
 // dropReflect puts the page after the last page away, keeping what was left on it.

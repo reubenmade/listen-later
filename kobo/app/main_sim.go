@@ -778,6 +778,22 @@ func main() {
 				log.Printf("sim: FAIL on from the reflection page did not go back to the list")
 			}
 			d.Snap("reflect-on-to-queue")
+			// opened from the desk (by way of Everything), finishing goes
+			// back to the reading list, not to Everything
+			under := append([]Level(nil), pg.levels...)
+			pg.levels = pg.levels[:1]
+			pg.levels[0].Idx = 1
+			pg.pushQuiet(Level{Kind: LvlIndex, Passing: true})
+			pg.open(a, art.def)
+			for pg.top().Idx < len(art.pages)-1 {
+				press(nextBtn)
+			}
+			press(nextBtn)
+			press(nextBtn)
+			if t := pg.top(); len(pg.levels) != 1 || t.Kind != LvlCategories || t.Idx != 1 {
+				log.Printf("sim: FAIL finishing a document opened from the desk did not return to the reading list (%s)", ident(t))
+			}
+			pg.levels = under
 			// back into it for the rest of the scenario
 			pg.open(a, art.def)
 			if pg.top().Kind != LvlArticle {

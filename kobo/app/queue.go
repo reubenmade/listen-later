@@ -354,7 +354,7 @@ func RenderQueueCover(a *App, p *Pager, r image.Rectangle) []coverHit {
 		return func() {
 			libFilter.Group, libFilter.Key = "", ""
 			rebuildIndex(a.Store)
-			p.pushQuiet(Level{Kind: LvlIndex})
+			p.pushQuiet(Level{Kind: LvlIndex, Passing: true})
 			p.open(a, d)
 		}
 	}

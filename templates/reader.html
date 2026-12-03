@@ -595,6 +595,7 @@ mark.hl.noted::after { content: "*"; display: inline-block; width: 0; line-heigh
     <button id="tabReading"><svg class="i" viewBox="0 0 24 24"><path d="M4 5h6a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H4zM20 5h-6a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h6z"/></svg>Reading</button>
     <button id="tabNote"><svg class="i" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M9 11h7M9 15h7M9 7h3"/></svg>Note</button>
     <button id="tabStats"><svg class="i" viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>Stats</button>
+    <button id="tabClaude"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4"/></svg>Claude</button>
   </nav>
 </div>
 
@@ -897,13 +898,15 @@ function restoreScroll(pg) {
 }
 
 /* opening a document from a home screen passes through "Everything", so
-   coming back out of the document lands on the full list (LIST-12, NAV-02) */
+   coming back out of the document lands on the full list (LIST-12, NAV-02).
+   Finishing it skips that list and goes back to the reading list (END-01). */
 let OPEN_AT = null;                    // {id, block}: where the next openReader starts (FEED-06)
 function openFromHome(d, block) {
   OPEN_AT = Number.isInteger(block) ? { id: d.id, block } : null;
   history.pushState({ depth: depth() + 1 }, '', '#/reading/list');
   SCROLL['#/reading/list'] = 0;
   go('#/read/' + encodeURIComponent(d.id));
+  history.replaceState({ ...history.state, passing: true }, '', location.hash);
 }
 
 /* LIST-01 … LIST-05 the desk */
@@ -2097,7 +2100,7 @@ function hideReflect() {
   R.atReflect = false; $('reflect').hidden = true; $('rbar').style.visibility = '';
 }
 function leaveReflect(dir) {
-  if (dir > 0) { hideReflect(); goUp(); return; }
+  if (dir > 0) { hideReflect(); leaveFinished(); return; }
   if (paged()) hideReflect(); else stage.scrollTop = Math.max(0, stage.scrollTop - stage.clientHeight * 0.8);
 }
 /* the note editor without the highlight: a title, the text and the pen (NOTE-01's, as on the Kobo) */
@@ -3562,14 +3565,14 @@ function openMenu() {
     closeSheets();
     R.finished = true; R.dirty = true; sendProgress(false);
     outbox.add({ op: 'event', data: { type: 'finish', article: R.id, ts: iso(), data: { manual: true } } }); outbox.flush();
-    if (!showReflect()) goUp();                        // END-01: it leads to the page after the last page
+    if (!showReflect()) leaveFinished();               // END-01: it leads to the page after the last page
     else if (!paged()) flow.querySelector(':scope > .reflect').scrollIntoView();
   }));
   box.append(menuRow('Archive', 'remove from the queue', () => {
     closeSheets();
     const entry = DOCS.find(x => x.id === R.id);
     if (entry) archive(entry); else { outbox.add({ op: 'archive', data: { article: R.id, archived: true } }); outbox.flush(); }
-    goUp();
+    leaveFinished();
   }));
   openSheet(box);
 }
@@ -4686,6 +4689,23 @@ function goUp() {
   if (depth() > 0) history.back();
   else if (up) { history.replaceState({ depth: 0 }, '', up); route(); }
 }
+/* leaving a finished (or archived) document: one opened from a home screen
+   passed through Everything on the way in; skip it and land on the reading
+   list's desk, as the Kobo does (END-01) */
+let LAND_ON = null;                  // where the pending history.go lands
+function leaveFinished() {
+  const st = history.state || {};
+  if (!st.passing || depth() < 2) return goUp();
+  LAND_ON = '#/reading';
+  history.go(-2);
+}
+function popped() {
+  if (LAND_ON) {
+    const to = LAND_ON; LAND_ON = null;
+    if (location.hash !== to) history.replaceState({ depth: depth() }, '', to);
+  }
+  route();
+}
 const PAGES = { today: 'pToday', desk: 'pDesk', groups: 'pGroups', list: 'pList', drop: 'pDrop', note: 'pNote', stats: 'pStats' };
 function renderShell() {
   const r = parseRoute(location.hash);
@@ -4721,7 +4741,9 @@ $('tabToday').addEventListener('click', () => home('#/'));
 $('tabReading').addEventListener('click', () => home('#/reading'));
 $('tabNote').addEventListener('click', () => home('#/note'));
 $('tabStats').addEventListener('click', () => home('#/stats'));
-window.addEventListener('popstate', route);
+// the builder (DEV-13): its own page, inside the app's scope so an installed app stays in it
+$('tabClaude').addEventListener('click', () => { location.href = '/read/claude'; });
+window.addEventListener('popstate', popped);
 window.addEventListener('hashchange', () => { if (location.hash !== routed) route(); });
 window.addEventListener('resize', debounce(() => { if (!R && parseRoute(location.hash).name === 'desk') renderDesk(); }, 200));
 
