@@ -209,7 +209,8 @@ def extract_page(raw, url):
         tag.decompose()
     candidates = soup.find_all(['article', 'main']) + soup.select('[role=main]') + ([soup.body] if soup.body else [])
     best = max(candidates, key=lambda n: len(n.get_text(' ', strip=True)), default=soup)
-    html = sanitize_article_html(f'<html><body>{best}</body></html>')
+    from newsletter_cta import strip_ctas
+    html = strip_ctas(sanitize_article_html(f'<html><body>{best}</body></html>'))
     return title[:300], html
 
 

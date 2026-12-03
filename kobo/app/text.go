@@ -61,7 +61,7 @@ func mustFace(ttf []byte, sizePx float64) Face {
 	}
 	m := face.Metrics()
 	return Face{
-		F:    face,
+		F:    newGlyphFace(f, face),
 		Line: (m.Height + m.Height/6).Ceil(),
 		Asc:  m.Ascent.Ceil(),
 	}

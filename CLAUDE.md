@@ -175,6 +175,22 @@ commit or push yourself.
 - **Fix**: `ytdlp_network_args()` in `worker.py` now applies the browser-spoofing headers to non-YouTube sites only; YouTube gets yt-dlp's own defaults. The Dockerfile installs yt-dlp in a separate `CACHE_BUST` layer that CI invalidates on every build, and `docker-build.yml` rebuilds weekly (Mon 04:00 UTC) so a fresh yt-dlp deploys without a code push.
 - **If it breaks again**: check the worker log for the yt-dlp error (warnings are no longer suppressed). Then, without a rebuild, set `YTDLP_EXTRACTOR_ARGS` in `.env` (e.g. `youtube:player_client=tv,web_safari`) and restart, or supply cookies via `YTDLP_COOKIES_FILE`. A failed YouTube download already retries once with `youtube:player_client=tv` automatically.
 
+### Boxes instead of hyphens on the Kobo ("century□old")
+- **Cause**: web text (Substack especially) uses U+2011 NON-BREAKING HYPHEN, and
+  Literata has no glyph for it; nor for U+202F, the word joiners, and Atkinson
+  lacks a few more (ō, →, ‐). Go's font drawer prints a missing glyph as a box.
+- **Fix**: every face the Kobo app makes is wrapped by `glyphFace`
+  (`kobo/app/glyphs.go`): a missing character is drawn as the nearest one the
+  font has, and zero-width characters (and the soft hyphen) as nothing. The
+  stored text is untouched, so offsets and anchors do not move. A new missing
+  character goes in `glyphFallbacks`.
+
+### Substack "Thanks for reading X! Subscribe…" / "Share" in articles
+- `newsletter_cta.strip_ctas()` removes them when an article is saved
+  (`Database.add_article`, `pkm.ingest.extract_page`), never from a stored
+  article (paragraph numbers address annotations). It removes an element only
+  when its whole text is a known prompt, or it is Substack's widget markup.
+
 ### Audio file not found (404)
 - **Cause**: File may have been cleaned up after CLEANUP_DAYS (default 30)
 - **Check**: Look at the `items` table to see if the file was deleted

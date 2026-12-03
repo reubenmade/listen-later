@@ -308,6 +308,8 @@ class Database:
 
     def add_article(self, title: str, html: str, ttl_days: int = 7, source_url: str = None, status: str = 'ready') -> Dict[str, Any]:
         """Add a new article with temporary HTML content"""
+        from newsletter_cta import strip_ctas
+        html = strip_ctas(html)
         conn = self.get_connection()
         cursor = conn.cursor()
 
