@@ -79,8 +79,25 @@ SCHEMA = {
         'connections': {'type': 'array', 'items': {'type': 'string'},
                         'description': 'Up to three links from this day\'s reading to their earlier reading or threads '
                                        '(named), one sentence each. Empty if nothing real connects.'},
+        'next': {'type': 'array', 'description': 'One or two things to do next, best first. Never more than two.',
+                 'items': {
+                     'type': 'object',
+                     'properties': {
+                         'kind': {'type': 'string', 'enum': ['read', 'revisit', 'research', 'think'],
+                                  'description': 'read: a document from the library list (D number); revisit: an '
+                                                 'earlier highlight (H number) or a document they already read (D '
+                                                 'number); research: something to look into that is not in the '
+                                                 'library; think: a question or idea to work through, in writing.'},
+                         'doc': {'type': 'integer', 'description': 'The D number, or 0.'},
+                         'highlight': {'type': 'integer', 'description': 'The H number, or 0.'},
+                         'what': {'type': 'string', 'description': 'For research or think: what, in at most 15 '
+                                                                   'words. Empty for read and revisit.'},
+                         'why': {'type': 'string', 'description': 'One sentence, at most 30 words, tied to what they '
+                                                                  'marked yesterday.'},
+                     },
+                     'required': ['kind', 'doc', 'highlight', 'what', 'why'], 'additionalProperties': False}},
     },
-    'required': ['headline', 'themes', 'insights', 'questions', 'connections'],
+    'required': ['headline', 'themes', 'insights', 'questions', 'connections', 'next'],
     'additionalProperties': False,
 }
 
@@ -104,6 +121,12 @@ on {day}; their highlights and notes are the strongest signal of what mattered t
 ## Their reading threads, for connections (name: documents)
 {threads}
 
+## Library documents they could read or go back to (D number | title | progress | summary)
+{library}
+
+## Earlier highlights and notes, from before yesterday (H number | document | passage | their note)
+{earlier}
+
 ## What to write
 Find the themes that actually run through these highlights and notes, across documents \
 where they do; one document can be a theme of its own. Write in plain, direct prose, second \
@@ -111,7 +134,9 @@ person ("you highlighted ..."), no praise, no motivational tone, no headings ins
 Insights are the ideas worth keeping, as sharp claims, drawn from what they marked rather \
 than from the documents' general reputation. Questions are ones this reader would want to \
 think about, given what they marked. Do not invent highlights, quotes or documents. If \
-there is little to go on, say less: fewer themes, fewer insights."""
+there is little to go on, say less: fewer themes, fewer insights.
+
+next: one or two suggestions for what to do with yesterday's reading, the strongest first. The best is usually specific and builds on what they marked: an unread document from the list that takes a highlighted idea further or argues against it; an earlier highlight that yesterday's reading changes the meaning of; something to look up that a highlight left open; a question to think through and write about. Prefer the library over research when something in it fits well. Use only D and H numbers from the lists above; never invent a document. Never suggest the brief itself or something they finished yesterday."""
 
 
 # ------------------------------------------------------------------ time
@@ -269,6 +294,98 @@ def _mark(a):
                               + (ctx.get('after') or '')[:300]), 900) if ctx else None}
 
 
+MAX_CANDIDATE_DOCS = 60
+MAX_EARLIER = 40
+
+
+def candidates(day, read_ids):
+    """What the brief may point to: library documents (the curator's picks
+    and those in progress first) and earlier highlights (those with a note
+    first, then the newest), each list in the order the model sees it."""
+    with store.read() as cur:
+        briefs = brief_ids(cur)
+        have = {r[1] for r in cur.execute('PRAGMA table_info(articles)').fetchall()}
+        rows = cur.execute(f'''SELECT id, title, {'created_at' if 'created_at' in have else "'' AS created_at"}
+                               FROM articles WHERE COALESCE(archived, 0) = 0
+                               AND (status IS NULL OR status = 'ready')''').fetchall()
+        prog = {r['article_id']: dict(r) for r in cur.execute('SELECT article_id, pct, finished FROM kobo_progress')}
+        try:
+            picks = [r['article_id'] for r in cur.execute('SELECT article_id FROM agent_suggestions ORDER BY rank')]
+        except Exception:
+            picks = []
+        cat = {}
+        try:
+            for r in cur.execute('SELECT article_id, data FROM doc_enrichment WHERE data IS NOT NULL').fetchall():
+                cat[r['article_id']] = store.loads(r['data'], {}) or {}
+        except Exception:
+            pass
+        hl = cur.execute('''SELECT id, article_id, data, created_at FROM kobo_annotations
+                            WHERE kind = 'highlight' AND deleted = 0 AND (author IS NULL OR author = 'user')''').fetchall()
+    titles = {r['id']: r['title'] for r in rows}
+    docs = []
+    for r in rows:
+        if r['id'] in briefs:
+            continue
+        p = prog.get(r['id']) or {}
+        if p.get('finished') and r['id'] in read_ids:
+            continue                                   # finished yesterday: nothing to suggest
+        pct = float(p.get('pct') or 0)
+        c = cat.get(r['id']) or {}
+        progress = 'finished' if p.get('finished') else (f'{round(pct * 100)}% read' if pct else 'unread')
+        rank = (0 if r['id'] in picks else 1, 0 if 0 < pct < 1 and not p.get('finished') else 1,
+                picks.index(r['id']) if r['id'] in picks else 0)
+        docs.append((rank, str(r['created_at'] or ''), {'id': r['id'], 'title': r['title'] or 'Untitled', 'progress': progress,
+                            'summary': c.get('summary') or ', '.join((c.get('topics') or [])[:5])}))
+    docs.sort(key=lambda t: t[1], reverse=True)                  # newest first, then (stable) by rank
+    docs = [d for _, _, d in sorted(docs, key=lambda t: t[0])][:MAX_CANDIDATE_DOCS]
+    earlier = []
+    for r in hl:
+        if r['article_id'] in briefs or r['article_id'] not in titles:
+            continue
+        d = store.loads(r['data'], {}) or {}
+        when = _local_date(d.get('created_at') or r['created_at'])
+        if not when or when >= day or not d.get('text'):
+            continue
+        note = d.get('note')
+        note = (note.get('text') if isinstance(note, dict) else note) or ''
+        earlier.append({'id': r['id'], 'article_id': r['article_id'], 'title': titles[r['article_id']],
+                        'text': d['text'], 'note': note.strip() if isinstance(note, str) else '', 'day': when})
+    earlier.sort(key=lambda h: h['day'], reverse=True)
+    earlier.sort(key=lambda h: not h['note'])                     # those with a note first, newest first
+    return {'docs': docs, 'highlights': earlier[:MAX_EARLIER]}
+
+
+LABELS = {'read': 'Read', 'revisit': 'Revisit', 'research': 'Look into', 'think': 'Think about'}
+
+
+def suggestions(facts, out):
+    """The model's "next", checked against the lists it was given: at most
+    two, each {kind, label, title, why, article_id?, quote?}."""
+    cand = facts.get('candidates') or {'docs': [], 'highlights': []}
+    res = []
+    for n in (out or {}).get('next') or []:
+        kind = n.get('kind')
+        if kind not in LABELS:
+            continue
+        item = {'kind': kind, 'label': LABELS[kind], 'why': _clip(n.get('why'), 300)}
+        h = n.get('highlight') or 0
+        d = n.get('doc') or 0
+        if kind == 'revisit' and 1 <= h <= len(cand['highlights']):
+            hh = cand['highlights'][h - 1]
+            item.update(title=hh['title'], quote=_clip(hh['text'], 400), article_id=hh['article_id'])
+        elif kind in ('read', 'revisit') and 1 <= d <= len(cand['docs']):
+            dd = cand['docs'][d - 1]
+            item.update(title=dd['title'], article_id=dd['id'])
+        elif kind in ('research', 'think') and _clip(n.get('what'), 160):
+            item['title'] = _clip(n.get('what'), 160)
+        else:
+            continue                                 # a number it was never given, or nothing named
+        res.append(item)
+        if len(res) == 2:
+            break
+    return res
+
+
 def worth_a_brief(facts):
     return facts['seconds'] >= MIN_SECONDS or facts['marks'] > 0 or bool(facts['brief_notes'])
 
@@ -328,9 +445,16 @@ def _prompt(facts):
     except Exception:
         threads = ''
     day = date.fromisoformat(facts['day']).strftime('%A %-d %B %Y')
+    cand = facts.get('candidates') or {'docs': [], 'highlights': []}
+    library = '\n'.join(f"D{i} | {_clip(c['title'], 90)} | {c['progress']} | {_clip(c['summary'], 220)}"
+                        for i, c in enumerate(cand['docs'], 1))
+    earlier = '\n'.join(f"H{i} | {_clip(h['title'], 60)} | \"{_clip(h['text'], 260)}\""
+                        + (f" | \"{_clip(h['note'], 200)}\"" if h['note'] else '')
+                        for i, h in enumerate(cand['highlights'], 1))
     return PROMPT.format(day=day, reading='\n'.join(lines) or 'No reading sessions recorded.',
                          marks='\n'.join(marks) or 'None.', reflections='\n'.join(refl) or 'None.',
-                         brief_notes='\n'.join(bn) or 'None.', threads=threads or 'None yet.')
+                         brief_notes='\n'.join(bn) or 'None.', threads=threads or 'None yet.',
+                         library=library or 'None.', earlier=earlier or 'None.')
 
 
 def configured():
@@ -390,6 +514,15 @@ def render(facts, out=None):
         if out.get('questions'):
             md += ['## Questions to sit with', '']
             md += [f'- {_md_inline(q)}' for q in out['questions']] + ['']
+        nxt = suggestions(facts, out)
+        if nxt:
+            md += ['## Next', '']
+            for n in nxt:
+                md += [f'**{n["label"]}:** {_md_inline(n["title"])}', '']
+                if n.get('quote'):
+                    md += [f'> {_md_inline(n["quote"])}', '']
+                if n.get('why'):
+                    md += [_md_inline(n['why']), '']
         if out.get('connections'):
             md += ['## Connections', '']
             md += [f'- {_md_inline(c)}' for c in out['connections']] + ['']
@@ -510,6 +643,7 @@ def make(day, force=False, now=None, ask=None):
         out, model, err = None, None, None
         ask = ask or (_ask if configured() else None)
         if ask:
+            facts['candidates'] = candidates(day, {d['id'] for d in facts['documents']})
             try:
                 out, model = ask(_prompt(facts))
             except Exception as e:
@@ -560,6 +694,11 @@ def _card_reason(facts, out):
         bits.append(f'{len(out["themes"])} theme' + ('s' if len(out['themes']) != 1 else ''))
     line = ', '.join(bits)
     text = f'{head}\n{line}' if head else line
+    nxt = suggestions(facts, out)
+    if nxt:
+        more = f'\nNext: {nxt[0]["label"].lower()} {_clip(nxt[0]["title"], 80)}'
+        if len(text) + len(more) <= 200:
+            text += more
     return text[:200]
 
 

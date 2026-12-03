@@ -1883,7 +1883,11 @@ It holds a line of totals ("45 min
 of reading, 3 sittings, 2 documents, 6 passages marked"), a one-sentence
 headline, then "Themes" (two to four, each a short paragraph across
 documents), "Worth keeping" (three to five claims), "Questions to sit
-with", "Connections" to earlier threads (when there are any), "What you
+with", "Next" (one or two suggestions, each "Read: <title>", "Revisit:
+<title>" with the earlier highlight quoted, "Look into: <what>" or "Think
+about: <what>", then a sentence on why; a document or highlight named here
+is always one in the library), "Connections" to earlier threads (when there
+are any), "What you
 read" (each document with its minutes, pages, how far through or
 "finished", and the rating left on its last page, END-01), "What you
 highlighted" (per document: each passage as a quote with the owner's typed
@@ -1893,7 +1897,8 @@ Its title is "Reading brief: <Weekday> <d> <Month>", it is sent by the
 curator with the note "Yesterday's reading, gathered. Write on it to keep
 it.", and a `document` card titled "Yesterday's reading" (FEED-06, key
 `reading-brief`, priority 70) points to it, its reason the headline and
-"<minutes>, <n> highlights, <n> themes". Each morning's card replaces the
+"<minutes>, <n> highlights, <n> themes", and "Next: <first suggestion>"
+when it fits in the reason's 200 characters. Each morning's card replaces the
 last; the card leaves Today when the brief expires.
 
 The brief expires at midnight at the end of the day after it was made (two

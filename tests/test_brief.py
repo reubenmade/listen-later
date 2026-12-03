@@ -61,7 +61,7 @@ FAKE = {'headline': 'You spent the day with rivers and what they wear away.',
         'themes': [{'name': 'Slow erosion', 'body': 'You highlighted how valleys are carved slowly.'},
                    {'name': 'Waiting', 'body': 'The sea appears as patience.'}],
         'insights': ['Slowness is a kind of force.'], 'questions': ['What in your work is a river?'],
-        'connections': []}
+        'connections': [], 'next': []}
 
 
 def test_a_day_of_reading_becomes_a_document_and_a_card(app_module, client, device_headers):
@@ -183,3 +183,39 @@ def test_routes(app_module, client, device_headers):
     assert r.status_code == 400
     r = client.post('/api/kobo/brief/run?day=1999-01-01', headers=device_headers).get_json()
     assert r['made'] is False
+
+
+def test_it_suggests_one_or_two_things_from_the_library_and_earlier_highlights(app_module, client, device_headers):
+    import re
+    owner = principals.owner()
+    day = '2001-05-06'
+    read = _reading(owner, 'Tributaries')
+    unread = _reading(owner, 'Watersheds unread')
+    old = _reading(owner, 'Floodplains')
+    _read(client, device_headers, old, '2001-04-01', highlight='The sea waits', note='patience again')
+    _read(client, device_headers, read, day, highlight='Rivers carve their valleys')
+    prompts = []
+
+    def ask(p):
+        prompts.append(p)
+        dn = int(re.search(r'^D(\d+) \| Watersheds unread', p, re.M).group(1))
+        hn = int(re.search(r'^H(\d+) \| Floodplains.*patience again', p, re.M).group(1))
+        nxt = [{'kind': 'read', 'doc': dn, 'highlight': 0, 'what': '', 'why': 'It takes the valley idea further.'},
+               {'kind': 'revisit', 'doc': 0, 'highlight': hn, 'what': '', 'why': 'Yesterday reframes it.'},
+               {'kind': 'think', 'doc': 0, 'highlight': 0, 'what': 'a third one', 'why': 'dropped: only two'}]
+        return dict(FAKE, next=nxt), 'm'
+    res = brief.make(day, force=True, ask=ask)
+    assert res['made'], res
+    assert 'Reading brief:' not in prompts[0].split('## Library documents')[1].split('## Earlier')[0]
+    text = documents.text(owner, res['article_id'])['text']
+    nxt = text.split('## Next')[1].split('## What you read')[0]
+    assert 'Read: Watersheds unread' in nxt and 'It takes the valley idea further.' in nxt
+    assert 'Revisit: Floodplains' in nxt and 'The sea waits' in nxt
+    assert 'a third one' not in nxt
+    card = next(c for c in cards.feed() if c['key'] == brief.CARD_KEY)
+    assert 'Next: read Watersheds unread' in card['body']['reason']
+    assert unread in [d['id'] for d in brief.candidates(day, set())['docs']]
+
+    # numbers it was never given are dropped, not trusted
+    bad = dict(FAKE, next=[{'kind': 'read', 'doc': 9999, 'highlight': 0, 'what': '', 'why': 'x'}])
+    assert brief.suggestions({'candidates': {'docs': [], 'highlights': []}}, bad) == []
