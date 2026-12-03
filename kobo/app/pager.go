@@ -30,6 +30,7 @@ const (
 	LvlPrune                       // the curator's drop proposals, to answer one by one
 	LvlIndex                       // pages of the document list
 	LvlArticle                     // one article's pages (leaf)
+	LvlStats                       // reading stats (stats.go), from the band on Today
 )
 
 type Level struct {
@@ -190,6 +191,7 @@ func (p *Pager) endSession(a *App) {
 		"local_day": s.start.Format("2006-01-02"), "started": s.start.UTC().Format(time.RFC3339),
 		"block_from": blockLo, "block_to": blockHi,
 	})
+	habitSitting(s.start.Format("2006-01-02"), secs, words) // the Today band moves now, not at the next sync
 	log.Printf("pager: session %q %ds, %d pages, %d words", s.art.def.Title, secs, pages, words)
 }
 
@@ -585,6 +587,9 @@ func (p *Pager) count(l *Level) int {
 	case LvlArticle:
 		return len(l.Art.pages)
 	}
+	if l.Kind == LvlStats {
+		return statsPages
+	}
 	return 1
 }
 
@@ -599,6 +604,8 @@ func ident(l *Level) string {
 		return "index"
 	case LvlArticle:
 		return "article:" + l.Art.def.ID
+	case LvlStats:
+		return "stats"
 	}
 	return "categories"
 }
@@ -636,6 +643,9 @@ func (p *Pager) Render(a *App) {
 	case LvlIndex:
 		DrawStatusBar(a)
 		p.hits = RenderIndexPage(a, t.Idx, contentRect(a).Inset(8))
+	case LvlStats:
+		DrawStatusBar(a)
+		p.coverHits = RenderStats(a, p, t.Idx, contentRect(a))
 	case LvlArticle:
 		if p.reflect != nil {
 			DrawStatusBar(a)
@@ -669,6 +679,8 @@ func (p *Pager) drawChrome(a *App) {
 			crumb = append(crumb, modeTitle(l.Mode))
 		case LvlPrune:
 			crumb = append(crumb, "Review to drop")
+		case LvlStats:
+			crumb = append(crumb, "Your reading")
 		case LvlIndex:
 			if libFilter.Group != "" {
 				crumb = append(crumb, libFilter.Key)
@@ -779,7 +791,7 @@ func (p *Pager) lateral(a *App, dir int) {
 	}
 	if next == t.Idx {
 		// "back" on the first page of a list leaves the list
-		if dir < 0 && (t.Kind == LvlGroups || t.Kind == LvlPrune || t.Kind == LvlIndex) {
+		if dir < 0 && (t.Kind == LvlGroups || t.Kind == LvlPrune || t.Kind == LvlIndex || t.Kind == LvlStats) {
 			p.ascend(a)
 		}
 		// on from the last page of a document: the page after the last page
@@ -947,7 +959,7 @@ func (p *Pager) Touch(a *App, t Touch) {
 	}
 
 	// the back button in a list's header
-	if k := top.Kind; (k == LvlGroups || k == LvlPrune || k == LvlIndex) &&
+	if k := top.Kind; (k == LvlGroups || k == LvlPrune || k == LvlIndex || k == LvlStats) &&
 		t.Kind == TouchUp && image.Pt(t.X, t.Y).In(queueBack) {
 		p.ascend(a)
 		return
@@ -967,7 +979,7 @@ func (p *Pager) Touch(a *App, t Touch) {
 				}
 			}
 		}
-	case LvlGroups, LvlPrune:
+	case LvlGroups, LvlPrune, LvlStats:
 		if t.Kind == TouchUp {
 			for _, h := range p.coverHits {
 				if image.Pt(t.X, t.Y).In(h.R) {

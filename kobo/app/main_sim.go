@@ -51,6 +51,7 @@ func main() {
 	}
 	if os.Getenv("KOBO_LIBRARY") == "" {
 		simFeed()
+		habit = simHabit(time.Now()) // STAT-01: the reading band and the Stats screen
 	}
 	if os.Getenv("KOBO_LIBRARY") == "" && len(articles) > 0 && len(articles[0].Paras) > 2 {
 		// a note reference, as the server pairs them: the sixth word of the
@@ -190,6 +191,63 @@ func main() {
 	d.Snap("summary-wrapped")
 	if pg.top().Idx != 0 || pg.dash.page != 0 {
 		log.Printf("sim: FAIL wrapping round did not land on Today's first page")
+	}
+	// ---- reading stats (STAT-01 … STAT-04): the band on Today opens them
+	if len(pg.dash.hits) == 0 || pg.dash.hits[0].Card != "" {
+		log.Printf("sim: FAIL the reading band is not the first thing on Today")
+	} else {
+		x, y := mid(pg.dash.hits[0].R)
+		tap(x, y)
+		if pg.top().Kind != LvlStats {
+			log.Printf("sim: FAIL tapping the reading band did not open the stats")
+		}
+		d.Snap("stats")
+		press(nextBtn)
+		d.Snap("stats-p2")
+		if pg.top().Idx != 1 {
+			log.Printf("sim: FAIL next on the stats did not go to its second page")
+		}
+		press(prevBtn)
+		goal := currentHabit(time.Now()).Goal
+		if len(pg.coverHits) >= 2 {
+			x, y := mid(pg.coverHits[1].R) // the goal's +
+			tap(x, y)
+			if g := currentHabit(time.Now()).Goal; g != goal+5 {
+				log.Printf("sim: FAIL + on the goal went from %d to %d", goal, g)
+			}
+			x, y = mid(pg.coverHits[0].R)
+			tap(x, y)
+			if g := currentHabit(time.Now()).Goal; g != goal {
+				log.Printf("sim: FAIL - on the goal went back to %d, not %d", g, goal)
+			}
+		} else {
+			log.Printf("sim: FAIL the stats screen has no goal buttons")
+		}
+		// a sitting that ends here moves the numbers before any sync
+		before := currentHabit(time.Now())
+		habitSitting(time.Now().Format("2006-01-02"), 9*60, 2100)
+		after := currentHabit(time.Now())
+		if after.Today.Minutes != before.Today.Minutes+9 || !after.Today.GoalMet || !after.TodayCounts || after.Streak < before.Streak {
+			log.Printf("sim: FAIL a local sitting did not reach today: %+v -> %+v", before.Today, after.Today)
+		}
+		a.Render(RefreshFull)
+		d.Snap("stats-goal-done")
+		press(prevBtn) // back on the only page leaves it
+		if pg.top().Kind != LvlCategories {
+			log.Printf("sim: FAIL back did not leave the stats")
+		}
+		d.Snap("summary-goal-done")
+		saved, savedLocal := habit, habitLocal
+		habit, habitLocal = nil, nil
+		a.Render(RefreshFull)
+		d.Snap("summary-stats-empty")
+		x, y = mid(pg.dash.hits[0].R)
+		tap(x, y)
+		d.Snap("stats-empty")
+		press(prevBtn)
+		habit, habitLocal = saved, savedLocal
+		pg.dash.page = 0
+		a.Render(RefreshFull)
 	}
 	// a quiet day: two cards, one page, nothing about more
 	full := feed

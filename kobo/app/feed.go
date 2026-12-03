@@ -194,7 +194,7 @@ type cardSize struct{ full, half int }
 //     next few cards (feedReach) that does fit is brought up to fill the gap.
 //   - A card never breaks across pages; one taller than a whole page starts
 //     a page of its own and is cut at the bottom.
-func (d *Dashboard) layout(a *App, top, bottom int) [][]feedRow {
+func (d *Dashboard) layout(a *App, first, top, bottom int) [][]feedRow {
 	if d.scratch == nil || d.scratch.Bounds().Dx() != a.W || d.scratch.Bounds().Dy() != a.H {
 		d.scratch = image.NewRGBA(image.Rect(0, 0, a.W, a.H))
 	}
@@ -217,7 +217,7 @@ func (d *Dashboard) layout(a *App, top, bottom int) [][]feedRow {
 	}
 	var pages [][]feedRow
 	var cur []feedRow
-	y := top
+	y := first // the first page starts below the reading band
 	for len(rest) > 0 {
 		var row feedRow
 		var used []int
@@ -228,7 +228,7 @@ func (d *Dashboard) layout(a *App, top, bottom int) [][]feedRow {
 			for _, i := range rest {
 				need += sz[i].full + feedGap
 			}
-			if top+need <= bottom {
+			if y+need <= bottom {
 				for _, i := range rest {
 					cur = append(cur, feedRow{Full: i, H: sz[i].full})
 				}
@@ -337,10 +337,19 @@ func (d *Dashboard) Render(a *App) {
 	d.hits = nil
 	end := contentRect(a).Max.Y - 10
 	bottom := end - Small.Line - 20 // room for the line naming the next page
-	pages := d.layout(a, y, bottom)
+	first := y + bandH + feedGap  // the reading band heads the first page (STAT-01)
+	pages := d.layout(a, first, y, bottom)
 	d.laid = pages
 	d.pages = max(len(pages), 1)
 	d.page = clamp(d.page, 0, d.pages-1)
+	if d.page == 0 {
+		band := drawHabitBand(c, feedM, a.W-feedM, y, time.Now())
+		if d.pager != nil && !d.asleep {
+			d.hits = append(d.hits, cardHit{R: band, Act: func() { d.pager.push(a, Level{Kind: LvlStats}) }})
+		}
+		y = first
+		HLine(c, feedM, a.W-feedM, y-feedGap/2, 1, 190)
+	}
 	if len(pages) == 0 {
 		DrawStringTop(c, Body, "Nothing from your agents right now.", feedM, y+10, 60)
 		DrawStringTop(c, Small, "Cards they send appear here after a sync.", feedM, y+10+Body.Line+4, 60)

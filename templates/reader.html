@@ -212,6 +212,48 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 .row .t .bar { margin-top: 6px; }
 .row .n { flex: none; color: var(--ink2); font-variant-numeric: tabular-nums; text-align: right; font-size: 14px; }
 .row small { color: var(--ink3); font-size: 12.5px; }
+/* reading habit (STAT-01 … STAT-04): ring, streak, yesterday, week, five weeks, bests */
+.hband { display: flex; align-items: center; gap: 16px; padding: 12px 0 14px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.hband .ring { flex: none; }
+.hband .hcol { min-width: 0; }
+.hband .hcol .lab, .hab .lab { font-size: 11.5px; letter-spacing: .12em; color: var(--ink3); text-transform: uppercase; }
+.hband .hcol b { font: 700 26px/1.1 var(--serif); }
+.hband .hcol small { display: block; font-size: 13px; color: var(--ink2); }
+.hband .hwk { margin-left: auto; flex: none; }
+.hband .nudge, .hab .nudge { font-style: italic; color: var(--ink); }
+.hband-wrap .nudge { font-size: 15px; padding: 8px 0 2px; font-style: italic; }
+.hband .hy { margin-left: 14px; }
+@media (max-width: 600px) { .hband .hwk { display: none; } }
+@media (max-width: 360px) { .hband .hy { display: none; } }
+.ring text { fill: var(--ink); font-family: var(--ui); }
+.ring .trk { stroke: var(--line); } .ring .arc { stroke: var(--ink); }
+.hab .hero { display: flex; gap: 22px; align-items: center; flex-wrap: wrap; }
+.hab .big { font: 700 56px/1 var(--serif); }
+.hab .goal { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 14px; color: var(--ink2); }
+.hab .goal button { width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: 20px; }
+.hab .goal b { min-width: 64px; text-align: center; color: var(--ink); font-size: 17px; }
+.hab .y3 { display: flex; gap: 22px; flex-wrap: wrap; margin-top: 6px; }
+.hab .y3 b { font: 700 30px/1.1 var(--serif); margin-right: 6px; }
+.hab .y3 span { color: var(--ink2); }
+.hab .wk { width: 100%; height: auto; display: block; margin-top: 8px; }
+.wk .bar0 { fill: var(--ink); } .wk .bar1 { stroke: var(--ink); stroke-width: 1.5; }
+.wk .base { stroke: var(--ink); } .wk .gl { stroke: var(--ink2); stroke-dasharray: 5 5; }
+.wk text { fill: var(--ink2); font: 12px var(--ui); } .wk text.on { fill: var(--ink); font-weight: 700; }
+.wk .today { fill: none; stroke: var(--ink); stroke-width: 2; }
+.hab .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 8px; }
+.hab .cal div { aspect-ratio: 1.6; border: 1px solid var(--line); border-radius: 6px; position: relative; font-size: 11px; color: var(--ink3); padding: 3px 5px; }
+.hab .cal div b { position: absolute; right: 6px; bottom: 3px; font-size: 14px; color: var(--ink); }
+.hab .cal .g2 { background: var(--ink); border-color: var(--ink); color: var(--bg); } .hab .cal .g2 b { color: var(--bg); }
+.hab .cal .g1 { background: repeating-linear-gradient(135deg, var(--ink2) 0 2px, transparent 2px 7px); border-color: var(--ink2); }
+.hab .cal .g1 b, .hab .cal .g1 span { background: var(--surface); padding: 0 2px; border-radius: 3px; }
+.hab .cal .fut { opacity: .45; } .hab .cal .tod { outline: 2px solid var(--ink); outline-offset: 2px; }
+.hab .cal .hd { border: 0; aspect-ratio: auto; text-align: center; }
+.hab .bests { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; margin-top: 8px; }
+.hab .bests b { display: block; font: 700 24px/1.2 var(--serif); }
+.hab .bests small { color: var(--ink3); font-size: 12.5px; }
+.hab .new { display: inline-block; background: var(--ink); color: var(--bg); font-size: 10.5px; letter-spacing: .12em; padding: 1px 6px; border-radius: 4px; margin-left: 6px; vertical-align: 4px; }
+.hab .ms { display: flex; align-items: center; gap: 12px; margin-top: 8px; font-size: 13px; color: var(--ink2); }
+.hab .ms .bar { flex: 1; height: 8px; } .hab .ms .bar i { display: block; height: 100%; background: var(--ink); }
 
 /* ── reader ─────────────────────────────────────────────────────────── */
 #vReader { padding-top: var(--st); }
@@ -4020,20 +4062,159 @@ function paperKey(e) {
   return true;
 }
 
+/* reading habit (FEATURES.md STAT-01 … STAT-04): the numbers come from the
+   server (`habit` on /api/kobo/stats, pkm/reading.py); the daily goal is a
+   `goal` event, newest from any client wins. */
+const MILESTONES = [10e3, 25e3, 50e3, 100e3, 250e3, 500e3, 750e3, 1e6, 1.5e6, 2e6, 3e6, 5e6, 7.5e6, 1e7];
+const n0 = n => Math.round(n || 0).toLocaleString('en-GB');
+const hmin = m => m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m / 60} h`;
+const plur = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+function habitNow() {
+  const H = STATS && STATS.habit;
+  if (!H) return null;
+  const v = { H, goal: H.goal_minutes || 20, smin: H.streak_minutes || 5, today: H.today, y: H.yesterday, week: H.week || [] };
+  v.todayCounts = v.today.seconds >= v.smin * 60;
+  v.streak = H.streak.before_today + (v.todayCounts ? 1 : 0);
+  v.best = Math.max(H.streak.best || 0, v.streak);
+  v.goalMet = v.today.seconds >= v.goal * 60;
+  v.weekGoal = v.week.filter(d => d.seconds >= v.goal * 60).length;
+  v.empty = !H.lifetime || !H.lifetime.sessions;
+  const ms = H.lifetime ? MILESTONES.find(m => m > H.lifetime.words) : 0;
+  v.next = ms; v.prev = H.lifetime ? Math.max(0, ...MILESTONES.filter(m => m <= H.lifetime.words)) : 0;
+  return v;
+}
+function habitNudge(v) {
+  const H = v.H, need = m => plur(Math.max(m, 1), 'minute');
+  if (v.empty) return `Read for ${need(v.smin)} to start a streak.`;
+  if (H.bests && H.bests.day && H.bests.day.new && H.bests.day.date === v.y.date) return 'Yesterday was your longest day of reading yet.';
+  if (v.goalMet) return v.weekGoal > 1 ? `Goal done. ${v.weekGoal} days at goal this week.` : 'Goal done for today.';
+  if (!v.todayCounts && v.streak > 0) return `Read ${need(v.smin - v.today.minutes)} today to keep your ${v.streak}-day streak.`;
+  if (v.next && v.next - H.lifetime.words <= Math.max(v.y.words, 2000)) return `${n0(v.next - H.lifetime.words)} words to ${n0(v.next)} read.`;
+  if (v.todayCounts) return `${need(v.goal - v.today.minutes)} to today's goal.`;
+  return `${need(v.smin)} today starts a new streak.`;
+}
+const SVGNS = 'http://www.w3.org/2000/svg';
+function sv(tag, attrs, ...kids) { const e = document.createElementNS(SVGNS, tag); for (const k in attrs || {}) if (attrs[k] !== undefined) e.setAttribute(k, attrs[k]); for (const c of kids) e.append(c); return e; }
+function ringSvg(mins, goal, size, big) {
+  const r = size / 2 - size * 0.07, w = size * 0.1, C = 2 * Math.PI * r, f = Math.min(1, mins / Math.max(goal, 1));
+  const g = sv('svg', { class: 'ring', width: size, height: size, viewBox: `0 0 ${size} ${size}`, role: 'img', 'aria-label': `${mins} of ${goal} minutes today` });
+  g.append(sv('circle', { class: 'trk', cx: size / 2, cy: size / 2, r, fill: 'none', 'stroke-width': w }),
+    sv('circle', { class: 'arc', cx: size / 2, cy: size / 2, r, fill: 'none', 'stroke-width': w, 'stroke-linecap': f > 0 && f < 1 ? 'round' : 'butt',
+      'stroke-dasharray': `${C * f} ${C}`, transform: `rotate(-90 ${size / 2} ${size / 2})` }));
+  const t1 = sv('text', { x: size / 2, y: size / 2 + size * 0.05, 'text-anchor': 'middle', 'font-size': size * 0.3, 'font-weight': 700 }); t1.textContent = String(mins);
+  const t2 = sv('text', { x: size / 2, y: size / 2 + size * 0.22, 'text-anchor': 'middle', 'font-size': size * 0.1, opacity: .7 }); t2.textContent = big ? `of ${goal} min` : `of ${goal}`;
+  g.append(t1, t2);
+  return g;
+}
+function weekSvg(v, W, Hh, labels) {
+  const top = Math.max(10, v.goal * 1.25, ...v.week.map(d => d.minutes));
+  const lab = labels ? 18 : 0, base = Hh - lab, hgt = base - lab, slot = W / 7, bw = slot * (labels ? .6 : .66);
+  const g = sv('svg', { class: 'wk', viewBox: `0 0 ${W} ${Hh}`, width: labels ? undefined : W, height: labels ? undefined : Hh, role: 'img', 'aria-label': 'Minutes read each day this week' });
+  const pid = 'hh' + (++weekSvg.n);       // one pattern per chart: a hidden page's copy would not paint
+  g.append(sv('defs', {}, sv('pattern', { id: pid, width: 6, height: 6, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' },
+    sv('rect', { width: 2, height: 6, style: 'fill:var(--ink)' }))));
+  v.week.forEach((d, k) => {
+    const x = slot * k + (slot - bw) / 2, bh = d.minutes ? Math.max(4, d.minutes / top * hgt) : 0;
+    if (d.future) g.append(sv('line', { x1: x, x2: x + bw, y1: base - 1, y2: base - 1, stroke: 'currentColor', 'stroke-dasharray': '2 3', opacity: .5 }));
+    else if (bh) g.append(sv('rect', { class: d.seconds >= v.goal * 60 ? 'bar0' : 'bar1', x, y: base - bh, width: bw, height: bh, rx: 2,
+      style: d.seconds >= v.goal * 60 ? undefined : `fill:url(#${pid})` }));
+    if (d.today) g.append(sv('rect', { class: 'today', x: x - 3, y: Math.min(base - bh, base - 8) - 3, width: bw + 6, height: Math.max(bh, 8) + 3 }));
+    if (labels) {
+      const t = sv('text', { x: x + bw / 2, y: Hh - 3, 'text-anchor': 'middle', class: d.today ? 'on' : '' }); t.textContent = d.today ? 'Today' : d.day; g.append(t);
+      if (d.minutes) { const m = sv('text', { x: x + bw / 2, y: base - bh - 5, 'text-anchor': 'middle' }); m.textContent = d.minutes; g.append(m); }
+    }
+  });
+  const gy = base - v.goal / top * hgt;
+  g.append(sv('line', { class: 'gl', x1: 0, x2: W, y1: gy, y2: gy }), sv('line', { class: 'base', x1: 0, x2: W, y1: base, y2: base }));
+  if (labels) { const t = sv('text', { x: W, y: gy - 5, 'text-anchor': 'end' }); t.textContent = `goal ${v.goal}`; g.append(t); }
+  g.style.color = 'var(--ink)';
+  return g;
+}
+// STAT-01: the band at the top of Today
+weekSvg.n = 0;
+function habitBand() {
+  const v = habitNow();
+  if (!v) return null;
+  const band = h('div', { class: 'hband', role: 'link', tabindex: 0, onclick: () => home('#/stats') },
+    ringSvg(v.today.minutes, v.goal, 76, false),
+    h('div', { class: 'hcol' }, h('div', { class: 'lab', text: 'Streak' }), h('b', { text: plur(v.streak, 'day') }), h('small', { text: `best ${v.best}` })),
+    h('div', { class: 'hcol hy' }, h('div', { class: 'lab', text: 'Yesterday' }),
+      v.y.sessions ? h('b', { text: `${n0(v.y.words)} words`, style: 'font-size:19px' }) : h('small', { text: 'No reading' }),
+      v.y.sessions ? h('small', { text: `${hmin(v.y.minutes)} · ${plur(v.y.sessions, 'sitting')}` }) : ''),
+    h('div', { class: 'hwk' }, h('div', { class: 'lab', style: 'font-size:11.5px;letter-spacing:.12em;color:var(--ink3)', text: `This week · ${hmin(v.week.reduce((a, d) => a + d.minutes, 0))}` }), weekSvg(v, 170, 52, false)));
+  band.addEventListener('keydown', e => { if (e.key === 'Enter') home('#/stats'); });
+  return h('div', { class: 'hband-wrap' }, band, h('div', { class: 'nudge', text: habitNudge(v) }));
+}
+function setGoal(m) {
+  m = clamp(m, 5, 240);
+  if (STATS && STATS.habit) STATS.habit.goal_minutes = m;
+  push({ op: 'event', data: { type: 'goal', article: null, ts: utcSec(), data: { minutes: m } } });
+  renderStats(true);
+}
+// STAT-02 … STAT-04: the top of the Stats tab
+function habitPanels() {
+  const v = habitNow();
+  if (!v) return [];
+  const H = v.H, out = [];
+  const fmtD = iso => iso ? new Date(iso + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) : '';
+  const step = d => () => { let g = v.goal + d; if ((g > 60 && d > 0) || (g >= 60 && d < 0)) g = v.goal + 3 * d; setGoal(g); };
+  out.push(h('div', { class: 'panel hab' }, h('div', { class: 'hero' }, ringSvg(v.today.minutes, v.goal, 150, true),
+    h('div', {}, h('div', { class: 'lab', text: 'Streak' }), h('div', {}, h('span', { class: 'big', text: String(v.streak) }), h('b', { text: v.streak === 1 ? ' day' : ' days in a row' })),
+      h('div', { style: 'font-size:13px;color:var(--ink2)', text: `Best ${v.best}. A day counts at ${v.smin} min.` }),
+      h('div', { class: 'nudge', style: 'margin-top:6px', text: habitNudge(v) }),
+      h('div', { class: 'goal' }, h('span', { text: 'Daily goal' }), h('button', { 'aria-label': 'Lower the daily goal', text: '−', onclick: step(-5) }),
+        h('b', { text: `${v.goal} min` }), h('button', { 'aria-label': 'Raise the daily goal', text: '+', onclick: step(5) }))))));
+  const avg = H.daily_average_4w, dy = v.y.minutes - avg;
+  out.push(h('div', { class: 'panel hab' }, h('div', { class: 'lab', text: 'Yesterday' + (avg && v.y.minutes ? (dy > 0 ? ` · ${dy} min over your usual ${avg} a day` : ` · your usual is ${avg} min a day`) : '') }),
+    h('div', { class: 'y3' }, ...[[n0(v.y.words), 'words'], [v.y.minutes, 'minutes'], [v.y.sessions, v.y.sessions === 1 ? 'sitting' : 'sittings']]
+      .map(([n, l]) => h('div', {}, h('b', { text: String(n) }), h('span', { text: l }))))));
+  const wm = v.week.reduce((a, d) => a + d.minutes, 0), lw = (H.last_week_same_days || {}).minutes || 0;
+  const cmp = lw ? (wm >= lw ? ` · up ${Math.round((wm - lw) / lw * 100)}% on last week so far` : ` · ${Math.round((lw - wm) / lw * 100)}% behind last week so far`) : '';
+  out.push(h('div', { class: 'panel hab' }, h('div', { class: 'lab', text: 'This week' + cmp }), weekSvg(v, clamp(($('statsBody').clientWidth || 700) - 60, 320, 700), 220, true),
+    h('div', { style: 'font-size:14px;color:var(--ink2);margin-top:6px' }, h('b', { style: 'color:var(--ink)', text: hmin(wm) }),
+      ` · ${n0(v.week.reduce((a, d) => a + d.words, 0))} words · ${plur(v.week.reduce((a, d) => a + d.sessions, 0), 'sitting')} · ${v.weekGoal} of 7 days at goal`)));
+  const cal = h('div', { class: 'cal' }, ...['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => h('div', { class: 'hd', text: d })));
+  for (const d of H.calendar || []) {
+    const cls = d.future ? 'fut' : d.minutes >= v.goal ? 'g2' : d.minutes >= v.smin ? 'g1' : '';
+    cal.append(h('div', { class: cls + (d.today ? ' tod' : ''), title: `${fmtD(d.date)}: ${d.minutes} min` },
+      h('span', { text: String(+d.date.slice(8)) }), d.minutes && !d.future ? h('b', { text: String(d.minutes) }) : ''));
+  }
+  out.push(h('div', { class: 'panel hab' }, h('div', { class: 'lab', text: 'Five weeks' }), cal));
+  const B = H.bests || {}, bests = h('div', { class: 'bests' });
+  const best = (label, val, when, isNew) => bests.append(h('div', {}, h('small', { text: label }), h('b', {}, val, isNew ? h('span', { class: 'new', text: 'NEW' }) : ''), h('small', { text: when })));
+  if (B.day) {
+    best('Longest day', hmin(B.day.minutes), fmtD(B.day.date), B.day.new);
+    if (B.words_day) best('Most words in a day', n0(B.words_day.words), fmtD(B.words_day.date), B.words_day.new);
+    if (B.session) best('Longest sitting', hmin(B.session.minutes), `${fmtD(B.session.date)} · ${B.session.title || ''}`, B.session.new);
+    if (B.week) best('Best week', hmin(B.week.minutes), `week of ${fmtD(B.week.start)}`, B.week.new);
+    best('Longest streak', plur(v.best, 'day'), v.streak >= v.best && v.streak ? 'going now' : B.streak ? `to ${fmtD(B.streak.end)}` : '', (B.streak && B.streak.new) || (v.streak > 1 && v.streak >= v.best));
+    out.push(h('div', { class: 'panel hab' }, h('div', { class: 'lab', text: 'Personal bests' }), bests));
+  }
+  const L = H.lifetime || {};
+  const life = h('div', { class: 'panel hab' }, h('div', { class: 'lab', text: 'All time' }),
+    h('div', { style: 'margin-top:4px' }, h('b', { style: 'font:700 30px/1.2 var(--serif)', text: `${n0(L.words)} words` }),
+      h('span', { style: 'color:var(--ink2);font-size:14px', text: `  ${hmin(L.minutes || 0)} · ${plur(L.sessions || 0, 'sitting')}` + (L.words >= 45000 ? ` · about ${L.novels} novels' worth` : '') })));
+  if (v.next) life.append(h('div', { class: 'ms' }, h('div', { class: 'bar' }, h('i', { style: `width:${(L.words - v.prev) / (v.next - v.prev) * 100}%` })),
+    h('span', { text: `${n0(v.next - L.words)} to go to ${n0(v.next)}` })));
+  out.push(life);
+  return out;
+}
+
 /* stats */
-let STATS = null;
+let STATS = null, STATS_AT = 0;
 async function loadStats() {
-  try { STATS = await api('/api/kobo/stats?days=30'); } catch (e) { return false; }
+  try { STATS = await api('/api/kobo/stats?days=30'); STATS_AT = Date.now(); } catch (e) { return false; }
   const w = STATS.total && STATS.total.wpm;
   if (w) WPM = clamp(w, 100, 600);      // "min left" uses your measured pace once there is one
   return true;
 }
-async function renderStats() {
+async function renderStats(local) {
   const box = $('statsBody');
   if (!STATS) box.textContent = '';
-  if (!await loadStats() && !STATS) { box.textContent = ''; box.append(h('div', { class: 'empty', text: 'Could not load reading stats.' })); return; }
+  if (!local && !await loadStats() && !STATS) { box.textContent = ''; box.append(h('div', { class: 'empty', text: 'Could not load reading stats.' })); return; }
   box.textContent = '';
   const s = STATS, t = s.total || {};
+  box.append(...habitPanels());
   if (!t.sessions) {
     box.append(h('div', { class: 'empty', text: 'No data yet. Reading sessions longer than ten seconds will show up here.' }));
     return;
@@ -4106,6 +4287,8 @@ function renderToday() {
   const pg = $('pToday'); pg.textContent = '';
   pg.append(qhead(longDate(), '', false), h('div', { class: 'qrule' }));
   const list = h('div', { class: 'list feed' });
+  const band = habitBand();                     // STAT-01: the reading band heads Today
+  if (band) list.append(band);
   const cards = FEED.filter(c => !CARD_GONE.has(c.id));
   if (!LOADED) list.append(h('div', { class: 'quiet', style: 'padding-top:18px', text: 'Loading…' }));
   else if (!cards.length) list.append(h('div', { class: 'quiet', style: 'padding-top:18px' }, h('div', { text: 'Nothing from your agents right now.' }),
@@ -4466,7 +4649,11 @@ function goUp() {
 const PAGES = { today: 'pToday', desk: 'pDesk', groups: 'pGroups', list: 'pList', drop: 'pDrop', note: 'pNote', stats: 'pStats' };
 function renderShell() {
   const r = parseRoute(location.hash);
-  if (r.name === 'today') renderToday();
+  if (r.name === 'today') {
+    renderToday();
+    // a sitting just ended moves the band: fetch the numbers again, at most once a minute
+    if (STATS_AT && Date.now() - STATS_AT > 60e3) loadStats().then(ok => { if (ok && parseRoute(location.hash).name === 'today' && !R) renderToday(); });
+  }
   else if (r.name === 'desk') renderDesk();
   else if (r.name === 'groups') renderGroups(r.mode);
   else if (r.name === 'list') renderList(r.mode, r.key);

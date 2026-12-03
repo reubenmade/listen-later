@@ -668,7 +668,18 @@ def sync():
     return jsonify({'server_time': datetime.utcnow().isoformat() + 'Z', 'articles': articles,
                     'suggestions': _suggestions(), 'curator': curation, 'settings': _get_settings(),
                     # additive (schema 2): the home-screen feed, every collection, the contract version
-                    'feed': extras['feed'], 'collections': extras['collections'], 'schema': extras['schema']})
+                    'feed': extras['feed'], 'collections': extras['collections'], 'schema': extras['schema'],
+                    # additive: the reading habit numbers (STAT-01), computed after this sync's push
+                    'stats': _habit()})
+
+
+def _habit():
+    import pkm.reading
+    try:
+        return pkm.reading.habit()
+    except Exception:  # never let the numbers break a sync
+        logger.exception('kobo: habit stats failed')
+        return None
 
 
 @bp.route('/api/kobo/articles/<article_id>', methods=['GET'])

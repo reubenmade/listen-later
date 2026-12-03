@@ -165,6 +165,7 @@ func LoadLibrary(dataDir string, store *Store) int {
 	}
 	articles = out
 	loadFeed(dataDir)
+	loadHabit(dataDir)
 	loadAgentNotes(dataDir)
 	topicN = nil
 	suggested = nil

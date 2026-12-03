@@ -138,6 +138,8 @@ Reader layout settings are the one exception: they go up with
 - `curator: {threads: [{id, name, summary, ids}], prune: [{id, reason, agent?}], note, updated_at}`.
 - `feed: [Card]` — the home screen, already ordered and capped (§8).
 - `settings: {reader: {...}, ts}` — shared layout (READ-07).
+- `stats` — the reading habit numbers (STAT-01), worked out after the sync's
+  push, so they include the sitting just sent.
 
 `GET /api/kobo/annotations` (all, or `?article=<id>`) returns
 `{annotations: [{id, kind, article, device, updated_at, data, author, parent_id}]}`
@@ -163,7 +165,8 @@ pages and Reading together. These are the only two top-level screens.
 the same two destinations, for example as two tabs.
 
 **Web today.** *Has.* Tabs "Today", "Reading" and the web-only "Stats"; the app
-opens on Today.
+opens on Today. The Kobo reaches its Stats screen from the reading band on
+Today (STAT-01), not from a third home screen.
 
 **Screens.** `home-feed.png`, `queue-desk.png`.
 
@@ -860,6 +863,8 @@ pages read (both the block of the page you ended on when none was).
 The server caps a session's words at its active seconds at 1,000 words a
 minute when it reports stats, which bounds sessions recorded under the old
 span rule without rewriting them.
+The Kobo also adds each sitting to the reading band's local log at once
+(STAT-01).
 
 **Data.** `{"op": "event", "data": {"type": "session", "article", "ts", "data":
 {"seconds", "pages", "words", "local_day": "YYYY-MM-DD", "started": "<RFC 3339
@@ -1870,6 +1875,125 @@ day, done, today, minutes}], done_days, streak, pct?}`; `log`, `done_days`,
 
 **Screens.** `home-feed-habit.png`.
 
+### STAT-01 The reading band on Today (added 2026-12-03)
+
+**Behaviour.** The first Today page carries a band between the date's rule and
+the first card (214 px, then a hairline). From the left: a **ring** (156 px
+across, a 16 px stroke on a pale track) filled clockwise from twelve o'clock
+for today's minutes against the daily goal, with the minutes large inside and
+"of <goal>" under them; **STREAK** with the run in large figures, "days" (or
+"day") and "best <n>" in grey; **YESTERDAY** with "<n> words" and "<time>  ·
+<n> sittings" (or "No reading"); **THIS WEEK** with the week's total time at
+the right and seven small bars Monday to Sunday (STAT-03's rules, no labels).
+Under them, one line in italics, the first of these that applies:
+
+1. no reading ever: "Read for 5 minutes to start a streak.";
+2. a personal best set today (longest day, or the streak past its best):
+   "New personal best: your longest day of reading." / "…your longest streak.";
+3. yesterday was the longest day: "Yesterday was your longest day of reading yet.";
+4. today at goal: "Goal done." and, with two or more, "<n> days at goal this week.";
+5. a streak running and today not yet counted: "Read <n> minutes today to keep
+   your <n>-day streak." (loss framing; this is the hook);
+6. within a day's reading of the next milestone: "<n> words to <milestone> read.";
+7. today counted, short of the goal: "<n> minutes to today's goal.";
+8. otherwise: "5 minutes today starts a new streak."
+
+A tap anywhere on the band opens the Stats screen (STAT-02). The sleep
+screen (DEV-05) shows the band too, without the tap.
+
+**The rules.** A day **counts for the streak** at 5 minutes (`streak_minutes`;
+the goal, if lower), deliberately a low bar: showing up keeps the streak, the
+goal is the stretch. Today not yet counted does not break it. The streak is
+sent as the run up to yesterday and each client adds today, so the Kobo moves
+it the moment a sitting ends. A sitting that ends on the Kobo (READ-12) is
+added at once from a local log (`library/stats-local.json`, entries newer than
+the snapshot's `as_of`), so the ring fills before any sync; the log is dropped
+once a sync's numbers include it. When the device has not synced since
+midnight, it moves the days on itself (yesterday becomes the snapshot's today).
+
+**Data.** `stats` on `GET /api/kobo/sync` (also `habit` on `GET
+/api/kobo/stats` and in the agents' `reading_stats`), worked out by
+`pkm/reading.py habit()` from every client's sessions, in the owner's days:
+`{as_of, goal_minutes, streak_minutes, today, yesterday, streak:
+{before_today, today_counts, current, best}, week: [7 days Mon–Sun], week_total,
+last_week_same_days, last_week, daily_average_4w, calendar: [35 days], bests:
+{day, words_day, session, week, streak}, lifetime: {words, minutes, sessions,
+days, since, novels, milestone: {next, prev, to_go}}}`. A day is `{date, day,
+minutes, seconds, words, sessions, today?, future?, goal_met?}`; each best has
+`new` when set today or yesterday. Words are capped as in READ-12. Kept on the
+Kobo as `library/stats.json`.
+
+**Applies to.** Every client. **Web today.** *Has*, at the top of the Today
+tab (the week's bars hidden under 600 px wide); the band refetches the numbers
+when Today is shown again after a minute.
+
+**Screens.** `home-feed.png`, `stats-band-empty.png`.
+
+### STAT-02 The Stats screen: today, yesterday, this week (added 2026-12-03)
+
+**Behaviour.** A level of its own (back chevron, "Your reading", the date at
+the right; breadcrumb "Today  ›  Your reading"), two pages turned like a list
+(back on the first page leaves it). Page 1:
+
+- the **ring** large (300 px, a 30 px stroke): today's minutes, "of <goal> min
+  today", and "goal done" in bold when it is;
+- beside it **STREAK**: the run in 112 px figures and "days in a row", "Best
+  <n>.  A day counts at 5 min.", the band's line (STAT-01), and **Daily goal**
+  with − and + buttons: 5 minutes a step up to an hour, 15 past it, 5 to 240.
+  The goal changes at once and is sent as a `goal` event;
+- **YESTERDAY**: words, minutes and sittings in large figures, and at the right
+  "<n> min over your usual <avg> a day" or "your usual is <avg> min a day"
+  (the daily average of the four weeks before today, empty days included);
+- **THIS WEEK** (STAT-03) with at the right "up <n>% on last week so far" or
+  "<n>% behind last week so far" (last week to the same weekday), the week's
+  time in bold, "<n> words  ·  <n> sittings  ·  <n> of 7 days at goal", and a
+  legend; at the bottom right "Five weeks, personal bests, all time  ›".
+
+**Data.** As STAT-01. Writes `{"op": "event", "data": {"type": "goal",
+"article": "", "ts", "data": {"minutes"}}}`; the newest goal from any client
+is the goal.
+
+**Applies to.** Every client. **Web today.** *Has*, as panels at the top of
+the Stats tab, above the existing minutes per day, time per document and
+recent sessions.
+
+**Screens.** `stats.png`, `stats-goal-done.png`.
+
+### STAT-03 The week's bars
+
+**Behaviour.** Seven bars Monday to Sunday on a baseline, scaled to the
+larger of the week's longest day and 1.25 × the goal, the goal a dashed line
+across them ("goal <n>" at its right). A day at goal is a solid black bar; a
+day read short of it hatched with an outline; a day with no reading a short
+grey stub; days to come a dotted stub; today boxed with a heavier outline
+and labelled "Today", its minutes above every bar read.
+
+**Applies to.** Every client. **Web today.** *Has* (SVG).
+
+### STAT-04 The long view: five weeks, personal bests, all time (added 2026-12-03)
+
+**Behaviour.** The Stats screen's page 2, "Your reading: the long view":
+
+- **FIVE WEEKS**: a calendar of the last five weeks, Monday first, ending this
+  Sunday, a square a day with its date in the corner and its minutes large:
+  black at goal, hatched at 5 minutes or more, outlined for a little, empty
+  for none, faint for days to come, today boxed; "read on <n> of the last <n>
+  days" at the right and a legend under it;
+- **PERSONAL BESTS**, three to a row: longest day, most words in a day,
+  longest sitting (with its document), best week (Monday to Sunday), longest
+  streak ("going now" while it is the current one). A black **NEW** tag marks
+  a best set today or yesterday;
+- **ALL TIME**: lifetime words in large figures, time and sittings, "About <n>
+  novels' worth." (90,000 words a novel, from 45,000), and a bar to the next
+  milestone (10,000, 25,000, 50,000, 100,000, 250,000, 500,000, 750,000, 1
+  million, then 1.5, 2, 3, 5, 7.5 and 10 million) with "<n> to go to <n>".
+
+Before any sittings: "Your records appear here after your first sittings."
+
+**Applies to.** Every client. **Web today.** *Has*, as panels.
+
+**Screens.** `stats-long-view.png`.
+
 ---
 
 ## 9. Pen ink beside and on the text
@@ -2279,7 +2403,9 @@ on Everything, the "Unread" filter word, kind and length chips and an order
 menu (reading first, newest, shortest, closest to finished); swipe a row left
 to archive, and "Undo" after archiving (rows have no archive button); a colour
 row after highlighting with "Note" and "Undo"; figure captions; a "Beginning"
-entry in the contents; the reading statistics tab (`GET /api/kobo/stats`);
+entry in the contents; on the Stats tab, below the habit panels it shares
+with the Kobo (STAT-02 … STAT-04), minutes per day over 30 days, time per
+document and recent sessions (`GET /api/kobo/stats`);
 minutes left at the measured reading pace (Everything's summary line); an
 Add sheet from "+" on the desk (`POST /api/add`): paste a link, or choose an
 EPUB or PDF. A link to video or a podcast goes to the audio queue, anything to
@@ -2394,6 +2520,10 @@ feed; regenerated by `docs/screens/update.sh`; 632 px wide (half size).
 | `home-feed.png` | Today, page 1, packed: half-width weather beside a brief, agenda beside a to-do list, document beside a question, and the "Next:" line | NAV-01, FEED-01 … FEED-08 |
 | `home-feed-p2.png` | Today, last page: a quote, a longer checklist and a brief in paragraphs, one to a row because they fit | FEED-01, FEED-03, FEED-04, FEED-06 |
 | `home-feed-quiet.png` | Today on a quiet day: two cards at full width, the weather with its days | FEED-01, FEED-08 |
+| `stats.png` | Your reading, page 1: the ring part filled, a 7-day streak, the goal buttons, yesterday, this week's bars | STAT-02, STAT-03 |
+| `stats-goal-done.png` | The same after a sitting on the device took today past the goal, before any sync | STAT-01, STAT-02 |
+| `stats-long-view.png` | Page 2: five weeks of days, personal bests with a NEW tag, all time with the next milestone | STAT-04 |
+| `stats-band-empty.png` | Today before any reading: the band's empty ring and its first nudge | STAT-01 |
 | `home-feed-habit.png` | A reading habit with its days and progress bar, a quote asking a question, a chapter card from an assistant signed "Whip · GrokBot" | FEED-02, FEED-06, FEED-09 |
 | `queue-desk.png` | Reading desk: totals, empty OPEN, NEXT, the doors | LIST-01 … LIST-05 |
 | `queue-groups-length.png` | By length, two groups | LIST-07, LIST-11 |

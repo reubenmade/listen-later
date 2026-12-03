@@ -303,7 +303,11 @@ TOOLS = [
          lambda p, a: events.since(p, a.get('cursor', 0), a.get('kinds'), a.get('limit', 100), a.get('mine', False)),
          read_only=True, title='Poll events'),
     Tool('reading_stats', 'read', 'Reading time rolled up: totals, by day and by document, and recent sittings, '
-         'over the last `days` (default 30).',
+         'over the last `days` (default 30). `habit` is what the owner sees on the e-reader: today against the '
+         'daily goal (goal_minutes), yesterday, the streak (current, best; a day counts at streak_minutes), this '
+         'week day by day with last week to the same weekday, a five-week calendar, personal bests (each with '
+         '"new" when set today or yesterday) and lifetime words with the next milestone. Quote these numbers '
+         'rather than working them out again.',
          _obj({'days': {'type': 'integer', 'minimum': 1, 'maximum': 3650}}),
          lambda p, a: reading.stats(a.get('days', 30), p), read_only=True, title='Reading statistics'),
     Tool('feedback_give', 'read', 'Tell the owner how this interface itself is working for you. Use it when: a '

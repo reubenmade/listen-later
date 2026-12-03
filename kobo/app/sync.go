@@ -205,6 +205,7 @@ func SyncNow(dataDir string) (SyncResult, error) {
 		Suggestions []suggestion    `json:"suggestions"`
 		Curator     json.RawMessage `json:"curator"`
 		Feed        json.RawMessage `json:"feed"` // home-screen cards, composed by the server
+		Stats       json.RawMessage `json:"stats"` // the reading habit numbers (stats.go)
 		Settings    struct {
 			Reader json.RawMessage `json:"reader"`
 			TS     string          `json:"ts"`
@@ -300,6 +301,10 @@ func SyncNow(dataDir string) (SyncResult, error) {
 	}
 	if len(index.Feed) > 0 { // absent on a server from before the feed existed
 		res.FeedChanged = replaceIfChanged(filepath.Join(libDir(dataDir), "feed.json"), index.Feed)
+	}
+	if len(index.Stats) > 0 && string(index.Stats) != "null" &&
+		replaceIfChanged(filepath.Join(libDir(dataDir), "stats.json"), index.Stats) {
+		res.FeedChanged = true // the Today band shows them
 	}
 	if sg, err := json.Marshal(index.Suggestions); err == nil {
 		writeFileAtomic(filepath.Join(libDir(dataDir), "suggestions.json"), sg)

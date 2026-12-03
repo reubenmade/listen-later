@@ -34,6 +34,10 @@ summary:home-feed
 summary-p2:home-feed-p2
 summary-few:home-feed-quiet
 summary-habit:home-feed-habit
+stats:stats
+stats-goal-done:stats-goal-done
+stats-p2:stats-long-view
+summary-stats-empty:stats-band-empty
 index-cover:queue-desk
 paper-clock-running:paper-clock
 paper-find-typed:paper-find
@@ -67,7 +71,9 @@ for pair in $SHOTS; do
     src="${pair%%:*}"
     dst="${pair##*:}"
     # exactly one NN-<src>.png is expected
-    file="$(ls "$OUT/simout/"[0-9][0-9]-"$src".png 2>/dev/null | head -n 1 || true)"
+    # (two or three digits: the scenario passed 99 snapshots on 2026-12-03)
+    file="$(ls "$OUT/simout" | grep -E "^[0-9]+-$src\.png\$" | head -n 1 || true)"
+    [ -n "$file" ] && file="$OUT/simout/$file"
     if [ -z "$file" ]; then
         echo "missing simulator snapshot: $src (did the scenario in app/main_sim.go change?)" >&2
         missing=1
