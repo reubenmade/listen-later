@@ -50,6 +50,8 @@ index-p1:queue-everything
 article-p1:reader-page
 doc-menu:reader-doc-menu
 layout-panel:reader-layout
+layout-bionic:reader-layout-bionic
+reader-bionic:reader-bionic
 agent-note:reader-agent-note
 article-margin-ink:reader-annotations
 note-empty:note-empty

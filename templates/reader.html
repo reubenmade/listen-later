@@ -436,6 +436,7 @@ mark.hl.noted::after { content: "*"; display: inline-block; width: 0; line-heigh
 
 /* READ-15 note references: the number raised and small, as printed; its note
    in a sheet at the other half of the screen; the way back in the footer */
+.flow b.bio { font-weight: 700; }
 .flow sup.fn { font: 600 .62em/0 var(--ui); vertical-align: super; color: var(--accent); cursor: pointer; padding: 0 .06em; }
 .rfoot .rback { flex: none; min-height: 26px; padding: 0 10px; border-radius: 6px; background: var(--ink); color: var(--bg); font: 600 12.5px var(--ui); white-space: nowrap; }
 /* the note sheet and the lookup card (LOOK-01): half the screen, away from the word */
@@ -625,7 +626,7 @@ mark.hl.noted::after { content: "*"; display: inline-block; width: 0; line-heigh
 <div class="picker" id="picker" hidden></div>
 <div class="backdrop" id="backdrop" hidden></div>
 
-<!-- layout settings: font/size/line/margin/justify are SHARED with the Kobo
+<!-- layout settings: font/size/line/margin/justify/bionic are SHARED with the Kobo
      (PUT /api/kobo/settings); theme and page/scroll mode stay on this device -->
 <div class="sheet" id="sheetAa" hidden>
   <h3>Theme</h3>
@@ -642,7 +643,9 @@ mark.hl.noted::after { content: "*"; display: inline-block; width: 0; line-heigh
   <div class="step" data-set="margin" data-max="5"><button data-d="-1" aria-label="Narrower">−</button><div class="val"></div><button data-d="1" aria-label="Wider">+</button></div>
   <h3>Alignment</h3>
   <div class="seg" data-set="justify"><button data-v="false">Left</button><button data-v="true">Justified</button></div>
-  <div class="note">Font, size, spacing, margins and alignment are shared with your other devices. Theme and reading mode are kept on this one.</div>
+  <h3>Bionic reading</h3>
+  <div class="seg" data-set="bionic"><button data-v="false">Off</button><button data-v="true"><b>On</b></button></div>
+  <div class="note">Font, size, spacing, margins, alignment and bionic reading are shared with your other devices. Theme and reading mode are kept on this one.</div>
 </div>
 <div class="sheet toc" id="sheetToc" hidden></div>
 <div class="sheet" id="sheetMenu" hidden></div>
@@ -750,7 +753,7 @@ if (!['queue', 'old', 'short', 'long', 'close'].includes(P.order)) P.order = 'qu
 const savePrefs = () => lsSet('rw.prefs', P);
 
 // Shared with the Kobo: these exact keys/values, see kobo_sync.py settings().
-const S = { font: 'literata', size: 4, line: 3, margin: 3, justify: false };
+const S = { font: 'literata', size: 4, line: 3, margin: 3, justify: false, bionic: false };
 const FONTS = {
   literata: 'Charter, "Iowan Old Style", "Palatino Linotype", Georgia, serif',
   atkinson: '"Atkinson Hyperlegible", "Avenir Next", Avenir, "Segoe UI", system-ui, sans-serif',
@@ -767,6 +770,7 @@ function adoptSettings(obj) {
   if (Number.isInteger(r.line)) S.line = clamp(r.line, 1, 5);
   if (Number.isInteger(r.margin)) S.margin = clamp(r.margin, 1, 5);
   if (typeof r.justify === 'boolean') S.justify = r.justify;
+  if (typeof r.bionic === 'boolean' && r.bionic !== S.bionic) { S.bionic = r.bionic; if (R) redrawAll(); }
 }
 let pendingSet = {}, setT = 0;
 const putSettings = () => { clearTimeout(setT); setT = setTimeout(flushSettings, 600); };
@@ -780,7 +784,11 @@ function flushSettings() {
     .then(r => { if (r.status === 401) toLogin(); if (!r.ok) throw 0; })
     .catch(() => { pendingSet = Object.assign(changed, pendingSet); });
 }
-function setShared(key, val) { S[key] = val; pendingSet[key] = val; putSettings(); syncSheet(); if (R) layout(); }
+function setShared(key, val) {
+  S[key] = val; pendingSet[key] = val; putSettings(); syncSheet();
+  if (R && key === 'bionic') redrawAll();       // drawn into the text itself, not a style
+  if (R) layout();
+}
 
 /* ═══ 4. theme ═══════════════════════════════════════════════════════ */
 const darkMq = window.matchMedia('(prefers-color-scheme: dark)');
@@ -1330,7 +1338,7 @@ function fillBlock(e, i) {
   e.textContent = '';
   const hs = d.hls.filter(x => x.end >= w0 && x.start < w0 + n);
   const ns = d.marks.filter(x => x.end >= w0 && x.start < w0 + n);   // AGENT-01 passages
-  if (!hs.length && !ns.length) { e.textContent = text; raiseRefs(e, i); return; }
+  if (!hs.length && !ns.length) { e.textContent = text; raiseRefs(e, i); bionic(e, i); return; }
   const own = new Array(n).fill(null), an = new Array(n).fill(null);  // newest highlight wins where old ones overlap
   for (const x of hs) for (let w = Math.max(x.start, w0); w <= Math.min(x.end, w0 + n - 1); w++) own[w - w0] = x;
   for (const x of ns) for (let w = Math.max(x.start, w0); w <= Math.min(x.end, w0 + n - 1); w++) if (!an[w - w0]) an[w - w0] = x;
@@ -1354,6 +1362,7 @@ function fillBlock(e, i) {
   }
   if (pos < text.length) e.append(text.slice(pos));
   raiseRefs(e, i);
+  bionic(e, i);
 }
 /* READ-15: each paired note number is wrapped in a <sup>. The element's text
    stays exactly the block's text, so character offsets (and with them word
@@ -1372,6 +1381,38 @@ function raiseRefs(e, i) {
     const num = at[1] ? at[0].splitText(at[1]) : at[0];
     if (len < num.length) num.splitText(len);
     const sup = h('sup', { class: 'fn' }); num.replaceWith(sup); sup.append(num);
+  }
+}
+/* READ-17, bionic reading: the opening letters of each word in bold, as a
+   fixation point. Same rule as the Kobo (kobo/app/bionic.go): each run of
+   letters and digits is a word (an apostrophe between letters joins it), and
+   1-3 letters get 1 in bold, 4 get 2, longer about 45%. Only the drawing
+   changes: the text nodes are split and wrapped in <b class="bio">, so the
+   element's text, character offsets, word numbers and highlights stay put.
+   Headings are bold already and note numbers are left alone. */
+const BIO_WORD = /[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu, BIO_LETTER = /[\p{L}\p{N}]/u;
+const bioLetters = n => n <= 0 ? 0 : n <= 3 ? 1 : n === 4 ? 2 : Math.floor((n * 45 + 50) / 100);
+function bionic(e, i) {
+  if (!S.bionic) return;
+  const b = R.doc.blocks[i];
+  if (!b || b.t === 'h' || isSubtitle(i)) return;
+  const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), nodes = [];
+  let n; while ((n = w.nextNode())) if (!n.parentElement.closest('sup')) nodes.push(n);
+  for (const t of nodes) {
+    const s = t.data, frag = document.createDocumentFragment();
+    let pos = 0, m; BIO_WORD.lastIndex = 0;
+    while ((m = BIO_WORD.exec(s))) {
+      const cps = Array.from(m[0]), want = bioLetters(cps.filter(c => BIO_LETTER.test(c)).length);
+      let seen = 0, k = 0;
+      while (k < cps.length && seen < want) { if (BIO_LETTER.test(cps[k])) seen++; k++; }
+      const head = cps.slice(0, k).join('');
+      if (m.index > pos) frag.append(s.slice(pos, m.index));
+      frag.append(h('b', { class: 'bio', text: head }));
+      pos = m.index + head.length;
+    }
+    if (!pos) continue;
+    if (pos < s.length) frag.append(s.slice(pos));
+    t.replaceWith(frag);
   }
 }
 /* READ-02: an article whose text does not open with its title gets a title
@@ -3691,6 +3732,7 @@ $('sheetAa').addEventListener('click', e => {
   }
   else if (box.dataset.set === 'font') setShared('font', b.dataset.v);
   else if (box.dataset.set === 'justify') setShared('justify', b.dataset.v === 'true');
+  else if (box.dataset.set === 'bionic') setShared('bionic', b.dataset.v === 'true');
   else if (box.classList.contains('step')) setShared(box.dataset.set, clamp(S[box.dataset.set] + (+b.dataset.d), 1, +box.dataset.max));
 });
 $('btnAa').addEventListener('click', () => {

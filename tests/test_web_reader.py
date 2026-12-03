@@ -94,3 +94,16 @@ def test_reading_on_paper_follows_the_book_to_every_client(app_module, client, d
                                                                          'data': {'mode': 'screen', 'shift': -1, 'checked': True, 'wpm': 5000}}}])
     got = client.get(f'/api/kobo/articles/{BOOK}', headers=device_headers).get_json()['paper']
     assert got['mode'] == 'screen' and got['wpm'] is None          # an impossible pace is not kept
+
+
+def test_bionic_reading_is_a_shared_setting(app_module, client, device_headers):
+    """READ-17: the Kobo's bionic switch reaches the web (and back) like the
+    other layout keys; a client that sends only one key keeps the others."""
+    client.put('/api/kobo/settings', headers=device_headers, json={
+        'reader': {'font': 'atkinson', 'size': 5, 'bionic': True}, 'ts': '2026-12-03T08:00:00Z'})
+    login(client)
+    got = client.get('/api/kobo/settings').get_json()['reader']
+    assert got['bionic'] is True and got['font'] == 'atkinson'
+    client.put('/api/kobo/settings', json={'reader': {'bionic': False}, 'ts': '2026-12-03T09:00:00Z'})
+    got = client.get('/api/kobo/settings', headers=device_headers).get_json()['reader']
+    assert got == {'font': 'atkinson', 'size': 5, 'bionic': False}

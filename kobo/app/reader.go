@@ -24,6 +24,7 @@ import (
 //	line    1..5, default 3   (line spacing)
 //	margin  1..5, default 3
 //	justify bool              (accepted and kept; not rendered on e-ink yet)
+//	bionic  bool              bold word openings as fixation points (bionic.go)
 
 //go:embed fonts/*.ttf
 var fontFS embed.FS
@@ -34,6 +35,7 @@ type ReaderSettings struct {
 	Line    int    `json:"line"`
 	Margin  int    `json:"margin"`
 	Justify bool   `json:"justify"`
+	Bionic  bool   `json:"bionic"`
 }
 
 func defaultReader() ReaderSettings {
@@ -73,15 +75,16 @@ type settingsFile struct {
 }
 
 var (
-	RS        = defaultReader()
-	rsTS      string
-	rsDirty   bool
-	rsPath    string
-	rdBody    Face    // body text in the reader
-	rdHead    Face    // headings in the reader (level 2)
-	rdHeads   [4]Face // by heading level 1..3 (index 0 unused)
-	rdFaceKey string
-	fontCache = map[string][]byte{}
+	RS         = defaultReader()
+	rsTS       string
+	rsDirty    bool
+	rsPath     string
+	rdBody     Face    // body text in the reader
+	rdBodyBold Face    // its bold, for bionic reading's word openings
+	rdHead     Face    // headings in the reader (level 2)
+	rdHeads    [4]Face // by heading level 1..3 (index 0 unused)
+	rdFaceKey  string
+	fontCache  = map[string][]byte{}
 )
 
 func fontBytes(id string, bold bool) []byte {
@@ -129,6 +132,8 @@ func applyReader() {
 	line := int(px*rdLineMul[RS.Line] + 0.5)
 	rdBody = mustFace(fontBytes(RS.Font, false), px)
 	rdBody.Line = line
+	rdBodyBold = mustFace(fontBytes(RS.Font, true), px)
+	rdBodyBold.Line, rdBodyBold.Asc = line, rdBody.Asc
 	rdSup = mustFace(fontBytes(RS.Font, false), px*0.62) // note numbers, raised
 	// Part > chapter > section: each a clear step down, all above body size.
 	for lvl, mul := range []float64{0, 1.5, 1.25, 1.1} {
@@ -193,7 +198,7 @@ func adoptServerReader(raw json.RawMessage, ts string) bool {
 // ------------------------------------------------------------ layout panel
 
 // LayoutPanel is the "Aa" sheet: steppers for size / line spacing / margins,
-// a font picker and a live sample. Every change re-flows the open document
+// a font picker, the bionic reading switch and a live sample. Every change re-flows the open document
 // around the block you were on (App.OnLayoutChange).
 type LayoutPanel struct {
 	rect image.Rectangle
@@ -201,7 +206,7 @@ type LayoutPanel struct {
 }
 
 func NewLayoutPanel(a *App) *LayoutPanel {
-	return &LayoutPanel{rect: image.Rect(0, a.H-860, a.W, a.H)}
+	return &LayoutPanel{rect: image.Rect(0, a.H-960, a.W, a.H)}
 }
 
 func (m *LayoutPanel) Rect() image.Rectangle { return m.rect }
@@ -274,17 +279,32 @@ func (m *LayoutPanel) Render(a *App) {
 	step("Line spacing", RS.Line, 5, clampSet(1, 5, func(rs *ReaderSettings, v int) { rs.Line = v }))
 	step("Margins", RS.Margin, 5, clampSet(1, 5, func(rs *ReaderSettings, v int) { rs.Margin = v }))
 
+	// bionic reading: off | on, a pair like the font picker
+	DrawStringTop(c, Body, "Bionic reading", x0, y+18, 0)
+	bx, bw := x0+360, (x1-x0-360-gap)/2
+	for i, on := range []bool{false, true} {
+		on := on
+		lbl := "Off"
+		if on {
+			lbl = "On"
+		}
+		m.btns = append(m.btns, &Button{R: image.Rect(bx+i*(bw+gap), y, bx+i*(bw+gap)+bw, y+84), Label: lbl,
+			Fill: RS.Bionic == on, Bold: RS.Bionic == on,
+			OnTap: func() { m.change(a, func(rs *ReaderSettings) { rs.Bionic = on }) }})
+	}
+	y += 108
+
 	// live sample in the chosen face, at the chosen margins
 	HLine(c, x0, x1, y+4, 2, 140)
 	y += 24
 	mx := rdMarginPx[RS.Margin]
 	sample := "The quick brown fox jumps over the lazy dog, then settles in to read for an hour without once reaching for a phone."
-	words, _ := LayoutWords(rdBody, sample, mx, y, a.W-2*mx)
+	words, _ := LayoutWordsBy(rdBody, sample, mx, y, a.W-2*mx, bodyMeasure)
 	for _, w := range words {
 		if w.R.Max.Y > r.Max.Y-16 {
 			break
 		}
-		DrawString(c, rdBody, w.S, w.R.Min.X+Measure(rdBody, " ")/2, w.B, 0)
+		drawBody(c, w.S, w.R.Min.X+Measure(rdBody, " ")/2, w.B, 0)
 	}
 	for _, b := range m.btns {
 		b.Draw(c)

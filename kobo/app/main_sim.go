@@ -443,7 +443,34 @@ func main() {
 		d.Snap("layout-bigger")
 		tap(minus.Min.X+40, minus.Min.Y+40)
 		tap(minus.Min.X+40, minus.Min.Y+40)
+		// bionic reading on: the sample shows it, then the page does; the
+		// words (and so every anchor) are the same ones, only drawn bolder
+		allWords := func() (n int) {
+			for _, p := range pg.top().Art.pages {
+				n += len(p.words)
+			}
+			return n
+		}
+		wordsBefore := allWords()
+		if on := lp.btns[11].R; lp.btns[11].Label == "On" {
+			tap(on.Min.X+40, on.Min.Y+40)
+		} else {
+			log.Printf("sim: FAIL the layout panel has no bionic On button")
+		}
+		d.Snap("layout-bionic")
+		if !RS.Bionic {
+			log.Printf("sim: FAIL bionic reading did not switch on")
+		}
 		tap(done.Min.X+40, done.Min.Y+30)
+		d.Snap("reader-bionic")
+		if n := allWords(); n != wordsBefore {
+			log.Printf("sim: FAIL bionic reading changed the word count %d -> %d", wordsBefore, n)
+		}
+		rs := RS
+		rs.Bionic = false
+		setReader(rs)
+		a.OnLayoutChange()
+		a.Render(RefreshAuto)
 	}
 	press(nextBtn)
 	d.Snap("article-p2")

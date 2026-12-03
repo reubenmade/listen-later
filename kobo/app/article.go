@@ -379,11 +379,17 @@ func (s *Article) paginate(a *App) {
 			}
 		}
 
-		words, endY := LayoutWords(face, para, x, y, w)
+		layout := func(text string, y int) ([]Word, int) {
+			if kind != "h" && RS.Bionic { // bold openings make a word wider
+				return LayoutWordsBy(face, text, x, y, w, bodyMeasure)
+			}
+			return LayoutWords(face, text, x, y, w)
+		}
+		words, endY := layout(para, y)
 		if endY > s.bottom && len(cur.words)+len(cur.figs) > 0 {
 			newPage()
 			first = 0
-			words, endY = LayoutWords(face, para, x, y, w)
+			words, endY = layout(para, y)
 		}
 		if endY <= s.bottom {
 			add(words, len(words))
@@ -395,7 +401,7 @@ func (s *Article) paginate(a *App) {
 			taken := 0
 			bulleted := false
 			for taken < len(fields) {
-				words, _ = LayoutWords(face, strings.Join(fields[taken:], " "), x, y, w)
+				words, _ = layout(strings.Join(fields[taken:], " "), y)
 				n := 0
 				for _, wd := range words {
 					if wd.R.Max.Y > s.bottom {
@@ -578,10 +584,15 @@ func (s *Article) Render(a *App) {
 			r := []rune(w.S)
 			pre, num, post := string(r[:w.RefAt]), string(r[w.RefAt:w.RefAt+w.RefLen]), string(r[w.RefAt+w.RefLen:])
 			x := w.R.Min.X + space/2
-			DrawString(c, face, pre, x, w.B, 0)
-			x += Measure(face, pre) + 1
+			if w.Style != 1 {
+				x += drawBody(c, pre, x, w.B, 0) + 1
+			} else {
+				x += DrawString(c, face, pre, x, w.B, 0) + 1
+			}
 			DrawString(c, rdSup, num, x, w.B-face.Asc*38/100, 0)
 			DrawString(c, face, post, x+Measure(rdSup, num)+1, w.B, 0)
+		} else if w.Style != 1 {
+			drawBody(c, w.S, w.R.Min.X+space/2, w.B, 0)
 		} else {
 			DrawString(c, face, w.S, w.R.Min.X+space/2, w.B, 0)
 		}

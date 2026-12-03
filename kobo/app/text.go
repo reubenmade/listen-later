@@ -113,11 +113,17 @@ type Word struct {
 // LayoutWords wraps text into lines of maxW starting at (x, y).
 // Returns the positioned words and the y just below the last line.
 func LayoutWords(f Face, text string, x, y, maxW int) ([]Word, int) {
+	return LayoutWordsBy(f, text, x, y, maxW, func(w string) int { return Measure(f, w) })
+}
+
+// LayoutWordsBy is LayoutWords with the word width from measure (bionic
+// reading draws a word wider than the face alone would).
+func LayoutWordsBy(f Face, text string, x, y, maxW int, measure func(string) int) ([]Word, int) {
 	var out []Word
 	space := Measure(f, " ")
 	cx, cy := x, y
 	for _, w := range strings.Fields(text) {
-		ww := Measure(f, w)
+		ww := measure(w)
 		if cx+ww > x+maxW && cx > x {
 			cx = x
 			cy += f.Line
