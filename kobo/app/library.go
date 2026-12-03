@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"time"
 )
 
 // The article library: what the last sync left on the card.
@@ -22,6 +23,22 @@ type libProgress struct {
 	Pct      float64 `json:"pct"`
 	Finished bool    `json:"finished"`
 	TS       string  `json:"ts"`
+	// FinishedAt: when a finished document was finished (server, additive).
+	FinishedAt string `json:"finished_at,omitempty"`
+}
+
+// finishedAt: the server's finish time per document, from the last sync.
+var finishedAt = map[string]string{}
+
+// finishTime is when a finished document was finished: the server's
+// finished_at, else (finished here since the last sync) its last position's.
+func finishTime(store *Store, id string) time.Time {
+	ts := finishedAt[id]
+	if ts == "" && store != nil && store.Progress[id] != nil {
+		ts = store.Progress[id].TS
+	}
+	t, _ := time.Parse(time.RFC3339, ts)
+	return t
 }
 
 type libMeta struct {
@@ -120,9 +137,14 @@ func readLibIndex(dataDir string) []libMeta {
 // Image blocks stay in place as zero-word paragraphs carrying a figure.
 func LoadLibrary(dataDir string, store *Store) int {
 	var out []ArticleDef
+	fin := map[string]string{}
+	defer func() { finishedAt = fin }()
 	for _, m := range readLibIndex(dataDir) {
 		if p := m.Progress; p != nil && store != nil {
 			store.MergeServerProgress(m.ID, p.Block, p.Word, p.Pct, p.Finished, p.TS)
+			if p.FinishedAt != "" {
+				fin[m.ID] = p.FinishedAt
+			}
 		}
 		if store != nil && store.Progress[m.ID] != nil && store.Progress[m.ID].Archived {
 			continue
@@ -298,6 +320,12 @@ func rebuildIndex(store *Store) {
 				return pi != 0 && (pj == 0 || pi < pj)
 			})
 		}
+	}
+	// the Finished list, under the default order: most recently finished first
+	if libFilter.Status == "done" && Dev.ListSort == "" && libFilter.Group != "topic" {
+		sort.SliceStable(order, func(i, j int) bool {
+			return finishTime(store, articles[order[i]].ID).After(finishTime(store, articles[order[j]].ID))
+		})
 	}
 	// an order the reader asked for (the list's sort line) overrides both
 	switch Dev.ListSort {

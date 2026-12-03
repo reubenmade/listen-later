@@ -156,3 +156,20 @@ def test_saved_at_formats(insta):
     assert insta._saved_at('2025-12-01T13:00:00+13:00') == '2025-12-01 00:00:00'
     assert insta._saved_at(None) is None
     assert insta._saved_at(time.time() + 86400) is None  # never in the future
+
+
+def test_finished_documents_carry_when_they_were_finished(app_module):
+    import kobo_sync
+    a = app_module.db.add_article('Finished first', '<p>x</p>', ttl_days=36500)['id']
+    b = app_module.db.add_article('Finished second', '<p>x</p>', ttl_days=36500)['id']
+    conn = app_module.db.get_connection()
+    cur = conn.cursor()
+    kobo_sync.set_progress(cur, a, 1, '2026-12-03T09:00:00Z', 'kobo', finished=True)
+    kobo_sync.set_progress(cur, b, 1, '2026-12-01T09:00:00Z', 'kobo', finished=True)
+    cur.execute("INSERT INTO kobo_events (type, article_id, ts, data, device) VALUES ('finish', ?, ?, '{}', 'kobo')",
+                (a, '2026-11-20T10:00:00+13:00'))
+    conn.commit()
+    conn.close()
+    pm = kobo_sync._progress_map()
+    assert pm[a]['finished_at'] == '2026-11-19T21:00:00Z'  # the finish event, in UTC
+    assert pm[b]['finished_at'] == '2026-12-01T09:00:00Z'  # no event: the position's time
