@@ -12,6 +12,10 @@ launched from NickelMenu, restoring stock Nickel on exit.
 
 ## Read these first
 
+- **`DESIGN.md`** — how it should *feel*: the north star (a well-loved,
+  well-kept Moleskine), the principles behind the organic highlighter and the
+  nib, and the backlog of soul not yet built. Read it before changing
+  anything a person sees or touches.
 - **`STATUS.md`** — where the project stands: what works, the footguns that
   cost time, and what is unfinished or untested. Start here.
 - **`FIELD-NOTES.md`** — every hard-won device fact (display driver, waveforms,

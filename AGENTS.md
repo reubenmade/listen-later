@@ -28,6 +28,13 @@ Example: `curl https://listen.iamareuben.xyz/logs/e62f9c10-c8a7-4809-9b60-b951ef
 - `models.py` - SQLite database layer
 - `config.py` - Configuration management
 
+## Design north star
+
+`kobo/DESIGN.md` says how the reading system should feel: the digital version
+of a well-loved, well-kept Moleskine. Read it before changing anything a person
+sees or touches, on the Kobo (`kobo/`) or in the web reader (`templates/`).
+`kobo/CLAUDE.md` has the Kobo app's own rules.
+
 ## Common Issues
 
 ### "Invalid duration format" in RSS feed
