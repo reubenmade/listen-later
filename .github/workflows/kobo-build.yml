@@ -92,4 +92,13 @@ jobs:
           export KOBO_EXPECT_PUB="$(sed -n 's/^const updatePubKey = "\([0-9a-f]*\)".*/\1/p' ../app/update.go)"
           [ -n "$KOBO_EXPECT_PUB" ] || { echo "can't read updatePubKey from kobo/app/update.go"; exit 1; }
           NOTES="${NOTES_INPUT:-$(git log -1 --format=%s)}"
-          go run ./publish send listenlater "$BUILD_ID" ../app/build/listenlater "$NOTES (CI)"
+          go build -o /tmp/publish ./publish
+          # A commit that touches the server too redeploys it at the same
+          # moment, and the restart answers 502/530 (Cloudflare 1033) for a
+          # minute or two. Retry through that rather than fail the run.
+          for i in 1 2 3 4 5 6 7 8; do
+            /tmp/publish send listenlater "$BUILD_ID" ../app/build/listenlater "$NOTES (CI)" && exit 0
+            echo "publish attempt $i failed; server may be restarting, retrying in 30s"
+            sleep 30
+          done
+          exit 1

@@ -409,10 +409,7 @@ func (a *App) StartSync(announce bool) {
 	go func() {
 		// The radio is normally off (wifipolicy.go): bring it up for the sync.
 		// The policy drops it again a little after we finish.
-		if !WifiUp() && wifiBusy.CompareAndSwap(false, true) {
-			SetWifi(true)
-			wifiBusy.Store(false)
-		}
+		wifiRaise()
 		res, err := SyncNow(dir)
 		if err == nil && res.ContextPending > 0 {
 			answerContext(a) // Claude, working on a brief, asked this reader for something

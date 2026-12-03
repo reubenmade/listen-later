@@ -107,6 +107,10 @@ What lives in the kit:
 - **Never suspend (light or full) with the Wi-Fi chip powered** — joined or
   not; go by `kit.WifiPowered()`, not operstate. It leaves the radio deaf
   until a restart.
+- **Don't keep a radio Nickel raised.** A session started from Kobo mode
+  reloads the Wi-Fi driver at launch (`wifiAdopt`); Nickel's radio went deaf
+  on its first full sleep both times it was kept. Reload only
+  `wlan_drv_gen4m`: unloading the WMT core resets the device.
 - **Suspend only when not charging, wifi down first**, and trust the blocking
   `mem` write's return, not any success counter (this kernel has none).
 - **FAT loses unsynced writes on a hard restart** — the log is fsync'd every 2s

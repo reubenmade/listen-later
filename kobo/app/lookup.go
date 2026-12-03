@@ -356,9 +356,8 @@ func (m *LookupCard) openWiki(a *App) {
 		}
 		wifiTouch() // the policy must not drop the radio under the fetch
 		go func() {
-			if !WifiUp() && wifiBusy.CompareAndSwap(false, true) {
-				SetWifi(true)
-				wifiBusy.Store(false)
+			if !WifiUp() {
+				wifiRaise()
 				a.Async <- wifiTouch
 			}
 			sum, err := wikiFetch(q)

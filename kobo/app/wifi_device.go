@@ -3,7 +3,7 @@
 package main
 
 import (
-	"context"
+	"bytes"
 	"crypto/pbkdf2"
 	"crypto/sha1"
 	"encoding/hex"
@@ -25,15 +25,33 @@ type wpaWifi struct{}
 func init() { Wifi = wpaWifi{} }
 
 func wpa(args ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
-	defer cancel()
+	return wpaWithin(6*time.Second, args...)
+}
+
+// wpaWithin runs wpa_cli and stops waiting after d. Not CommandContext: that
+// kills on time but then still waits for the process to be reaped, and a
+// wpa_cli behind a supplicant stuck in the driver is exactly what never is.
+func wpaWithin(d time.Duration, args ...string) (string, error) {
 	full := append([]string{"-p", "/var/run/wpa_supplicant", "-i", wlan}, args...)
-	out, err := exec.CommandContext(ctx, "wpa_cli", full...).CombinedOutput()
-	s := strings.TrimSpace(string(out))
-	if err != nil {
-		return s, fmt.Errorf("wpa_cli %s: %v", args[0], err)
+	c := exec.Command("wpa_cli", full...)
+	var buf bytes.Buffer
+	c.Stdout, c.Stderr = &buf, &buf
+	if err := c.Start(); err != nil {
+		return "", fmt.Errorf("wpa_cli %s: %v", args[0], err)
 	}
-	return s, nil
+	done := make(chan error, 1)
+	go func() { done <- c.Wait() }()
+	select {
+	case err := <-done:
+		s := strings.TrimSpace(buf.String())
+		if err != nil {
+			return s, fmt.Errorf("wpa_cli %s: %v", args[0], err)
+		}
+		return s, nil
+	case <-time.After(d):
+		c.Process.Kill()
+		return "", fmt.Errorf("wpa_cli %s: no answer in %s", args[0], d)
+	}
 }
 
 // wpaOK runs a command that answers "OK".
@@ -49,7 +67,8 @@ func wpaOK(args ...string) error {
 }
 
 func (wpaWifi) Ready() bool {
-	out, err := wpa("ping")
+	// Asked on the UI thread too (opening the panel): a short leash.
+	out, err := wpaWithin(2*time.Second, "ping")
 	return err == nil && out == "PONG"
 }
 
@@ -200,9 +219,9 @@ func (wpaWifi) Networks(scan bool) ([]WifiNet, error) {
 func wifiDeaf(asked string, took time.Duration) {
 	st := wpaStatus()
 	log.Printf("wifi: SCAN HEARD NOTHING after %s (scan said %q, supplicant state %q, operstate %q)",
-		took.Round(100*time.Millisecond), asked, st["wpa_state"], strings.TrimSpace(shOut("cat /sys/class/net/"+wlan+"/operstate 2>&1")))
-	log.Printf("wifi: processes: %s", strings.Join(strings.Fields(shOut("pidof wpa_supplicant dhcpcd udhcpc wmt_launcher 2>&1; echo '|'; ls /dev/wmtWifi /sys/class/net 2>&1")), " "))
-	for _, line := range strings.Split(strings.TrimSpace(shOut("dmesg 2>/dev/null | grep -i -E 'wlan|wmt|wifi|gen4m' | tail -n 12")), "\n") {
+		took.Round(100*time.Millisecond), asked, st["wpa_state"], strings.TrimSpace(shQuick("cat /sys/class/net/"+wlan+"/operstate 2>&1")))
+	log.Printf("wifi: processes: %s", strings.Join(strings.Fields(shQuick("pidof wpa_supplicant dhcpcd udhcpc wmt_launcher 2>&1; echo '|'; ls /dev/wmtWifi /sys/class/net 2>&1")), " "))
+	for _, line := range strings.Split(strings.TrimSpace(shQuick("dmesg 2>/dev/null | grep -i -E 'wlan|wmt|wifi|gen4m' | tail -n 12")), "\n") {
 		log.Printf("wifi: kernel: %s", line)
 	}
 }
@@ -342,4 +361,10 @@ func wifiSelfTest() {
 		fmt.Printf("%4d dBm  secure=%-5v sae=%-5v saved=%-5v id=%2d cur=%-5v %q %s\n",
 			n.Signal, n.Secure, n.SAE, n.Saved, n.ID, n.Current, n.SSID, n.Unsupp)
 	}
+}
+
+// shQuick: a diagnostic read that must not hang a scan behind a wedged driver.
+func shQuick(cmd string) string {
+	out, _ := shOutTimeout(cmd, 5*time.Second)
+	return out
 }

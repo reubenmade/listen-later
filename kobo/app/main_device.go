@@ -67,7 +67,11 @@ func (h *handler) Start() {
 	h.app.Push(NewPager())           // Push renders + refreshes
 	h.lastTick = time.Now().Round(0) // wall clock: counts time spent dozing
 	h.syncAt = time.Now().Add(4 * time.Second)
+	go wifiAdopt() // started from Kobo mode: Nickel's radio is not kept (status_device.go)
 }
+
+// RadioBusy: sleep waits for a radio up/down in flight (kit.RadioUser).
+func (h *handler) RadioBusy() bool { return wifiBusy.Load() }
 
 // CanLightSleep: the device may doze whenever a screen is simply being
 // looked at — nothing open over it, nothing being touched, and no sync or
@@ -221,6 +225,7 @@ func main() {
 		inkFlushEvery = time.Duration(ms) * time.Millisecond
 	}
 	LoadDeviceSettings(filepath.Join(base, "data"))
+	bootLight()
 	initMic(base)
 	if os.Getenv("REUBENOS") != "" && !cfg.AutoSleepSet {
 		cfg.AutoSleepMin = 10 // a main OS that never sleeps is a flat battery

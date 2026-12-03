@@ -34,6 +34,7 @@ type woke struct {
 	light      int // frontlight before sleep, percent
 	hadLight   bool
 	slept      bool // the kernel did suspend
+	refused    bool // the kernel never took the suspend (every try EPERM)
 }
 
 // pretendSleep is sleep while on charge, where this kernel must not be
@@ -46,18 +47,32 @@ type woke struct {
 // when the alarm falls due (byAlarm, as from the ritual), and when the
 // charger is pulled out (unplugged: the caller goes on to suspend for real,
 // the sleep screen still showing).
+//
+// retry > 0 is the same pretence for a kernel that refused the suspend
+// (every try EPERM, which happens with the cable in): instead of waking the
+// app, which raised the radio only to have the still-shut cover drop it
+// again some thirty seconds later, the device holds the sleep screen and
+// asks the kernel again after retry. unplugged then means "try for real".
 func pretendSleep(beat func(), keys <-chan int, touches <-chan Touch, coverKnown, coverClosed func() bool,
-	byCover bool, alarm time.Time) (w woke, unplugged bool) {
+	byCover bool, alarm time.Time, retry time.Duration) (w woke, unplugged bool) {
 	w.light, w.hadLight = FrontlightPercent()
 	if w.hadLight {
 		SetFrontlight(0)
 	}
-	log.Printf("suspend: charging — pretending (light off, input ignored)")
+	if retry > 0 {
+		log.Printf("suspend: refused — holding the sleep screen, asking again in %s", retry)
+	} else {
+		log.Printf("suspend: charging — pretending (light off, input ignored)")
+	}
 	t0 := time.Now()
 	wasShut := byCover
 	for {
 		beat()
-		if !isCharging() {
+		if retry > 0 {
+			if time.Since(t0) >= retry {
+				return w, true
+			}
+		} else if !isCharging() {
 			log.Printf("suspend: charger removed after %s — sleeping for real", time.Since(t0).Round(time.Second))
 			return w, true
 		}
@@ -202,6 +217,7 @@ func suspendRitual(cfg Config, beat func(), abort func() bool, alarm time.Time) 
 		drain()
 		if attempt >= 20 {
 			log.Printf("suspend: never accepted (%d tries); waking", attempt)
+			w.refused = true
 			break
 		}
 		time.Sleep(time.Second) // the first try is often refused; the next one is taken
@@ -283,7 +299,31 @@ func WifiPowered() bool {
 func wifiDown() {
 	log.Printf("wifi: down for suspend")
 	sh("ifconfig wlan0 down")
-	sh("echo 0 > /dev/wmtWifi")
+	// Bounded: a chip that never answers would hold the suspend (and the
+	// whole loop with it) until the stall watchdog shot the app.
+	if !shWithin("echo 0 > /dev/wmtWifi", 20*time.Second) {
+		log.Printf("wifi: chip power-down TIMED OUT after 20s")
+	}
+}
+
+// shWithin runs cmd but stops waiting after d. A process stuck in the kernel
+// cannot be killed, so it is left behind rather than waited on.
+func shWithin(cmd string, d time.Duration) bool {
+	c := exec.Command("/bin/sh", "-c", cmd)
+	c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := c.Start(); err != nil {
+		log.Printf("sh[%s]: %v", cmd, err)
+		return true
+	}
+	done := make(chan struct{})
+	go func() { c.Wait(); close(done) }()
+	select {
+	case <-done:
+		return true
+	case <-time.After(d):
+		syscall.Kill(-c.Process.Pid, syscall.SIGKILL)
+		return false
+	}
 }
 
 func wifiUp() {

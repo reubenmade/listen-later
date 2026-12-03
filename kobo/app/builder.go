@@ -152,10 +152,7 @@ func (v *BuilderView) online(a *App, f func() error, done func(err error)) {
 	}
 	v.busy = true
 	go func() {
-		if !WifiUp() && wifiBusy.CompareAndSwap(false, true) {
-			SetWifi(true)
-			wifiBusy.Store(false)
-		}
+		wifiRaise()
 		err := f()
 		a.Async <- func() {
 			v.busy = false

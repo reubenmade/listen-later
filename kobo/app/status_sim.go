@@ -13,6 +13,7 @@ func WifiPowered() bool          { return true }
 func WarmthPercent() (int, bool) { return 30, true }
 func SetWarmth(pct int)          {}
 func SetWifi(on bool)            {}
+func wifiRecover(why string)     {}
 func SystemReboot()              {}
 func SystemPowerOff()            {}
 func ReadSysInfo() SysInfo {

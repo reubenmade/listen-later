@@ -74,6 +74,28 @@ type AlarmWaker interface {
 func (rt *Runtime) Turn() int     { return rt.FB.Turn() }
 func (rt *Runtime) SetTurn(k int) { rt.FB.SetTurn(k) }
 
+// RadioUser is an optional Handler extension for a handler that raises the
+// Wi-Fi itself (Config.NoWifiRevive). RadioBusy says an up or down is in
+// flight: sleep waits for it rather than power the chip down mid-bring-up,
+// which left the supplicant INTERFACE_DISABLED (2026-12-03).
+type RadioUser interface {
+	RadioBusy() bool
+}
+
+// radioSettle waits, up to a minute, for the handler's radio work to end.
+func radioSettle(h Handler, beat func()) {
+	ru, ok := h.(RadioUser)
+	if !ok || !ru.RadioBusy() {
+		return
+	}
+	t0 := time.Now()
+	for ru.RadioBusy() && time.Since(t0) < time.Minute {
+		beat()
+		time.Sleep(250 * time.Millisecond)
+	}
+	log.Printf("suspend: waited %s for the radio to settle (still busy: %v)", time.Since(t0).Round(100*time.Millisecond), ru.RadioBusy())
+}
+
 // LightSleeper is an optional Handler extension: CanLightSleep says whether
 // right now is a moment the device may doze (a page is simply being read,
 // nothing is in flight). See Config.LightSleepSec.
@@ -354,9 +376,16 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 			var w woke
 			unplugged := false
 			if isCharging() {
-				w, unplugged = pretendSleep(beat, keys, touches, coverKnown, coverClosed, byCover, alarm)
+				w, unplugged = pretendSleep(beat, keys, touches, coverKnown, coverClosed, byCover, alarm, 0)
 			} else {
+				radioSettle(h, beat)
 				w = suspendRitual(cfg, beat, abort, alarm)
+				if w.refused && !w.byAlarm && byCover && coverKnown() && coverClosed() && !abort() {
+					// The cover is still shut: nobody wants the app awake.
+					var hw woke
+					hw, unplugged = pretendSleep(beat, keys, touches, coverKnown, coverClosed, byCover, alarm, time.Minute)
+					w.byAlarm, w.slept = hw.byAlarm, hw.slept // the light: as the ritual found it
+				}
 			}
 			if first == nil {
 				first = &w
