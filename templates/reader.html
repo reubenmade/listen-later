@@ -740,10 +740,10 @@ const outbox = {
 };
 
 /* ═══ 3. prefs (this device) + shared reader settings ════════════════ */
-// `order` replaces the old `sort` pref so the default is the Kobo's (in progress first, then newest)
+// `order` replaces the old `sort` pref; the default is the Kobo's (newest first)
 const P = Object.assign({ theme: 'auto', mode: 'paged', status: 'todo', kind: '', len: '', order: 'queue', foot: 0 }, lsGet('rw.prefs', {}));
 delete P.sort;
-// LIST-12: the Kobo's four orders (Newest = in progress first, then newest)
+// LIST-12: the Kobo's four orders (Newest = newest saved first)
 // plus the web-only "Closest"; the old date-only "Newest" folds into the Kobo's
 if (!['queue', 'old', 'short', 'long', 'close'].includes(P.order)) P.order = 'queue';
 const savePrefs = () => lsSet('rw.prefs', P);
@@ -808,7 +808,6 @@ function statusOf(d) {               // "unread" | "reading" | "done", exactly a
   return 'unread';
 }
 const isFinished = d => statusOf(d) === 'done';
-const isStarted = d => statusOf(d) === 'reading';
 const pctOf = d => { const st = statusOf(d); return st === 'done' ? 1 : st === 'reading' ? clamp(d.progress.pct || 0, 0, 1) : 0; };
 const leftMins = d => Math.floor((d.mins || 0) * (1 - pctOf(d)) + 0.5);
 const fmtDur = m => m >= 90 ? `${Math.floor((m + 30) / 60)} h` : `${m} min`;
@@ -1052,9 +1051,8 @@ function listDocs(mode, key) {
   });
   const order = listOrder(mode);
   if (order === 'queue') {
-    // in progress first, then the rest; each in server order (newest first)
-    const reading = out.filter(isStarted), rest = out.filter(d => !isStarted(d));
-    const res = reading.concat(rest);
+    // server order: newest first (the "Reading" filter word has what's in progress)
+    const res = out;
     const th = mode === 'topic' && threadNamed(key);
     if (th) {                                             // inside a thread, the curator's reading order
       const pos = new Map(th.ids.map((id, i) => [id, i + 1]));

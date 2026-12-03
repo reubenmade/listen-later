@@ -658,6 +658,7 @@ def sync():
         if meta['words'] == 0:  # nothing readable (image-only conversion)
             continue
         meta = dict(meta)
+        meta['created_at'] = row.get('created_at')  # the cache keeps the first one it saw
         meta.pop('toc', None)  # the full document carries it
         meta.pop('pages', None)  # and the print pages
         if row['id'] in progress:

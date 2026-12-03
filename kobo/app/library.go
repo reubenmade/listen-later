@@ -272,25 +272,20 @@ func shownCount() int {
 	return n
 }
 
-// rebuildIndex lays the filtered library out as contents pages of four:
-// what you're in the middle of first, then newest first.
+// rebuildIndex lays the filtered library out as contents pages: newest
+// first (server order), so a fresh save is at the top. What you're in the
+// middle of has its own filter word ("Reading").
 // indexPerPage: entries on one contents page — four upright, three when the
 // screen is on its side and shorter.
 var indexPerPage = 11
 
 func rebuildIndex(store *Store) {
-	var reading, rest []int
+	var order []int
 	for i := range articles {
-		if !libFilter.match(store, &articles[i]) {
-			continue
-		}
-		if st, _ := statusOf(store, articles[i].ID); st == "reading" {
-			reading = append(reading, i)
-		} else {
-			rest = append(rest, i)
+		if libFilter.match(store, &articles[i]) {
+			order = append(order, i)
 		}
 	}
-	order := append(reading, rest...)
 	// inside a thread, the curator's reading order
 	if libFilter.Group == "topic" {
 		if th := curation.thread(libFilter.Key); th != nil {

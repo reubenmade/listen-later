@@ -481,12 +481,14 @@ On the same line, from the right, four order words (added 2026-12-01):
 out when the screen is too narrow for both sets. Changing the order goes back
 to page 1.
 
-Order: under "Newest" (the default), documents in progress first, then the
-rest, each part in server order (newest first); inside a curator thread, the
-thread's own order wins (documents it does not list go last). "Oldest" is
-server order reversed; "Shortest" and "Longest" go by reading time (the whole
-document's, not what is left), newest first among equals. These three override
-both the in-progress-first rule and a thread's order. Rows (LIST-06) are paged, eleven to a
+Order: under "Newest" (the default), server order: newest saved first (an
+Instapaper import carries the time it was saved there, not the time it was
+imported). Until 2026-12-03 "Newest" put documents in progress first, which
+buried a fresh save under everything half-read; the "Reading" filter word is
+the way to see those. Inside a curator thread, the thread's own order wins
+(documents it does not list go last). "Oldest" is server order reversed;
+"Shortest" and "Longest" go by reading time (the whole document's, not what
+is left), newest first among equals. These three override a thread's order. Rows (LIST-06) are paged, eleven to a
 page in portrait and eight in landscape. Empty: "Nothing here in this state."
 A tap on a row opens the document (READ-01).
 
@@ -506,10 +508,8 @@ length filter today.
 
 **Web today.** *Has*, scrolling instead of paging. The filter is remembered in
 the browser, not just for the session. Everything adds web-only refinements: an
-"Unread" filter word, kind and length chips, and an order menu ("Reading
-first", the Kobo's "Newest" and the default; "Newest"; "Shortest"; "Closest to
-finished"). It has no "Oldest" or "Longest" yet. A group's list uses only the
-Kobo's filter and default order.
+"Unread" filter word, kind and length chips, and a fifth order word,
+"Closest" (to finished). A group's list uses the Kobo's filter and orders.
 
 **Screens.** `queue-everything.png`, `queue-group-list.png`.
 
@@ -2551,7 +2551,7 @@ reading mode; justified text with hyphenation; two columns per page on a
 landscape iPad; in paged mode, a reserved header row above the text (the title,
 and on a tap back, contents, "Aa" and the menu); tap zones at the page's edges;
 on Everything, the "Unread" filter word, kind and length chips and an order
-menu (reading first, newest, shortest, closest to finished); swipe a row left
+word "Closest" (to finished); swipe a row left
 to archive, and "Undo" after archiving (rows have no archive button); a colour
 row after highlighting with "Note" and "Undo"; figure captions; a "Beginning"
 entry in the contents; on the Stats tab, below the habit panels it shares

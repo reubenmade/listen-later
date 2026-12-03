@@ -20,7 +20,13 @@ INSTAPAPER_TOKEN. Never raises into the caller; every step degrades to
     POST /api/kobo/instapaper/auto?on=1     run by itself on client syncs
     GET  /api/kobo/instapaper/status        last run
 
-Automatic runs happen at most every INTERVAL when a client syncs.
+Once automatic runs are on, the worker looks at the newest few unread
+bookmarks every PROBE_EVERY (one small request) and syncs as soon as one is
+new, so a save shows up within minutes, not at the second sync after it. A
+full run (which also walks the archive) still happens at most every INTERVAL,
+on a client sync or from the worker. A lease in kobo_settings keeps the web
+and worker processes from running at once (which would import a bookmark
+twice).
 """
 
 import json
@@ -29,7 +35,7 @@ import os
 import re
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from urllib.parse import urljoin, urlparse
 
 import requests
@@ -45,7 +51,10 @@ _db = None
 _lock = threading.Lock()
 
 BASE = 'https://www.instapaper.com'
-INTERVAL = 20 * 60      # seconds between automatic runs
+INTERVAL = 20 * 60      # seconds between automatic full runs
+PROBE_EVERY = 2 * 60    # seconds between the worker's looks for new saves
+PROBE_SIZE = 25         # newest unread bookmarks looked at
+LEASE = 10 * 60         # a run's claim on the sync, in case it dies
 MAX_PAGES = 10          # pages of 200 to walk per section
 MAX_IMPORT = 20         # new articles fetched per run (the rest next time)
 PAUSE = 1.0             # seconds between requests: be a polite guest
@@ -80,6 +89,10 @@ def init_app(app, db, require_device):
     ''')
     conn.commit()
     conn.close()
+    try:
+        backdate_imports()
+    except Exception:
+        logger.exception('instapaper: could not backdate imported documents')
 
     @bp.route('/api/kobo/instapaper/sync', methods=['POST'])
     @require_device
@@ -269,6 +282,83 @@ def archive_bookmark(session, bid):
     return resp.status_code == 200
 
 
+RETRIES = 4             # tries at a bookmark whose text would not come
+RETRY_AFTER = 15 * 60   # seconds between them
+
+
+def _with_tries(item):
+    try:
+        item['meta_tries'] = int((json.loads(item.get('meta') or '{}') or {}).get('tries') or 0)
+    except (TypeError, ValueError, AttributeError):
+        item['meta_tries'] = 0
+    return item
+
+
+def _retry_due(item):
+    """A bookmark seen before whose text did not come: worth another go? Rows
+    from before retries existed carry no count and are left alone."""
+    if item.get('article_id') or item.get('state') != 'unread':
+        return False
+    tries = item.get('meta_tries') or 0
+    if not 0 < tries < RETRIES:
+        return False
+    try:
+        last = datetime.fromisoformat(str(item.get('updated_at'))[:19])
+    except ValueError:
+        return True
+    return (datetime.utcnow() - last).total_seconds() >= RETRY_AFTER
+
+
+def _saved_at(value):
+    """Instapaper's save time (unix seconds, or an ISO string) as the
+    articles table writes times ('YYYY-MM-DD HH:MM:SS', UTC), or None."""
+    if value in (None, '', 0):
+        return None
+    try:
+        if isinstance(value, (int, float)) or str(value).replace('.', '', 1).isdigit():
+            dt = datetime.utcfromtimestamp(float(value))
+        else:
+            dt = datetime.fromisoformat(str(value).replace('Z', '+00:00'))
+            if dt.tzinfo is not None:
+                dt = dt.astimezone(timezone.utc).replace(tzinfo=None)
+    except (TypeError, ValueError, OverflowError, OSError):
+        return None
+    if dt.year < 2008 or dt > datetime.utcnow():  # Instapaper began in 2008
+        return None
+    return dt.strftime('%Y-%m-%d %H:%M:%S')
+
+
+def backdate_imports():
+    """Once: documents imported before imports took Instapaper's save time
+    get it now, so "Newest" orders them by when they were saved. Only rows
+    this sync created (the document's source is the bookmark's URL, and it
+    was made after the save), never documents linked to a bookmark."""
+    conn = _db.get_connection()
+    cur = conn.cursor()
+    cur.execute("SELECT value FROM kobo_settings WHERE key = 'instapaper_backdated'")
+    if cur.fetchone():
+        conn.close()
+        return 0
+    cur.execute('SELECT i.meta, a.id, a.created_at FROM instapaper_items i '
+                'JOIN articles a ON a.id = i.article_id WHERE a.source_url = i.url')
+    n = 0
+    for r in cur.fetchall():
+        try:
+            saved = _saved_at((json.loads(r['meta'] or '{}') or {}).get('saved_at'))
+        except (TypeError, ValueError):
+            saved = None
+        if saved and str(r['created_at'] or '') > saved:
+            cur.execute('UPDATE articles SET created_at = ? WHERE id = ?', (saved, r['id']))
+            n += 1
+    cur.execute("INSERT OR REPLACE INTO kobo_settings (key, value, ts) VALUES ('instapaper_backdated', ?, ?)",
+                (str(n), datetime.utcnow().isoformat() + 'Z'))
+    conn.commit()
+    conn.close()
+    if n:
+        logger.info('instapaper: %d imported documents now carry their Instapaper save time', n)
+    return n
+
+
 # -------------------------------------------------------------------- sync
 
 def _local_article_id(url):
@@ -295,6 +385,13 @@ def run(dry=False):
     if not _lock.acquire(blocking=False):
         report['notes'].append('a sync is already running')
         return report
+    lease = None
+    if not dry:
+        lease = _take_lease()
+        if not lease:
+            _lock.release()
+            report['notes'].append('a sync is already running (another process)')
+            return report
     try:
         session = _session()
         unread = _walk(session, 'home', report)
@@ -313,12 +410,12 @@ def run(dry=False):
         conn = _db.get_connection()
         cur = conn.cursor()
         cur.execute('SELECT * FROM instapaper_items')
-        known = {r['bookmark_id']: dict(r) for r in cur.fetchall()}
+        known = {r['bookmark_id']: _with_tries(dict(r)) for r in cur.fetchall()}
         conn.close()
 
         # 1. unread bookmarks we have not seen: import (or link to a document
         #    this server already hosts)
-        todo = [b for b in unread if b['id'] not in known]
+        todo = [b for b in unread if b['id'] not in known or _retry_due(known[b['id']])]
         for b in todo:
             local = _local_article_id(b['url'])
             if local:
@@ -336,16 +433,25 @@ def run(dry=False):
             time.sleep(PAUSE)
             got = _fetch_text(session, b['id'], report)
             if not got:
-                _remember(b, None, 'unread')  # paywalled / unparseable: don't retry every run
+                # paywalled / unparseable, or Instapaper has not parsed a fresh
+                # save yet: try again a few times (_retry_due), then leave it be
+                tries = ((known.get(b['id']) or {}).get('meta_tries') or 0) + 1
+                _remember(b, None, 'unread', tries=tries)
                 continue
             title = b['title'] or got[0] or 'Untitled'
             result = _db.add_article(title, got[2], ttl_days=36500, source_url=b['url'] or None)
             author = (b.get('meta') or {}).get('author') or got[1]
+            saved = _saved_at((b.get('meta') or {}).get('saved_at'))
+            conn = _db.get_connection()
             if author:
-                conn = _db.get_connection()
                 conn.execute('UPDATE articles SET author = ? WHERE id = ?', (author[:200], result['id']))
-                conn.commit()
-                conn.close()
+            if saved:
+                # "Newest" means newest saved: a run imports a batch in
+                # Instapaper's list order, so the import time would scramble it
+                conn.execute('UPDATE articles SET created_at = ? WHERE id = ? AND created_at > ?',
+                             (saved, result['id'], saved))
+            conn.commit()
+            conn.close()
             _remember(b, result['id'], 'unread')
             report['imported'].append(title[:60])
 
@@ -400,8 +506,42 @@ def run(dry=False):
         logger.exception('instapaper: sync failed')
         report['notes'].append(f'error: {e}')
     finally:
+        if lease:
+            _drop_lease(lease)
         _lock.release()
     return _finish(report, dry)
+
+
+def _take_lease():
+    """Claim the sync across processes; a token, or None if another process
+    holds a claim younger than LEASE."""
+    import secrets
+    token = secrets.token_hex(8)
+    now = time.time()
+    try:
+        conn = _db.get_connection()
+        conn.execute('''INSERT INTO kobo_settings (key, value, ts) VALUES ('instapaper_lease', ?, ?)
+                        ON CONFLICT(key) DO UPDATE SET value = excluded.value, ts = excluded.ts
+                        WHERE CAST(kobo_settings.ts AS REAL) < ?''', (token, str(now), now - LEASE))
+        conn.commit()
+        cur = conn.cursor()
+        cur.execute("SELECT value FROM kobo_settings WHERE key = 'instapaper_lease'")
+        r = cur.fetchone()
+        conn.close()
+        return token if r and r['value'] == token else None
+    except Exception:
+        logger.exception('instapaper: lease')
+        return token  # never let the lease itself stop syncing
+
+
+def _drop_lease(token):
+    try:
+        conn = _db.get_connection()
+        conn.execute("UPDATE kobo_settings SET ts = '0' WHERE key = 'instapaper_lease' AND value = ?", (token,))
+        conn.commit()
+        conn.close()
+    except Exception:
+        logger.exception('instapaper: lease')
 
 
 def _finish(report, dry):
@@ -418,11 +558,14 @@ def _finish(report, dry):
     return report
 
 
-def _remember(b, article_id, state):
+def _remember(b, article_id, state, tries=0):
+    meta = dict(b.get('meta') or {})
+    if tries:
+        meta['tries'] = tries
     conn = _db.get_connection()
     conn.execute('''INSERT OR REPLACE INTO instapaper_items (bookmark_id, url, title, article_id, state, meta, updated_at)
                     VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)''',
-                 (b['id'], b['url'], b['title'], article_id, state, json.dumps(b.get('meta') or {})))
+                 (b['id'], b['url'], b['title'], article_id, state, json.dumps(meta)))
     conn.commit()
     conn.close()
 
@@ -441,20 +584,69 @@ def _set_archived(article_id, archived):
     conn.close()
 
 
+def _full_run_due():
+    conn = _db.get_connection()
+    cur = conn.cursor()
+    cur.execute('SELECT started_at FROM instapaper_runs ORDER BY id DESC LIMIT 1')
+    r = cur.fetchone()
+    conn.close()
+    if r and r['started_at']:
+        last = datetime.fromisoformat(r['started_at'].replace('Z', ''))
+        if (datetime.utcnow() - last).total_seconds() < INTERVAL:
+            return False
+    return True
+
+
 def maybe_sync_async():
     """Called on every client sync: start a background run if one is due."""
     if not configured() or _db is None or not auto_enabled():
         return
     try:
-        conn = _db.get_connection()
-        cur = conn.cursor()
-        cur.execute('SELECT started_at FROM instapaper_runs ORDER BY id DESC LIMIT 1')
-        r = cur.fetchone()
-        conn.close()
-        if r and r['started_at']:
-            last = datetime.fromisoformat(r['started_at'].replace('Z', ''))
-            if (datetime.utcnow() - last).total_seconds() < INTERVAL:
-                return
-        threading.Thread(target=run, daemon=True, name='instapaper-sync').start()
+        if _full_run_due():
+            threading.Thread(target=run, daemon=True, name='instapaper-sync').start()
     except Exception:
         logger.exception('instapaper: could not schedule a sync')
+
+
+def bind(db):
+    """For a process without the Flask app (the worker)."""
+    global _db
+    if _db is None:
+        _db = db
+
+
+def _has_new(session):
+    """Is one of the newest unread bookmarks not here yet (or due a retry)?"""
+    resp = session.get(f'{API}/bookmarks', params={'section': 'home', 'limit': PROBE_SIZE, 'offset': 0}, timeout=30)
+    if resp.status_code != 200:
+        return False
+    ids = [str(r['id']) for r in (resp.json().get('bookmarks') or []) if r.get('id') is not None]
+    if not ids:
+        return False
+    conn = _db.get_connection()
+    cur = conn.cursor()
+    cur.execute(f"SELECT * FROM instapaper_items WHERE bookmark_id IN ({','.join('?' * len(ids))})", ids)
+    known = {r['bookmark_id']: _with_tries(dict(r)) for r in cur.fetchall()}
+    conn.close()
+    return any(i not in known or _retry_due(known[i]) for i in ids)
+
+
+_probed_at = 0.0
+
+
+def poll():
+    """The worker's clock (every few seconds; does something every
+    PROBE_EVERY): a full run when one is due, else a quick look for new saves
+    and a run if there is one. Never raises."""
+    global _probed_at
+    if _db is None or time.time() - _probed_at < PROBE_EVERY:
+        return None
+    _probed_at = time.time()
+    try:
+        if not configured() or not auto_enabled():
+            return None
+        if _full_run_due() or _has_new(_session()):
+            return run()
+    except Exception:
+        logger.exception('instapaper: poll failed')
+    return None

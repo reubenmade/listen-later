@@ -19,7 +19,7 @@ type DeviceSettings struct {
 	// of the screen it sits on.
 	KeysSmall bool `json:"keys_small"`
 	KeysLeft  bool `json:"keys_left"`
-	// ListSort orders the document list: "" (reading first, then newest),
+	// ListSort orders the document list: "" (newest first),
 	// "old", "short", "long".
 	ListSort string `json:"list_sort"`
 	// ClaudeAskOff: refuse the builder's requests for context (DEV-14)

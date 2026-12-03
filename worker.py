@@ -190,6 +190,7 @@ class DownloadWorker:
 
                 # The reading system's clock: the morning brief, and expiring documents
                 self.reading_chores()
+                self.instapaper_chore()
 
                 time.sleep(Config.WORKER_INTERVAL)
             except KeyboardInterrupt:
@@ -222,6 +223,18 @@ class DownloadWorker:
             pkm.documents.expire_due()
         except Exception as e:
             logger.error(f"Reading chores failed: {e}", exc_info=True)
+
+    def instapaper_chore(self):
+        """New Instapaper saves arrive within a few minutes, without waiting
+        for a device to sync twice (instapaper_sync.poll keeps its own clock)."""
+        try:
+            import instapaper_sync
+            instapaper_sync.bind(self.db)
+            res = instapaper_sync.poll()
+            if res and res.get('imported'):
+                logger.info(f"Instapaper: imported {len(res['imported'])}")
+        except Exception as e:
+            logger.error(f"Instapaper poll failed: {e}", exc_info=True)
 
     def process_item(self, item: Dict[str, Any]):
         """Process a single download item"""
