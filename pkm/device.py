@@ -148,6 +148,21 @@ def scratchpad():
 RATINGS = ('', 'not for me', 'fine', 'good', 'very good', 'one to keep')
 
 
+def reflection_left(cur, article_id):
+    """The newest 'reflect' event for one document, as the client that wrote it
+    sent it (blocks and all), so another client can show what was left on the
+    page after the last page and carry on from it (END-01). None if nothing."""
+    r = cur.execute("SELECT ts, data FROM kobo_events WHERE type = 'reflect' AND article_id = ? ORDER BY ts DESC, id DESC LIMIT 1",
+                    (article_id,)).fetchone()
+    if not r:
+        return None
+    d = store.loads(r['data'], {}) or {}
+    out = {k: d.get(k) for k in ('rating', 'question', 'answer', 'answer_blocks', 'connects', 'connect', 'connect_blocks')
+           if d.get(k) not in (None, '', [])}
+    out['ts'] = r['ts']
+    return out
+
+
 def reflections(cur, article_id=None):
     """What the owner left on the page after the last page of a document
     (FEATURES.md END-01), newest per document: {article id: {rating 1..5 or

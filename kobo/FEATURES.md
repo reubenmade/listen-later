@@ -649,9 +649,12 @@ Inline bold and italic are not available (the server drops them).
 
 **Applies to.** Every client (a scrolling client ignores the page rules).
 
-**Web today.** *Partly.* Headings, list items, quotes and figures are
-rendered; figure captions are shown (the Kobo shows none); there is no subtitle
-rule and no book chapter page break.
+**Web today.** *Has* (2026-12-03). Headings, list items, quotes and figures are
+rendered; a short line under a heading is set as part of it, a level smaller;
+in a book, paged, a level 1 or 2 heading starts a new column when the one it
+would fall on is at least half full, and otherwise follows two blank lines (a
+two-column iPad page breaks to the next column, not the next page). Figure
+captions are shown (the Kobo shows none). Scrolling ignores the page rules.
 
 ### READ-04 Immersive page and its chrome
 
@@ -1080,7 +1083,16 @@ Handwriting in a reflection is stored but not yet read into text.
 
 **Applies to.** Every client.
 
-**Web today.** *Missing.*
+**Web today.** *Has* (2026-12-03). Paged: going on from the last page shows it over the
+text (the reader bar hidden, the footer kept); going on again, "on to the queue
+›", a swipe or the arrow keys go up; going back returns to the last page.
+Scroll mode: it sits at the foot of the text, after "· end ·". "Mark as
+finished" in the menu leads to it. The boxes open the note editor (titled with
+the question; keyboard, Pencil and "draw"). The web sends the same `reflect`
+event, keeping only its newest unsent one, and reads what was left from
+`reflection` on the document's download (added 2026-12-03 for the web, with
+this tab's unsent change laid over it). "N pages" is the web's estimate and is
+left out in scroll mode.
 
 **Screens.** `reader-reflect.png`.
 
@@ -1137,10 +1149,14 @@ choice then becomes the new "last used".
 system's own, so iOS's Copy / Look Up / Translate menu works on it; once it has
 settled a "Highlight" button appears at the foot of the page, and a tap on it
 makes the highlight in the last colour (changed 2026-12-01; before that a still
-selection became a highlight by itself). Apple Pencil (pointer type `pen`): a drag that starts on a word
-highlights from it to the word under the nib, shown as it goes. A colour row
-then offers the five colours, "Note" and "Undo" for 6 s. Ids are
-`hl-web-<ms>-<random>`; `created_at` is local time with its offset.
+selection became a highlight by itself). Apple Pencil (pointer type `pen`)
+stands in for the side button with a tool switch in the reader bar (added
+2026-12-03, shown once a Pencil has been used on that browser): with
+"Highlighter" a drag that starts on a word highlights from it to the word under
+the nib, shown as it goes; with "Pen" (the default, as the Kobo's plain pen)
+the Pencil writes ink (INK-01). A colour row then offers the five colours,
+"Note" and "Undo" for 6 s. Ids are `hl-web-<ms>-<random>`; `created_at` is
+local time with its offset.
 
 ### HL-02 Overlapping highlights become one
 
@@ -1209,9 +1225,14 @@ colour is drawn as a thick underline instead of a stroke.
 **Applies to.** Every client (the stroke shape; the repaint rules are e-ink
 only).
 
-**Web today.** *Partly.* Flat bands per line, no stroke shape, no darker
-overlap. The margin asterisk appears only when the margin is at least 36 CSS
-px.
+**Web today.** *Has* (2026-12-03), a port of `marker.go`: one stroke per line behind
+the text (an SVG layer), seeded by the document id and the line's first word
+(FNV-1a, the same seed), edges a function of the position across the column,
+pixel sizes scaled from the Kobo's by the type size. The strokes are
+multiplied onto the page in the light themes (so overlaps darken) and laid
+over at the theme's opacity in the dark one. A highlight being made with the
+Pencil shows as the system selection until the pen lifts. The margin asterisk
+appears only when the margin is at least 36 CSS px.
 
 **Screens.** `reader-annotations.png` (the green highlight ending "it." carries
 a note); `reader-finger-highlight.png` (two lines, darker where they overlap).
@@ -1448,8 +1469,15 @@ on a phone, behind a "draw" toggle) writes into an ink patch exactly as above.
 At the very least, the web **must display ink blocks read-only and preserve
 them unchanged** when it edits the note's text.
 
-**Web today.** *Partly.* Ink blocks are drawn read-only, scaled to the note's
-width, and kept byte for byte through every edit. No writing (§13).
+**Web today.** *Has* (2026-12-03). Ink blocks are drawn at their stored widths and kept
+byte for byte through every edit. Apple Pencil writes anywhere in the note's
+body except on the text line itself (there iPadOS Scribble turns writing into
+words); "draw" lets a finger or a mouse write. A stroke joins the last patch if
+the note ends in one, else the words typed so far are set aside as text and a
+new patch starts below them; a stroke above a patch's top grows it upward.
+Points are whole pixels of the patch, whose `w` is the note's width on the web.
+The same pad writes on the scratchpad (DEV-10) and in the reflection's two
+boxes (END-01).
 
 ### NOTE-04 Undo and redo
 
@@ -1488,7 +1516,9 @@ pixels of it; an emptied patch disappears. This is one undoable change.
 **Applies to.** Touch equivalent needed (an eraser mode, or Apple Pencil's
 double tap).
 
-**Web today.** *Missing* (the web does not write ink, §13).
+**Web today.** *Has* (2026-12-03): "erase" in the note (or a stylus eraser end) removes
+every stroke within 28 Kobo pixels; an emptied patch goes. It is saved with the
+note when the view closes.
 
 ### NOTE-07 Dictation
 
@@ -1871,10 +1901,19 @@ margins as on paper. **Suggested web equivalent:** with Apple Pencil, the same
 gestures; at minimum, the web should *show* the Kobo's margin ink read-only by
 implementing the point mapping above.
 
-**Web today.** *Partly.* The web shows word-relative ink (`pts`) read-only,
-flowing strokes broken where their words now wrap. Older strokes in screen
-coordinates (`stroke` with `page`, or `anchored`) are skipped. No writing
-(§13).
+**Web today.** *Has* (2026-12-03). The web shows word-relative ink (`pts`), flowing
+strokes broken where their words now wrap, and a note written in a wider
+margin than this layout has slides back onto the page. Older strokes in
+screen coordinates are shown too, placed by laying the Kobo's text column (56
+to 1208 of 1264 px) over the web's: `anchored` strokes hang off the line of
+`anchor_word`; page-absolute ones (`stroke` with `page`) beside the first line
+of their `para`, which is approximate. Writing: with the Pen tool (HL-01) an
+Apple Pencil stroke at least 40 Kobo pixels across is tied to the text by the
+same rules (underline or strike-through, rigid shape, margin; joins the
+previous stroke within 2.5 s and beside it) and sent as `add-margin`, stored at
+the Kobo's scale (`lh` 60, pixel values and widths in its pixels) so both
+clients draw it at their own line height. Ids are `mg-web-<ms>-<random>`. A
+finger does not write on the page.
 
 **Screens.** `reader-annotations.png` (margin notes beside the second
 paragraph; a cross written over the third).
@@ -1912,8 +1951,13 @@ takes a point as `[x, y]` keeps working and draws one width.
 **Applies to.** Every client that shows ink should draw the stored widths; a
 client that makes ink (Apple Pencil) should store them, from its own pressure.
 
-**Web today.** *Lacks.* Ink is drawn at one width; ink made on the web has no
-`w`.
+**Web today.** *Has* (2026-12-03). Ink on the page, in notes and on the scratchpad is
+drawn at its stored widths with the Kobo's curve through the midpoints (pieces
+of one width share a path), never finer than the Kobo's finest nib. Ink made
+with Apple Pencil stores `w` from the Pencil's pressure and speed through the
+Kobo's nib numbers (3.0 to 7.4 px, 30 % thinner at 2.2 px/ms, easing 45 %);
+pressure 0 to 1 is mapped onto the nib from 0.06 to 0.78. A finger stores 0,
+the plain width.
 
 ### INK-02 The eraser end
 
@@ -1923,8 +1967,9 @@ word removes that highlight (HL-06).
 
 **Data.** `{"op": "delete-margin", "data": {"id", "article"}}`.
 
-**Applies to.** Touch equivalent needed (an eraser mode). **Web today.**
-*Missing.*
+**Applies to.** Touch equivalent needed (an eraser mode). **Web today.** *Has* (2026-12-03): the "Eraser" tool (HL-01), or a stylus that reports
+its eraser end, removes every stroke with a drawn point within 30 Kobo pixels
+(`delete-margin`); an eraser tap on a highlighted word removes that highlight.
 
 ### INK-03 Making room: pushing a paragraph's margin
 
@@ -1944,9 +1989,13 @@ stops; both 0 = back to normal). Not downloaded by any client.
 **Applies to.** Touch equivalent needed. The intent: make room beside a
 passage for notes. A web client only needs it if it supports writing ink.
 
-**Web today.** *Partly.* Pushed paragraphs are shown (tab stops scaled from 84
-of the Kobo's 1152-pixel column, never narrower than 520 of it, with a thin
-line on the pushed side). No pushing (§13).
+**Web today.** *Has* (2026-12-03). Pushed paragraphs are shown (tab stops scaled from
+84 of the Kobo's 1152-pixel column, never narrower than 520 of it, with a thin
+line on the pushed side). Pushing: with the "Highlighter" tool (the side
+button's stand-in), a Pencil stroke that starts beside the text, at least 70
+Kobo pixels across and more than twice as wide as tall, moves the paragraph's
+edge as on the Kobo (left half: left edge; right half: right edge; six stops;
+refused below 380 px of text) and sends `para-margin`.
 
 **Screens.** `reader-annotations.png` (the second paragraph's right margin is
 pushed in, with the thin line).
@@ -2151,20 +2200,31 @@ What the web reader still lacks or does differently, most important first.
 
 | # | Gap | Features | Server |
 |---|---|---|---|
-| 1 | **Writing ink with Apple Pencil**: on the page, in a note, the eraser, pushing a paragraph's margin. | INK-01 … INK-03, NOTE-03, NOTE-06 | Exposes it (`add-margin`, `delete-margin`, `para-margin` ops; ink blocks in the note) |
+| 1 | *Closed 2026-12-03.* **Writing ink with Apple Pencil**: on the page, in a note and on the scratchpad, the eraser, pushing a paragraph's margin. The side button is a tool switch in the reader bar (Pen, Highlighter, Eraser). | INK-01 … INK-03, NOTE-03, NOTE-06 | Exposes it (`add-margin`, `delete-margin`, `para-margin` ops; ink blocks in the note) |
 | 13 | **Reading on paper**: the clock that guesses your page at your pace, finding a page by its opening words, then the paragraph; one paragraph at a time with a pen margin; the page-number check; the per-book switch between paper and screen. | READ-16 | Exposes the print pages (`pages` on a book from `GET /api/kobo/articles/<id>`). The mode per book, the page shift and the pace live only on the Kobo (`paper.json`); sharing them between clients needs a small server addition |
-| 2 | **Older Kobo ink** stored in screen coordinates (`stroke` with `page`, or `anchored` with `anchor_word`) is not shown. | INK-01 | Exposes it |
+| 2 | *Closed 2026-12-03.* **Older Kobo ink** stored in screen coordinates is shown, placed by laying the Kobo's text column over the web's (`anchored` exactly by its line; page-absolute strokes beside their paragraph, approximately). | INK-01 | Exposes it |
 | 3 | **Exact page numbers**: the web estimates whole-document pages (footer figure, chapter list, agent-note list, the `open` event) because it lays out one section at a time; the contents sheet shows none. | READ-06, READ-08, READ-09, AGENT-03 | Not needed |
 | 4 | *Closed 2026-12-01.* A finger selection is no longer turned into a highlight by itself; a "Highlight" button does it, and the iOS Copy / Look Up menu works. | HL-01 | Not needed |
-| 5 | Text setting details: subtitle-under-heading rule, book chapter page breaks. | READ-03 | Not needed |
+| 5 | *Closed 2026-12-03.* Text setting details: subtitle-under-heading rule, book chapter page breaks (a column on a two-column iPad page). | READ-03 | Not needed |
 | 6 | *Closed 2026-12-02.* The web has a "Note" tab that shows and edits the scratchpad. Still open on the **Kobo**: it never pulls the note back, so a web edit is overwritten by the Kobo's next save. | DEV-10 | Exposes it read-only (`GET /api/kobo/scratchpad`); no way to write it from another client yet |
 | 7 | *Closed 2026-12-02.* The list's "Oldest" and "Longest" orders. | LIST-12 | Not needed |
-| 10 | **The page after the last page**: rating, the question about the piece, what it connects to. | END-01 | Exposes it (`question` in the sync listing; the `reflect` event) |
-| 11 | **Highlights drawn as marker strokes**, darker where lines overlap. | HL-04 | Not needed |
-| 14 | **Ink with a nib**: strokes drawn at their stored widths, thinner and thicker as the pen moves; ink made on the web stores no `w`. | INK-04 | Not needed (`w` is stored with the stroke) |
+| 10 | *Closed 2026-12-03.* **The page after the last page**: rating, the question about the piece, what it connects to. | END-01 | Exposes it (`question` in the sync listing; the `reflect` event); `reflection` on a document's download added 2026-12-03 so the web shows what was left |
+| 11 | *Closed 2026-12-03.* **Highlights drawn as marker strokes**, darker where lines overlap. | HL-04 | Not needed |
+| 14 | *Closed 2026-12-03.* **Ink with a nib**: strokes drawn at their stored widths; ink made on the web stores `w` from the Pencil's pressure. | INK-04 | Not needed (`w` is stored with the stroke) |
 | 12 | **Today's card layout**: one roomier face for every card's text (§8), line breaks in card text kept as paragraphs (FEED-03, FEED-06), the packed layout of FEED-01 (columns, stacking, the "Next:" line) and the compact and half-width weather card (FEED-08). Kobo tier: build only if asked. | FEED-01, FEED-03 … FEED-08 | Not needed |
 | 9 | *Closed 2026-12-02.* **Note references**: raised numbers, the note on a tap, and the way back. | READ-15 | Exposes it (`refs` on blocks) |
 | 8 | *Closed 2026-12-02: the web now has its own card (dictionaryapi.dev and Wikipedia, fetched by the browser), scrolling where the Kobo pages.* **Looking a word up** (dictionary card, Wikipedia, "look up" in a note): the web leaves it to the system's own Look Up on a selection (iOS, macOS), which covers the dictionary and Wikipedia; only the note view's "look up" has no equivalent. Kobo tier: build only if asked. | LOOK-01 … LOOK-03 | Not needed |
+
+### Brought level on 2026-12-03
+
+- Marker-stroke highlights (HL-04), ink at its nib widths (INK-04), older Kobo
+  ink in screen coordinates (INK-01), the subtitle and chapter-break rules
+  (READ-03).
+- Writing with Apple Pencil: on the page (INK-01), the eraser (INK-02),
+  pushing a margin (INK-03), handwriting in a note and on the scratchpad
+  (NOTE-03, NOTE-06), behind a Pen / Highlighter / Eraser switch (HL-01).
+- The page after the last page (END-01), with `reflection` added to a
+  document's download.
 
 ### Brought level on 2026-12-01
 

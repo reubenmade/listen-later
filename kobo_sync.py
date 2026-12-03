@@ -699,6 +699,17 @@ def article(article_id):
     prog = _progress_map().get(article_id)
     if prog:
         meta['progress'] = prog
+    # additive: what was left on the page after the last page (END-01), so a
+    # second client shows it and carries on from it
+    try:
+        import pkm.device
+        from pkm import store
+        with store.read() as cur:
+            refl = pkm.device.reflection_left(cur, article_id)
+        if refl:
+            meta['reflection'] = refl
+    except Exception:
+        logger.exception('kobo: reflection lookup failed for %s', article_id)
     return jsonify(meta)
 
 

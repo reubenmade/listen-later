@@ -226,6 +226,13 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 .flow p, .flow .li, .flow blockquote, .flow h2, .flow h3, .flow h4, .flow figure { margin: 0 0 .85em; }
 .flow h2, .flow h3, .flow h4 { line-height: 1.22; text-align: left; -webkit-hyphens: none; hyphens: none; break-after: avoid; break-inside: avoid; margin-top: .4em; }
 .flow h2 { font-size: 1.4em; } .flow h3 { font-size: 1.18em; } .flow h4 { font-size: 1em; }
+/* READ-03: a short line under a heading is set as part of it, a level smaller;
+   in a book a chapter heading starts a page if the page is half full, else
+   follows two blank lines */
+.flow .subh { margin-top: -.5em; font-weight: 600; }
+.flow .pgbrk { break-before: column; margin-top: 0; }
+.flow .gap2 { margin-top: calc(2 * var(--lh, 1.5em)); }
+svg.ink path { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
 .flow .li { position: relative; padding-left: 1.2em; }
 .flow .li::before { content: "•"; position: absolute; left: .2em; color: var(--ink3); }
 .flow blockquote { padding-left: .9em; border-left: 3px solid var(--line); color: var(--ink2); }
@@ -234,11 +241,15 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 .flow figcaption { font: 13px/1.35 var(--ui); color: var(--ink3); margin-top: 6px; -webkit-user-select: none; user-select: none; }
 .flow .more, .flow .end { display: block; margin: 0 auto 1.2em; text-align: center; font: 15px var(--ui); color: var(--ink3); -webkit-user-select: none; user-select: none; }
 .flow .more { min-height: 44px; padding: 0 18px; border: 1px solid var(--line); border-radius: 22px; }
-mark.hl { color: inherit; background: rgba(255,222,70,var(--hl-a)); -webkit-box-decoration-break: clone; box-decoration-break: clone; border-radius: 2px; cursor: pointer; }
-mark.hl.green { background: rgba(120,214,120,var(--hl-a)); }
-mark.hl.blue { background: rgba(110,180,255,var(--hl-a)); }
-mark.hl.pink { background: rgba(255,140,195,var(--hl-a)); }
-mark.hl.orange { background: rgba(255,165,70,var(--hl-a)); }
+/* HL-04: the <mark> carries the highlight's words and its taps; what is seen is
+   a marker stroke per line, drawn behind the text in .hlayer (drawStrokes). */
+mark.hl { color: inherit; background: none; cursor: pointer; }
+.flow { isolation: isolate; }
+.hlayer { position: absolute; left: 0; top: 0; z-index: -1; overflow: visible; pointer-events: none; }
+.hlayer path { fill-opacity: var(--hl-a); }
+:root:not([data-theme="dark"]) .hlayer path { fill-opacity: .62; mix-blend-mode: multiply; }
+.hlayer .yellow { fill: rgb(255,222,70); } .hlayer .green { fill: rgb(120,214,120); } .hlayer .blue { fill: rgb(110,180,255); }
+.hlayer .pink { fill: rgb(255,140,195); } .hlayer .orange { fill: rgb(255,165,70); }
 .rbar { position: absolute; top: 0; left: 0; right: 0; z-index: 5; display: flex; align-items: center; gap: 2px;
   padding: calc(var(--st) + 4px) calc(var(--sr) + 6px) 4px calc(var(--sl) + 6px);
   background: var(--surface); border-bottom: 1px solid var(--line); transition: transform .18s ease; }
@@ -296,7 +307,8 @@ mark.hl.noted::after { content: "*"; display: inline-block; width: 0; line-heigh
 .marks i { position: absolute; display: block; font-style: normal; color: var(--ink2); }
 .marks .dia { width: 9px; height: 9px; background: var(--ink); transform: rotate(45deg); }
 .marks .ast { font: 700 20px/1 var(--ui); }
-.marks svg.inkl { position: absolute; left: 0; top: 0; overflow: visible; fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: .85; }
+.flow > svg.inkl { position: absolute; left: 0; top: 0; overflow: visible; fill: none; stroke: var(--ink); stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.marks svg.inkl { position: absolute; left: 0; top: 0; overflow: visible; fill: none; stroke: var(--ink); stroke-linecap: round; stroke-linejoin: round; opacity: .85; }
 .flow .pushl { border-left: 1px solid var(--line); }
 .flow .pushr { border-right: 1px solid var(--line); }
 
@@ -322,7 +334,8 @@ mark.hl.noted::after { content: "*"; display: inline-block; width: 0; line-heigh
 .nq .q { flex: 1; min-width: 0; border-left: 3px solid var(--ink); padding-left: 10px; font-size: 14px; color: var(--ink3); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .nq button { flex: none; min-height: 40px; padding: 0 16px; border: 1.5px solid var(--ink); border-radius: 10px; font-size: 15px; }
 .nq button { font-weight: 600; }
-.ncol { display: flex; align-items: center; gap: 12px; padding: 2px 0 12px; border-bottom: 1px solid var(--line); }
+.ncol { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; row-gap: 8px; padding: 2px 0 12px; border-bottom: 1px solid var(--line); }
+.ncol .sq { flex: none; }
 .ncol .sq { width: 38px; height: 38px; border-radius: 8px; border: 1px solid rgba(0,0,0,.18); }
 .ncol .sq.on { outline: 3px solid var(--ink); outline-offset: 2px; }
 .ncol .rm { margin-left: auto; min-height: 40px; font-size: 15px; color: var(--accent); white-space: nowrap; }
@@ -404,7 +417,31 @@ mark.hl.noted::after { content: "*"; display: inline-block; width: 0; line-heigh
 .lkdesc { font-style: italic; color: var(--ink2); margin: 0 0 6px; }
 .lkmsg { color: var(--ink2); padding: 12px 0; }
 .lkfoot { flex: none; display: flex; gap: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.ncol .lk.pt, .sptools .lk { text-decoration: none; padding: 0 9px; border-radius: 8px; border: 1px solid var(--line); min-height: 34px; }
+.ncol .lk.pt.on, .sptools .lk.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.sptools { display: flex; gap: 8px; } .sptools .lk { font-size: 15px; color: var(--ink); }
 .ncol .lk { min-height: 40px; padding: 0 2px; font-size: 15px; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+/* END-01 the page after the last page */
+.reflect { position: absolute; inset: 0; z-index: 3; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; background: var(--bg); }
+.reflect .rin { max-width: 680px; margin: 0 auto; padding: 22px calc(var(--sr) + 22px) 28px calc(var(--sl) + 22px); display: flex; flex-direction: column; min-height: 100%; }
+.reflect .fin { font: 600 12.5px var(--ui); letter-spacing: .14em; color: var(--ink3); }
+.reflect h2 { font: 700 26px/1.2 var(--serif); margin: 6px 0 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.reflect .facts { font-size: 14px; color: var(--ink3); padding-bottom: 14px; border-bottom: 2px solid var(--ink); }
+.reflect .rq { font: 700 17px/1.35 var(--ui); margin: 22px 0 10px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.reflect .rates { display: flex; gap: 8px; }
+.reflect .rates button { flex: 1; min-height: 48px; padding: 0 4px; border: 1.5px solid var(--ink); border-radius: 10px; font-size: 14px; line-height: 1.15; }
+.reflect .rates button.on, .reflect .threads button.on { background: var(--ink); color: var(--bg); }
+.reflect .rbox { min-height: 88px; border: 1.5px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 16px; line-height: 1.4; cursor: text; text-align: left; }
+.reflect .rbox .rt { white-space: pre-wrap; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; }
+.reflect .rbox.empty { color: var(--ink3); }
+.reflect .rbox small { display: block; color: var(--ink3); font-size: 13.5px; margin-top: 4px; }
+.reflect .threads { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; max-height: 136px; overflow: hidden; }
+.reflect .threads button { min-height: 38px; padding: 0 13px; border: 1.5px solid var(--ink); border-radius: 19px; font-size: 14.5px; }
+.reflect .rfootrow { margin-top: auto; padding-top: 26px; display: flex; justify-content: space-between; gap: 12px; }
+.reflect .rfootrow button { min-height: 44px; font-size: 15.5px; color: var(--ink2); }
+.flow .reflect.inline { font-family: var(--ui); line-height: 1.4; position: static; overflow: visible; background: none; border-top: 1px solid var(--line); margin-top: 1.5em; font-size: 16px; text-align: left; -webkit-user-select: none; user-select: none; }
+.flow .reflect.inline .rin { padding-left: 0; padding-right: 0; }
+.sheet.note.pad .nq .q { color: var(--ink); font: 700 15.5px/1.35 var(--ui); border: 0; padding: 0; -webkit-line-clamp: 3; }
 /* DEV-10 the scratchpad: one free-standing note, shared with the Kobo */
 .spad { position: relative; max-width: 780px; margin: 0 auto; padding: 10px calc(var(--sr) + 18px) 40vh calc(var(--sl) + 18px); font-size: 18px; line-height: 1.5; }
 .spad .ntext { white-space: pre-wrap; overflow-wrap: break-word; margin: 0 0 .7em; }
@@ -446,11 +483,12 @@ mark.hl.noted::after { content: "*"; display: inline-block; width: 0; line-heigh
   <div class="rbar" id="rbar">
     <button class="iconbtn" id="btnBack" aria-label="Back to library"><svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
     <div class="title" id="rTitle"></div>
+    <button class="iconbtn" id="btnTool" hidden></button>
     <button class="iconbtn" id="btnToc" aria-label="Contents"><svg class="i" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg></button>
     <button class="iconbtn" id="btnAa" aria-label="Layout settings" style="font:600 19px var(--serif)">Aa</button>
     <button class="iconbtn" id="btnMenu" aria-label="Document menu" title="Menu"><svg class="i" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg></button>
   </div>
-  <div id="stage"><div class="flow" id="flow"></div></div>
+  <div id="stage"><div class="flow" id="flow"></div><div class="reflect" id="reflect" hidden></div></div>
   <!-- READ-08: one line (tap: the chapters) and one figure (tap: the next figure) -->
   <div class="rfoot" id="rfoot">
     <button class="rback" id="rBackRef" hidden></button>
@@ -1081,6 +1119,7 @@ function applyStyle() {
   const st = flow.style;
   st.fontFamily = FONTS[S.font]; st.fontSize = G.font + 'px'; st.lineHeight = LINE[S.line - 1];
   st.textAlign = S.justify ? 'justify' : 'left'; flow.classList.toggle('just', S.justify);
+  st.setProperty('--lh', (G.font * LINE[S.line - 1]).toFixed(1) + 'px');
   st.paddingLeft = st.paddingRight = G.M + 'px';
   if (paged()) {
     st.width = (2 * G.M + G.per * G.cw + (G.per - 1) * G.gap) + 'px';
@@ -1105,7 +1144,9 @@ function blockEl(i) {
     img.src = `/api/kobo/articles/${encodeURIComponent(R.id)}/img/${encodeURIComponent(b.src)}?w=${w}`;
     return fig;
   }
-  const e = b.t === 'h' ? h('h' + clamp((b.level || 2) + 1, 2, 4)) : b.t === 'li' ? h('div', { class: 'li' }) : b.t === 'quote' ? h('blockquote') : h('p');
+  const sub = isSubtitle(i);
+  const e = b.t === 'h' ? h('h' + clamp((b.level || 2) + 1, 2, 4)) : sub ? h('h' + clamp((R.doc.blocks[i - 1].level || 2) + 2, 2, 4), { class: 'subh' })
+    : b.t === 'li' ? h('div', { class: 'li' }) : b.t === 'quote' ? h('blockquote') : h('p');
   e.dataset.b = i; fillBlock(e, i);
   const sh = R.doc.shifts && R.doc.shifts[i];
   if (sh && (sh.left || sh.right)) {
@@ -1116,6 +1157,31 @@ function blockEl(i) {
     if (r) { e.style.paddingRight = r + 'px'; e.classList.add('pushr'); }
   }
   return e;
+}
+/* READ-03: a short line directly under a heading (at most 60 characters and
+   8 words, not ending in . , ; : ! ? … or a quotation mark) belongs to it. */
+function isSubtitle(i) {
+  const b = R.doc.blocks[i], prev = R.doc.blocks[i - 1];
+  if (!prev || prev.t !== 'h' || b.t !== 'p') return false;
+  const t = (b.text || '').trim();
+  return !!t && t.length <= 60 && R.doc.tokens(i).length <= 8 && !/[.,;:!?…"'“”‘’»«]$/.test(t);
+}
+/* READ-03, books only, paged: a level 1 or 2 heading starts a new page (here,
+   a new column) when the one it would fall on is at least half full;
+   otherwise it follows with a two-line gap. Run before measuring; each
+   change moves what follows, so the headings are taken in order. */
+function chapterBreaks() {
+  if (R.doc.kind !== 'book') return;
+  const hs = [...flow.querySelectorAll('h2[data-b], h3[data-b]')].filter(e => (R.doc.blocks[+e.dataset.b].level || 3) <= 2);
+  for (const e of hs) e.classList.remove('pgbrk', 'gap2');
+  if (!paged()) return;
+  const fr = flow.getBoundingClientRect(), colH = G.H - 20;
+  for (const e of hs) {
+    const r = firstRect(e); if (!r) continue;
+    const y = r.top - fr.top - 14;              // below the column's top padding
+    if (y < 4) continue;                         // already heads a column
+    e.classList.add(y >= colH / 2 ? 'pgbrk' : 'gap2');
+  }
 }
 /* A block's DOM text is exactly blocks[i].text (plain text nodes, plus <mark>
    runs for highlights), so a character offset inside the element maps straight
@@ -1204,7 +1270,7 @@ function elFor(b) {                    // the element of block b, or the next on
 }
 // (Re)build the DOM around the current position, for the current mode.
 function mount() {
-  hidePicker();
+  hidePicker(); hideReflect();
   $('vReader').classList.toggle('paged', paged());
   flow.textContent = ''; flow.style.transform = ''; stage.scrollTop = 0;
   stage.classList.toggle('scroll', !paged());
@@ -1217,7 +1283,7 @@ function mount() {
     R.secFrom = R.secTo = s;
     if (s > 0) flow.append(earlierBtn());
     flow.append(sectionFrag(s));
-    if (s === R.doc.secs.length - 1) flow.append(h('div', { class: 'end', text: '· end ·' }));
+    if (s === R.doc.secs.length - 1) { flow.append(h('div', { class: 'end', text: '· end ·' })); showReflect(); }
   }
   layout();
 }
@@ -1286,6 +1352,7 @@ function layout() {
   if (!R) return;
   applyStyle();
   if (paged()) {
+    chapterBreaks();
     measure();
     R.page = clamp(pageOfPos(R.block, R.word), 0, R.pages - 1);
     place();
@@ -1304,69 +1371,241 @@ stage.addEventListener('scroll', () => { if (paged() && (stage.scrollLeft || sta
 
 function showSection(s, where) {      // paged: swap the live section
   R.sec = s; flow.textContent = ''; flow.append(sectionFrag(s));
-  measure();
+  chapterBreaks(); measure();
   R.page = where === 'end' ? R.pages - 1 : 0;
   place(); drawMarks();
 }
-/* INK-01, read-only: the Kobo's pen strokes, each point tied to a word.
-   [word, kind, u, v, line]: kind 0 flows across the word (u in thousandths
+/* INK-04 the line: a nib, not a plotter. Each stored point carries the
+   line's width there; the line runs through the midpoints between samples,
+   bending toward each one (as the Kobo's inkPen). Pieces of one width share
+   a <path>, so a stroke is a handful of elements, not one per sample.
+   pts: [[x, y, widthPx], ...] in the svg's own units. */
+function inkPaths(svg, pts, cls) {
+  const NS = 'http://www.w3.org/2000/svg', byW = new Map();
+  const seg = (w, d) => { const k = Math.round(w * 5) / 5; byW.set(k, (byW.get(k) || '') + d); };
+  const f = v => v.toFixed(1);
+  if (pts.length === 1) { const [x, y, w] = pts[0]; seg(w, `M${f(x)} ${f(y)}h0`); }
+  else {
+    let [px, py, pw] = pts[0];
+    for (let i = 1; i < pts.length; i++) {
+      const [lx, ly, lw] = pts[i - 1], [x, y, w] = pts[i];
+      if (i === 1) { px = lx; py = ly; pw = lw; }
+      const ex = (lx + x) / 2, ey = (ly + y) / 2, ew = (lw + w) / 2;
+      if (i === 1) seg((pw + ew) / 2, `M${f(px)} ${f(py)}L${f(ex)} ${f(ey)}`);
+      else seg((pw + lw + ew) / 3, `M${f(px)} ${f(py)}Q${f(lx)} ${f(ly)} ${f(ex)} ${f(ey)}`);
+      px = ex; py = ey; pw = ew;
+    }
+    const [lx, ly, lw] = pts[pts.length - 1];
+    seg((pw + lw) / 2, `M${f(px)} ${f(py)}L${f(lx)} ${f(ly)}`);
+  }
+  for (const [w, d] of byW) {
+    const p = document.createElementNS(NS, 'path');
+    p.setAttribute('d', d); p.setAttribute('stroke-width', w.toFixed(2));
+    if (cls) p.setAttribute('class', cls);
+    svg.append(p);
+  }
+}
+const INK_W = 3.4, NIB_MIN = 3.0;        // the Kobo's plain width and finest nib, in its pixels
+/* A stored width (tenths of a pixel; 0 or absent = the plain width) at a scale. */
+const inkWidth = (w, scale, floor) => Math.max(floor, (w > 0 ? w / 10 : INK_W) * scale);
+
+/* INK-01: pen strokes on the page, each point tied to a word.
+   [word, kind, u, v, line, w]: kind 0 flows across the word (u in thousandths
    of its width), 3 is rigid on it (u px right of its left edge), 1 and 2 sit
    in the left and right margin (u px out from the paragraph's edge); v is
-   thousandths of a line below the top of the word's line. Pixel values are
-   at line height lh and scale with this layout's line height. A flowing
-   stroke breaks where its words now wrap onto another line. Older strokes
-   in screen coordinates cannot be placed and are not shown. */
-function drawInk(box, fr) {
-  const inks = R.doc.inks || []; if (!inks.length) return;
+   thousandths of a line below the top of the word's line; w the nib's width
+   (INK-04). Pixel values are at line height lh and scale with this layout's
+   line height. A flowing stroke breaks where its words now wrap onto
+   another line.
+   Older Kobo ink (INK-01, §13 #2) is in the Kobo's screen pixels: `anchored`
+   strokes hang off the line of anchor_word (y below its top, x across the
+   screen); the oldest carry only their page, and are hung beside the first
+   line of their paragraph. Both are mapped by putting the Kobo's text column
+   (56 to 1208 of 1264 px) over this one. */
+const KOBO_COL_L = 56, KOBO_COL_W = 1152;
+/* Where a word sits, in flow coordinates: its box, the top of its line (the
+   line box, not the glyphs), its column and the paragraph's text edges. */
+function wordGeo(g, fr, cache) {
+  if (cache && cache.has(g)) return cache.get(g);
   const L = G.font * LINE[S.line - 1];
-  const geo = new Map();
-  const wordGeo = g => {
-    if (geo.has(g)) return geo.get(g);
-    let out = null;
-    const i = R.doc.blockOfWord(g), e = flow.querySelector(`[data-b="${i}"]`), tk = e && R.doc.tokens(i)[g - R.doc.cum[i]];
-    if (tk) {
-      const a = textPoint(e, tk[0]), z = textPoint(e, tk[1] - 1);
-      if (a && z) {
-        const rg = document.createRange(); rg.setStart(a[0], a[1]); rg.setEnd(z[0], z[1] + 1);
-        const r = firstRect(rg);
-        if (r) {
-          const cs = getComputedStyle(e), col = paged() ? G.M + Math.floor((r.left - fr.left - G.M + 1) / (G.cw + G.gap)) * (G.cw + G.gap)
-            : e.getBoundingClientRect().left - fr.left;
-          const w = paged() ? G.cw : e.getBoundingClientRect().width;
-          out = { x: r.left - fr.left, w: r.width, top: r.top - fr.top - (L - r.height) / 2,
-                  pl: col + parseFloat(cs.paddingLeft), pr: col + w - parseFloat(cs.paddingRight) };
-        }
+  let out = null;
+  const i = R.doc.blockOfWord(g), e = flow.querySelector(`[data-b="${i}"]`), tk = e && R.doc.tokens(i)[g - R.doc.cum[i]];
+  if (tk) {
+    const a = textPoint(e, tk[0]), z = textPoint(e, tk[1] - 1);
+    if (a && z) {
+      const rg = document.createRange(); rg.setStart(a[0], a[1]); rg.setEnd(z[0], z[1] + 1);
+      const r = firstRect(rg);
+      if (r) {
+        const cs = getComputedStyle(e), colN = paged() ? Math.floor((r.left - fr.left - G.M + 1) / (G.cw + G.gap)) : 0;
+        const col = paged() ? G.M + colN * (G.cw + G.gap) : e.getBoundingClientRect().left - fr.left;
+        const w = paged() ? G.cw : e.getBoundingClientRect().width;
+        out = { g, block: i, x: r.left - fr.left, w: r.width, top: r.top - fr.top - (L - r.height) / 2, col, colN, cw: w,
+                pl: col + parseFloat(cs.paddingLeft), pr: col + w - parseFloat(cs.paddingRight) };
       }
     }
-    geo.set(g, out); return out;
-  };
+  }
+  if (cache) cache.set(g, out);
+  return out;
+}
+function drawInk(box, fr) {
+  R.inkDrawn = [];
+  const inks = R.doc.inks || []; if (!inks.length) return;
+  const L = G.font * LINE[S.line - 1];
+  const geo = new Map(), wordGeo_ = g => wordGeo(g, fr, geo);
   const svgNS = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(svgNS, 'svg');
   svg.setAttribute('class', 'inkl'); svg.setAttribute('width', '1'); svg.setAttribute('height', '1');
+  const floor = 1.2;
   for (const m of inks) {
-    if (!Array.isArray(m.pts) || !m.pts.length) continue;
-    const s = L / (m.lh || L);
-    let seg = [], prev = null;
-    const flush = () => {
-      if (seg.length > 1) {
-        const pl = document.createElementNS(svgNS, 'polyline');
-        pl.setAttribute('points', seg.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' '));
-        svg.append(pl);
+    if (Array.isArray(m.pts) && m.pts.length) {
+      const s = L / (m.lh || L);
+      let seg = [], prev = null;
+      const drawn = { id: m.id, pts: [] }; R.inkDrawn.push(drawn);
+      const segs = [];
+      const flush = () => { if (seg.length > 1) segs.push(seg); drawn.pts.push(...seg); seg = []; };
+      let edge = null;
+      for (const [word, kind, u, v, line, w] of m.pts) {
+        const g = wordGeo_(word);
+        if (!g) { flush(); prev = null; continue; }
+        const x = kind === 0 ? g.x + u / 1000 * g.w : kind === 3 ? g.x + u * s : kind === 1 ? g.pl - u * s : g.pr + u * s;
+        const y = g.top + v / 1000 * L;
+        // a flowing stroke drawn on one line whose words now sit on two: break it there
+        if (kind === 0 && prev && prev.line === line && Math.abs(prev.top - g.top) > L / 2) flush();
+        seg.push([x, y, inkWidth(w, s, floor)]); prev = { line, top: g.top };
+        if (!edge) edge = { lo: g.col - G.M + 4, hi: g.col + g.cw + G.M - 4 };
       }
-      seg = [];
-    };
-    for (const [word, kind, u, v, line] of m.pts) {
-      const g = wordGeo(word);
-      if (!g) { flush(); prev = null; continue; }
-      const x = kind === 0 ? g.x + u / 1000 * g.w : kind === 3 ? g.x + u * s : kind === 1 ? g.pl - u * s : g.pr + u * s;
-      const y = g.top + v / 1000 * L;
-      // a flowing stroke drawn on one line whose words now sit on two: break it there
-      if (kind === 0 && prev && prev.line === line && Math.abs(prev.top - g.top) > L / 2) flush();
-      seg.push([x, y]); prev = { line, top: g.top };
+      flush();
+      // a note written in a wider margin than this layout has slides back onto the page (as on the Kobo)
+      if (edge && drawn.pts.length) {
+        const xs = drawn.pts.map(p => p[0]), lo = Math.min(...xs), hi = Math.max(...xs);
+        const dx = hi > edge.hi ? Math.max(edge.hi - hi, edge.lo - lo) : lo < edge.lo ? edge.lo - lo : 0;
+        if (dx) for (const p of drawn.pts) p[0] += dx;       // segs share these point arrays
+      }
+      for (const sg of segs) inkPaths(svg, sg);
+      continue;
     }
-    flush();
+    // older ink, in the Kobo's screen pixels
+    const st = Array.isArray(m.stroke) ? m.stroke.filter(p => Array.isArray(p) && p.length >= 2) : [];
+    if (!st.length) continue;
+    let g = null, y0 = 0;
+    if (m.anchored && Number.isInteger(m.anchor_word)) g = wordGeo_(m.anchor_word);
+    else if (Number.isInteger(m.para) && R.doc.blocks[m.para] && R.doc.tokens(m.para).length) {
+      g = wordGeo_(R.doc.cum[m.para]); y0 = Math.min(...st.map(p => p[1]));
+    }
+    if (!g) continue;
+    const k = g.cw / KOBO_COL_W;
+    const pts = st.map(p => [g.col + (p[0] - KOBO_COL_L) * k, g.top + (p[1] - y0) * k, inkWidth(p[2] || 0, k, floor)]);
+    inkPaths(svg, pts); R.inkDrawn.push({ id: m.id, pts });
   }
   if (svg.childNodes.length) box.append(svg);
+}
+
+/* HL-04 a highlight is drawn as a highlighter pen leaves it: one stroke per
+   line of text behind the words, a little off level, with edges that wander,
+   ends that overshoot and are slanted with their corners taken off, and a
+   little taller than the line so neighbouring strokes overlap and darken
+   (multiplied). The shape comes from a seed made of the document id and the
+   first word on that line, and the edges are a function of the position
+   across the column: the same line always gets the same stroke, and a
+   stroke that is extended keeps its shape and only grows. A port of the
+   Kobo's marker.go, its pixel sizes scaled to this layout's type. */
+function markerSeed(article, first) {          // FNV-1a over the id's bytes and the word, little-endian
+  let h = 0x811c9dc5;
+  const eat = b => { h ^= b; h = Math.imul(h, 0x01000193) >>> 0; };
+  for (const b of new TextEncoder().encode(article)) eat(b);
+  for (let k = 0; k < 4; k++) eat((first >>> (8 * k)) & 255);
+  return h >>> 0;
+}
+function markerRand(seed) {                    // xorshift, [0, 1)
+  let x = seed >>> 0;
+  return () => { if (!x) x = 0x9e3779b9; x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return (x >>> 8) / 16777216; };
+}
+/* One stroke as an SVG path. band: {x0, x1, top, bot} in flow coordinates,
+   colX: the left edge of its column (the tilt and the edges follow the
+   column, not the screen), k: Kobo pixels to these. */
+function markerPath(band, seed, colX, cw, k) {
+  const rnd = markerRand(seed);
+  for (let i = 0; i < 4; i++) rnd();
+  const slope = (rnd() - 0.5) * 0.014, lift = (rnd() - 0.5) * 4 * k;
+  const half = (band.bot - band.top) / 2 + (2.5 + rnd() * 2.5) * k;
+  const waves = () => [[(0.9 + rnd() * 1.3) * k, 2 * Math.PI / ((150 + rnd() * 170) * k), rnd() * 2 * Math.PI],
+                       [(0.4 + rnd() * 0.7) * k, 2 * Math.PI / ((45 + rnd() * 50) * k), rnd() * 2 * Math.PI]];
+  const topW = waves(), botW = waves();
+  const wob = (w, x) => w[0][0] * Math.sin(x * w[0][1] + w[0][2]) + w[1][0] * Math.sin(x * w[1][1] + w[1][2]);
+  const end = x => { const e = markerRand((seed ^ Math.imul(Math.round(x / k) >>> 0, 2654435761)) >>> 0); e(); e(); return [(1 + e() * 8) * k, (e() - 0.5) * 12 * k]; };
+  const [overL, slantL] = end(band.x0 - colX), [overR, slantR] = end(band.x1 - colX);
+  const xL = band.x0 - overL, xR = band.x1 + overR, cy = (band.top + band.bot) / 2;
+  const mid = x => cy + lift + slope * (x - colX - cw / 2);
+  const top = x => mid(x) - half + wob(topW, x - colX), bot = x => mid(x) + half + wob(botW, x - colX);
+  const c = Math.min(7 * k, half * 0.8, (xR - xL) / 3);
+  // the four corners: ends slanted (slant * t / 2, t = -1 at the top, 1 at the bottom), corners rounded off
+  const tl = xL - slantL / 2, bl = xL + slantL / 2, tr = xR - slantR / 2, br = xR + slantR / 2;
+  const f = v => v.toFixed(1), step = Math.max(2, 3 * k);
+  let d = `M${f(tl)} ${f(top(tl) + c)}Q${f(tl)} ${f(top(tl))} ${f(tl + c)} ${f(top(tl + c))}`;
+  for (let x = tl + c + step; x < tr - c; x += step) d += `L${f(x)} ${f(top(x))}`;
+  d += `L${f(tr - c)} ${f(top(tr - c))}Q${f(tr)} ${f(top(tr))} ${f(tr + (br - tr) * c / (2 * half))} ${f(top(tr) + c)}`;
+  d += `L${f(br - (br - tr) * c / (2 * half))} ${f(bot(br) - c)}Q${f(br)} ${f(bot(br))} ${f(br - c)} ${f(bot(br - c))}`;
+  for (let x = br - c - step; x > bl + c; x -= step) d += `L${f(x)} ${f(bot(x))}`;
+  d += `L${f(bl + c)} ${f(bot(bl + c))}Q${f(bl)} ${f(bot(bl))} ${f(bl - (bl - tl) * c / (2 * half))} ${f(bot(bl) - c)}Z`;
+  return d;
+}
+/* The strokes for every coloured highlight in the rendered text. A line is
+   the run of a highlight's word boxes sharing a top in one column; its seed
+   word is the first word of that line in its block, found by a binary search
+   over the block's words (works off screen, unlike hit-testing). */
+function drawStrokes(fr) {
+  let layer = flow.querySelector(':scope > svg.hlayer');
+  const hls = R.doc.hls.filter(x => HL_COLORS.includes(x.color));
+  if (!hls.length) { if (layer) layer.remove(); return; }
+  const NS = 'http://www.w3.org/2000/svg';
+  if (!layer) { layer = document.createElementNS(NS, 'svg'); layer.setAttribute('class', 'hlayer'); layer.setAttribute('width', '1'); layer.setAttribute('height', '1'); layer.setAttribute('aria-hidden', 'true'); flow.prepend(layer); }
+  layer.textContent = '';
+  const k = G.font / 38, step = G.cw + G.gap, L = G.font * LINE[S.line - 1];
+  const colOfX = x => paged() ? Math.floor((x - G.M + 1) / step) : 0;
+  const colLeft = (col, e) => paged() ? G.M + col * step : e.getBoundingClientRect().left - fr.left;
+  const wordBox = (e, tk) => {
+    const a = textPoint(e, tk[0]), z = textPoint(e, tk[1] - 1); if (!a || !z) return null;
+    const rg = document.createRange(); rg.setStart(a[0], a[1]); rg.setEnd(z[0], z[1] + 1);
+    const rs = [...rg.getClientRects()].filter(r => r.height > 1 && r.width > 0); if (!rs.length) return null;
+    const r = rs[0];
+    return { x0: r.left - fr.left, x1: Math.max(...rs.filter(q => Math.abs(q.top - r.top) < 2).map(q => q.right)) - fr.left, top: r.top - fr.top, bot: r.bottom - fr.top };
+  };
+  const firstOnLine = new Map();              // `${block}:${col}:${top}` -> first word index (global)
+  const lineFirst = (i, e, col, top) => {
+    const key = `${i}:${col}:${Math.round(top)}`;
+    if (firstOnLine.has(key)) return firstOnLine.get(key);
+    const tk = R.doc.tokens(i);
+    let lo = 0, hi = tk.length - 1;             // first word whose (column, top) is not before this line's
+    while (lo < hi) {
+      const m = (lo + hi) >> 1, b = wordBox(e, tk[m]);
+      const before = b && (colOfX(b.x0) < col || (colOfX(b.x0) === col && b.top < top - 2));
+      if (before) lo = m + 1; else hi = m;
+    }
+    const g = R.doc.cum[i] + lo; firstOnLine.set(key, g); return g;
+  };
+  for (const x of hls) {
+    for (let i = R.doc.blockOfWord(x.start); i < R.doc.blocks.length && R.doc.cum[i] <= x.end; i++) {
+      const e = flow.querySelector(`[data-b="${i}"]`), tk = R.doc.tokens(i); if (!e || !tk.length) continue;
+      const a = Math.max(x.start - R.doc.cum[i], 0), z = Math.min(x.end - R.doc.cum[i], tk.length - 1);
+      let band = null;
+      const out = () => {
+        if (!band) return;
+        const cl = colLeft(band.col, e), cw = paged() ? G.cw : e.getBoundingClientRect().width;
+        const p = document.createElementNS(NS, 'path');
+        const cy = (band.top + band.bot) / 2, line = { x0: band.x0, x1: band.x1, top: cy - L / 2, bot: cy + L / 2 };
+        p.setAttribute('d', markerPath(line, markerSeed(R.id, lineFirst(i, e, band.col, band.top)), cl, cw, k));
+        p.setAttribute('class', x.color); layer.append(p); band = null;
+      };
+      for (let w = a; w <= z; w++) {
+        const b = wordBox(e, tk[w]); if (!b) continue;
+        const col = colOfX(b.x0);
+        if (band && (col !== band.col || Math.abs(b.top - band.top) > 2)) out();
+        if (!band) band = Object.assign(b, { col });
+        else { band.x1 = Math.max(band.x1, b.x1); band.bot = Math.max(band.bot, b.bot); }
+      }
+      out();
+    }
+  }
 }
 /* Marks in the margin, beside the first line they belong to: a diamond for
    an agent's passage (AGENT-01) and, where the margin is wide enough, an
@@ -1392,6 +1631,7 @@ function drawMarks() {
     box.append(h('i', { class: 'dia', style: `left:${p.left - 15}px;top:${p.mid - 4.5}px` }));
   }
   drawInk(box, fr);
+  drawStrokes(fr);
   if (G.M >= 36) for (const x of R.doc.hls) {
     if (!hasNote(x)) continue;
     const p = firstLine(x.start); if (!p) continue;
@@ -1400,12 +1640,13 @@ function drawMarks() {
 }
 function turn(dir) {
   if (!R || !paged() || !R.doc.blocks.length || R.checking) return;
+  if (R.atReflect) { leaveReflect(dir); return; }     // END-01: on from it goes up, back returns to the text
   noteActivity(); setChrome(false);
   const lastSec = R.doc.secs.length - 1;
   if (dir > 0) {
     if (R.page < R.pages - 1) { R.page++; place(); }
     else if (R.sec < lastSec) showSection(R.sec + 1, 'start');
-    else { reachedEnd(true); return; }           // "next" on the last page
+    else { reachedEnd(true); return; }           // "next" on the last page: the page after it (END-01)
   } else {
     if (R.page > 0) { R.page--; place(); }
     else if (R.sec > 0) showSection(R.sec - 1, 'end');
@@ -1434,7 +1675,7 @@ function fillBelow() {
   const lastSec = R.doc.secs.length - 1; let guard = 0;
   while (R.secTo < lastSec && stage.scrollHeight - stage.scrollTop - stage.clientHeight < 1500 && guard++ < 4) {
     R.secTo++; flow.append(sectionFrag(R.secTo));
-    if (R.secTo === lastSec) flow.append(h('div', { class: 'end', text: '· end ·' }));
+    if (R.secTo === lastSec) { flow.append(h('div', { class: 'end', text: '· end ·' })); showReflect(); }
     if (guard === 1) requestAnimationFrame(drawMarks);
   }
 }
@@ -1476,7 +1717,7 @@ function reachedEnd(explicit, quiet) {
   if (!R.finished) { R.finished = true; R.dirty = true; sendProgressSoon(0); }
   // READ-11: every arrival on the last page sends a finish event (the one-screen timer only once)
   if (!quiet || !R.finishSent) { R.finishSent = true; outbox.add({ op: 'event', data: { type: 'finish', article: R.id, ts: iso(), data: { pages: estPages() || 1 } } }); outbox.flush(); }
-  if (explicit) { setChrome(true); toast('You have reached the end.'); }
+  if (explicit && !showReflect()) { setChrome(true); toast('You have reached the end.'); }
   updateWhere();
 }
 // Called after every user-driven move.
@@ -1501,7 +1742,7 @@ function updateWhere() {
    than laid over the text, so text selection keeps working everywhere. */
 function setChrome(on) { $('rbar').classList.toggle('off', !on); }
 stage.addEventListener('click', e => {
-  if (!R) return;
+  if (!R || Date.now() < clickMuteUntil) return;
   const sel = window.getSelection();
   if ((sel && !sel.isCollapsed) || Date.now() - lastSel < 450) return;   // that tap was about a selection
   if (!$('picker').hidden) hidePicker();
@@ -1611,6 +1852,133 @@ function retLabel(cap) {
 }
 $('rBackRef').addEventListener('click', e => { e.stopPropagation(); goBack(); });
 
+/* ═══ END-01 the page after the last page ═══════════════════════════════
+   Going on from the last page shows one more page that is not part of the
+   document: how it was, one question about this piece, and what it connects
+   to, all optional and saved as they change. Going on again goes up to the
+   list; going back returns to the last page of the text. Not while away at
+   the notes (READ-15). Each change sends a `reflect` event; only the newest
+   unsent one per document is kept in the outbox. What was left last time
+   comes back with the document (`reflection` on its download), with this
+   tab's unsent change laid over it. In scroll mode the page sits at the foot
+   of the text. */
+const RATINGS = ['not for me', 'fine', 'good', 'very good', 'one to keep'];
+function reflState() {
+  if (R.refl) return R.refl;
+  let got = Object.assign({}, R.meta.reflection || {});
+  for (const o of outbox.q) if (o.op === 'event' && o.data.type === 'reflect' && o.data.article === R.id) got = Object.assign({}, o.data.data, { ts: o.data.ts });
+  const blocksOf = (bl, text) => Array.isArray(bl) && bl.length ? JSON.parse(JSON.stringify(bl)) : text ? [{ t: 'text', text }] : [];
+  const r = { rating: clamp(got.rating | 0, 0, 5), question: got.question || '', connects: Array.isArray(got.connects) ? got.connects.slice() : [],
+              answer: blocksOf(got.answer_blocks, got.answer), connect: blocksOf(got.connect_blocks, got.connect) };
+  if (!r.question || !r.answer.length) r.question = reflQuestion();       // an answered question stays the one that was answered
+  r.orig = reflEncode(r);
+  return (R.refl = r);
+}
+function reflQuestion() {
+  const q = (docEntry().question || '').trim(); if (q) return q;
+  const n = R.doc.hls.length;
+  return n >= 2 ? `You marked ${n} passages. Which one would you still want in a year?` : n === 1 ? 'You marked one passage. Why that one?'
+    : 'What is the one thing from this you would tell someone else?';
+}
+const reflEncode = r => JSON.stringify([r.rating, r.question, r.connects, r.answer, r.connect]);
+const padText = bl => bl.filter(b => b.t === 'text').map(b => (b.text || '').trim()).filter(Boolean).join('\n\n');
+const padInk = bl => bl.reduce((n, b) => n + (b.t === 'ink' ? (b.strokes || []).length : 0), 0);
+function reflSave() {
+  const r = R.refl, enc = reflEncode(r); if (enc === r.orig) return;
+  r.orig = enc;
+  outbox.q = outbox.q.filter(o => !(o.op === 'event' && o.data.type === 'reflect' && o.data.article === R.id));
+  outbox.add({ op: 'event', data: { type: 'reflect', article: R.id, ts: new Date().toISOString().replace(/\.\d+Z$/, 'Z'), data: {
+    rating: r.rating, question: r.question,
+    answer: padText(r.answer), answer_ink: padInk(r.answer), answer_blocks: r.answer,
+    connects: r.connects, connect: padText(r.connect), connect_ink: padInk(r.connect), connect_blocks: r.connect } } });
+  outbox.flush();
+}
+function reflThreads(r) {
+  const out = [], seen = new Set(), add = n => { n = String(n || '').trim(); if (n && !seen.has(n)) { seen.add(n); out.push(n); } };
+  for (const n of r.connects) add(n);
+  for (const n of docEntry().threads || []) add(n);
+  for (const t of CUR.threads || []) add(t.name);
+  return out;
+}
+function buildReflect(box) {
+  const r = reflState(), d = docEntry();
+  box.textContent = '';
+  const nNotes = R.doc.hls.filter(hasNote).length, pages = estPages();
+  const facts = [cleanByline(d.author || ''), pages ? plural(pages, 'page') : '', R.doc.hls.length ? plural(R.doc.hls.length, 'highlight') : '', nNotes ? plural(nNotes, 'note') : ''].filter(Boolean);
+  const rin = h('div', { class: 'rin' }, h('div', { class: 'fin', text: 'FINISHED' }), h('h2', { text: R.doc.title }), h('div', { class: 'facts', text: facts.join('  ·  ') || ' ' }));
+  rin.append(h('div', { class: 'rq', text: 'How was it?' }));
+  const rates = h('div', { class: 'rates' });
+  RATINGS.forEach((label, i) => rates.append(h('button', { class: r.rating === i + 1 ? 'on' : '', text: label, onclick: () => { r.rating = r.rating === i + 1 ? 0 : i + 1; reflSave(); buildReflect(box); } })));
+  rin.append(rates);
+  const writeBox = (blocks, title, set) => {
+    const t = padText(blocks), ink = padInk(blocks);
+    const b = h('div', { class: 'rbox' + (t || ink ? '' : ' empty'), role: 'button', tabindex: 0 }, h('div', { class: 'rt', text: t || (ink ? '' : 'tap to write — pen or keyboard') }));
+    if (ink) b.append(h('small', { text: '+ handwriting' }));
+    b.onclick = () => openPad(title, blocks, out => { set(out); reflSave(); buildReflect(box); });
+    return b;
+  };
+  rin.append(h('div', { class: 'rq', text: r.question }), writeBox(r.answer, r.question, v => { r.answer = v; }));
+  rin.append(h('div', { class: 'rq', text: 'What does this connect to?' }));
+  const th = h('div', { class: 'threads' });
+  for (const n of reflThreads(r)) th.append(h('button', { class: r.connects.includes(n) ? 'on' : '', text: n, onclick: () => {
+    r.connects = r.connects.includes(n) ? r.connects.filter(x => x !== n) : r.connects.concat([n]); reflSave(); buildReflect(box);
+  } }));
+  if (th.childNodes.length) rin.append(th);
+  rin.append(writeBox(r.connect, 'What does this connect to?', v => { r.connect = v; }));
+  rin.append(h('div', { class: 'rfootrow' }, h('button', { text: '‹ back to the text', onclick: () => leaveReflect(-1) }),
+    h('button', { text: 'on to the queue ›', onclick: () => leaveReflect(1) })));
+  box.append(rin);
+  box.onclick = e => e.stopPropagation();               // its taps are its own, never page turns
+}
+function showReflect() {
+  if (!R || R.ret) return false;
+  if (!paged()) {                                        // scroll mode: at the foot of the text
+    const end = flow.querySelector(':scope > .end'); if (!end) return false;
+    let box = flow.querySelector(':scope > .reflect'); if (!box) { box = h('div', { class: 'reflect inline' }); end.after(box); }
+    buildReflect(box); return true;
+  }
+  R.atReflect = true; hidePicker();
+  const box = $('reflect'); buildReflect(box); box.hidden = false; box.scrollTop = 0;
+  $('rbar').style.visibility = 'hidden';
+  return true;
+}
+function hideReflect() {
+  if (!R || !R.atReflect) return;
+  R.atReflect = false; $('reflect').hidden = true; $('rbar').style.visibility = '';
+}
+function leaveReflect(dir) {
+  if (dir > 0) { hideReflect(); goUp(); return; }
+  if (paged()) hideReflect(); else stage.scrollTop = Math.max(0, stage.scrollTop - stage.clientHeight * 0.8);
+}
+/* the note editor without the highlight: a title, the text and the pen (NOTE-01's, as on the Kobo) */
+function openPad(title, blocks, done) {
+  closeSheets();
+  const bl = JSON.parse(JSON.stringify(blocks || []));
+  const tailIsText = bl.length && bl[bl.length - 1].t === 'text';
+  const fixed = tailIsText ? bl.slice(0, -1) : bl, tail = tailIsText ? bl[bl.length - 1].text : '';
+  const box = $('sheetNote'); box.textContent = ''; box.classList.add('pad');
+  const body = h('div', { class: 'nbody' });
+  body.style.fontFamily = FONTS[S.font];
+  for (const b of fixed) body.append(padEl(b));
+  const ta = h('textarea', { rows: 2, autocapitalize: 'sentences', autocorrect: 'on', spellcheck: 'true', 'aria-label': title });
+  ta.value = tail; body.append(ta);
+  const ctx = inkPad({ body, fixed, ta, onChange: () => {} });
+  const finish = () => {
+    PADV = null; box.classList.remove('pad'); $('sheetNote').hidden = true; $('backdrop').hidden = true;
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    done(fixed.concat(ta.value.trim() ? [{ t: 'text', text: ta.value }] : []));
+  };
+  PADV = { finish };
+  box.append(h('div', { class: 'nq' }, h('div', { class: 'q', text: title }), h('button', { text: 'done', onclick: finish })),
+    h('div', { class: 'ncol' }, ...padTools(ctx)), body);
+  const grow = () => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; };
+  ta.addEventListener('input', grow);
+  ta.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(); } });
+  $('backdrop').hidden = false; box.hidden = false; fitKeyboard(); grow();
+  if (!bl.length) ta.focus();
+}
+let PADV = null;
+
 let sw = null;
 // pen strokes never turn pages (NAV-03)
 stage.addEventListener('touchstart', e => { sw = e.touches.length === 1 && e.touches[0].touchType !== 'stylus' ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() } : null; }, { passive: true });
@@ -1685,6 +2053,7 @@ function closeReader(leaving) {
   sendProgress(leaving); endSession(leaving);
   const d = DOCS.find(x => x.id === R.id);
   if (d && R.sent) d.progress = R.sent;            // library shows the new position without a refetch
+  hideReflect();
   R = null; hidePicker(); closeSheets(); flow.textContent = ''; document.title = 'Reader';
 }
 
@@ -2115,39 +2484,239 @@ document.addEventListener('selectionchange', () => {
   armSel();
 });
 
-/* Apple Pencil (pointer type "pen"): a stroke that starts on a word highlights
-   from that word to the word under the nib, at once, in the last colour. A
-   pen tap is a tap. Strokes that start beside the text are ink, which this
-   client does not write yet (item 16), so they do nothing. */
-let pen = null;
+/* ═══ INK-01 … INK-04 Apple Pencil on the page ═════════════════════════
+   The Kobo's pen writes; with its side button held it highlights (a stroke
+   starting on a word) or pushes a paragraph's margin (a sideways stroke
+   starting beside the text); its other end erases. Apple Pencil has no side
+   button the web can hear, so the reader bar carries a tool switch, shown
+   once a Pencil has been used here: "Pen" (writes, the Kobo's plain pen),
+   "Highlighter" (the side button held: highlight, or push a margin) and
+   "Eraser". A Pencil tap is a tap in every tool. A finger never writes. */
+const KOBO_L = 60;                     // about the Kobo's line height, in its pixels: web ink is stored at that scale
+const TOOLS = ['pen', 'highlight', 'eraser'];
+const TOOL_ICON = {
+  pen: '<svg class="i" viewBox="0 0 24 24"><path d="M4 20l1.2-4.6L15.8 4.8a2 2 0 0 1 2.8 0l.6.6a2 2 0 0 1 0 2.8L8.6 18.8z"/><path d="M14 6.6l3.4 3.4"/></svg>',
+  highlight: '<svg class="i" viewBox="0 0 24 24"><path d="M9 15l-4 4h5l2-2"/><path d="M9 15l6.5-9.5a2 2 0 0 1 2.9-.4l.5.4a2 2 0 0 1 .3 2.9L12 18z"/><path d="M4 21h16" style="stroke-width:3;opacity:.45"/></svg>',
+  eraser: '<svg class="i" viewBox="0 0 24 24"><path d="M8.5 19.5L3.8 14.8a1.8 1.8 0 0 1 0-2.6l8.4-8.4a1.8 1.8 0 0 1 2.6 0l5.4 5.4a1.8 1.8 0 0 1 0 2.6l-7.9 7.9"/><path d="M8.5 19.5H20M7.5 10.5l6 6"/></svg>',
+};
+const TOOL_LABEL = { pen: 'Pen: the Pencil writes', highlight: 'Highlighter: the Pencil highlights, or pushes a margin', eraser: 'Eraser: the Pencil rubs out ink and highlights' };
+if (!TOOLS.includes(P.tool)) P.tool = 'pen';
+function showTool() {
+  const b = $('btnTool');
+  b.hidden = !lsGet('rw.pencil', false);
+  b.innerHTML = TOOL_ICON[P.tool]; b.setAttribute('aria-label', TOOL_LABEL[P.tool]); b.title = TOOL_LABEL[P.tool];
+}
+function pencilSeen() { if (!lsGet('rw.pencil', false)) { lsSet('rw.pencil', true); showTool(); } }
+$('btnTool').addEventListener('click', e => {
+  e.stopPropagation();
+  P.tool = TOOLS[(TOOLS.indexOf(P.tool) + 1) % TOOLS.length]; savePrefs(); showTool();
+  toast(TOOL_LABEL[P.tool], null, null, 2200);
+});
+showTool();
+
+/* INK-04 the nib: a width for each point from the Pencil's pressure and
+   speed, in the Kobo's pixels (its numbers: 3.0 at the lightest touch, 7.4
+   leaning on it, up to 30 % thinner at speed, following the hand 45 % of
+   the way each sample). No pressure (a finger): 0, the plain width. */
+function nibPoint(nb, x, y, pressure, t, pxPerKobo) {
+  if (!(pressure > 0)) { nb.n++; return 0; }
+  const u = clamp((pressure - 0.06) / (0.78 - 0.06), 0, 1);
+  if (nb.n > 0 && t > nb.t) nb.v += 0.5 * (Math.hypot(x - nb.x, y - nb.y) / pxPerKobo / (t - nb.t) - nb.v);
+  const target = Math.max(NIB_MIN, (NIB_MIN + (7.4 - NIB_MIN) * u) * (1 - 0.30 * Math.min(1, nb.v / 2.2)));
+  nb.w = nb.n === 0 ? target : nb.w + 0.45 * (target - nb.w);
+  nb.n++; nb.x = x; nb.y = y; nb.t = t;
+  return nb.w;
+}
+const storeW = wKobo => wKobo > 0 ? clamp(Math.round(wKobo * 10), 1, 255) : 0;
+
+/* the word nearest a point on the page (client coordinates): the one under
+   it, else the nearest on that line of its column, else the nearest line */
+function columnAt(cx, fr) {
+  if (!paged()) { const r = flow.getBoundingClientRect(); return { l: r.left + G.M, r: r.right - G.M }; }
+  const st = G.cw + G.gap, first = R.page * G.per;
+  const n = clamp(Math.floor((cx - fr.left - G.M + G.gap / 2) / st), first, first + G.per - 1);
+  return { l: fr.left + G.M + n * st, r: fr.left + G.M + n * st + G.cw };
+}
+function wordNear(cx, cy) {
+  const g = wordAtPoint(cx, cy); if (g != null) return g;
+  const fr = flow.getBoundingClientRect(), c = columnAt(cx, fr), L = G.font * LINE[S.line - 1];
+  for (const dy of [0, 3, -3, 6, -6, 10, -10, 15, -15, 21, -21, 28, -28]) {
+    if (Math.abs(dy) > L) break;
+    for (const x of [clamp(cx, c.l + 2, c.r - 2), c.l + 2, c.r - 4]) {
+      const at = caretAt(x, cy + dy);
+      if (!at || !flow.contains(at[0]) || at[0].nodeType !== 3) continue;
+      const host = at[0].parentElement && at[0].parentElement.closest('[data-b]'); if (!host) continue;
+      const w = pointToWord(at[0], at[1], false);
+      if (w != null) return clamp(w, R.doc.cum[+host.dataset.b], R.doc.cum[+host.dataset.b + 1] - 1);
+    }
+  }
+  return null;
+}
+/* the words on the line of word g, in order, with their boxes */
+function lineWords(g, fr, cache) {
+  const me = wordGeo(g, fr, cache); if (!me) return [];
+  const i = me.block, lo = R.doc.cum[i], hi = R.doc.cum[i + 1] - 1, out = [me];
+  const same = q => q && q.colN === me.colN && Math.abs(q.top - me.top) < 2;
+  for (let w = g - 1; w >= lo; w--) { const q = wordGeo(w, fr, cache); if (!same(q)) break; out.unshift(q); }
+  for (let w = g + 1; w <= hi; w++) { const q = wordGeo(w, fr, cache); if (!same(q)) break; out.push(q); }
+  return out;
+}
+function nearestOnLine(line, x) {
+  let best = line[0], bd = Infinity;
+  for (const q of line) { const d = x < q.x ? q.x - x : x > q.x + q.w ? x - q.x - q.w : 0; if (d < bd) { bd = d; best = q; } }
+  return best;
+}
+/* INK-01: tie a stroke to the text, as the Kobo's inkToWords. pts are flow
+   coordinates with Kobo-pixel widths. Stored at the Kobo's scale (lh =
+   KOBO_L), so either client draws it at its own line height. */
+function inkToWords(pts, client0) {
+  const fr = flow.getBoundingClientRect(), L = G.font * LINE[S.line - 1], cache = new Map();
+  const start = wordNear(client0[0], client0[1]); if (start == null) return null;
+  const sg = wordGeo(start, fr, cache); if (!sg) return null;
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  const box = { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+  const k = KOBO_L / L, cx = (box.x0 + box.x1) / 2;
+  const flat = box.y1 - box.y0 < L * 0.7 && box.x1 - box.x0 > L * 2 && cx > sg.pl && cx < sg.pr;
+  const prev = R.lastInk, now = Date.now();
+  const joins = prev && prev.page === R.page && now - prev.at < 2500 && prev.kind !== 0 &&
+    box.x0 < prev.box.x1 + 2 * L && box.x1 > prev.box.x0 - 2 * L && box.y0 < prev.box.y1 + 2 * L && box.y1 > prev.box.y0 - 2 * L;
+  let out, anc;
+  if (flat && !joins) {
+    // an underline or a strike-through: one line, every point follows its word
+    const lw = wordNear(fr.left + cx, fr.top + (box.y0 + box.y1) / 2 - L * 0.45);
+    const line = lineWords(lw == null ? start : lw, fr, cache); if (!line.length) return null;
+    out = pts.map(([x, y, w]) => {
+      const q = nearestOnLine(line, x);
+      return [q.g, 0, clamp(Math.round((x - q.x) * 1000 / Math.max(q.w, 1)), 0, 1000), Math.round((y - q.top) * 1000 / L), Math.round(q.top), storeW(w)];
+    });
+    anc = { word: line[0].g, kind: 0 };
+  } else {
+    if (joins && wordGeo(prev.word, fr, cache)) anc = { word: prev.word, kind: prev.kind };
+    else {
+      anc = { word: start, kind: cx <= sg.pl ? 1 : cx >= sg.pr ? 2 : 3 };
+      if (anc.kind !== 3) anc.word = lineWords(start, fr, cache)[0].g;     // margin ink hangs off its line's first word
+    }
+    const q = wordGeo(anc.word, fr, cache);
+    out = pts.map(([x, y, w]) => {
+      const u = anc.kind === 1 ? q.pl - x : anc.kind === 2 ? x - q.pr : x - q.x;
+      return [anc.word, anc.kind, Math.round(u * k), Math.round((y - q.top) * 1000 / L), Math.round(q.top), storeW(w)];
+    });
+  }
+  R.lastInk = { at: now, page: R.page, box, word: anc.word, kind: anc.kind };
+  return { pts: out, para: R.doc.blockOfWord(anc.word), anchor: anc.word };
+}
+
+let pen = null, ink = null;
 stage.addEventListener('touchstart', e => {          // keep the Pencil from scrolling or selecting natively
   if (R && e.touches.length === 1 && e.touches[0].touchType === 'stylus') e.preventDefault();
 }, { passive: false });
+const isEraser = e => (e.buttons & 32) === 32 || e.button === 5;
 stage.addEventListener('pointerdown', e => {
-  if (!R || e.pointerType !== 'pen' || !e.isPrimary) return;
+  if (!R || e.pointerType !== 'pen' || !e.isPrimary || R.atReflect || e.target.closest('.reflect')) return;
+  pencilSeen(); noteActivity();
+  const tool = isEraser(e) ? 'eraser' : P.tool;
   const g = wordAtPoint(e.clientX, e.clientY);
-  if (g == null) return;
-  pen = { a: g, z: g, x: e.clientX, y: e.clientY, moved: false };
+  if (tool === 'highlight' && g != null) pen = { a: g, z: g, x: e.clientX, y: e.clientY, moved: false };
+  else {
+    const fr = flow.getBoundingClientRect();
+    ink = { tool, fr, client0: [e.clientX, e.clientY], pts: [], nib: { n: 0, x: 0, y: 0, t: 0, w: 0, v: 0 }, moved: false, onWord: g != null, erased: 0 };
+    if (tool === 'pen') { ink.svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); ink.svg.setAttribute('class', 'inkl live'); ink.svg.setAttribute('width', '1'); ink.svg.setAttribute('height', '1'); flow.append(ink.svg); }
+    inkMove(e);
+  }
   try { stage.setPointerCapture(e.pointerId); } catch (_) {}
   e.preventDefault();
 });
+function inkMove(e) {
+  const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : []; if (!evs.length) evs.push(e);
+  const L = G.font * LINE[S.line - 1], pxPerKobo = L / KOBO_L;
+  for (const v of evs) {
+    const x = v.clientX - ink.fr.left, y = v.clientY - ink.fr.top;
+    if (Math.hypot(v.clientX - ink.client0[0], v.clientY - ink.client0[1]) > 8) ink.moved = true;
+    ink.pts.push([x, y, nibPoint(ink.nib, x, y, v.pressure, v.timeStamp, pxPerKobo)]);
+    if (ink.tool === 'eraser') eraseAt(x, y);
+  }
+  if (ink.svg) { ink.svg.textContent = ''; inkPaths(ink.svg, ink.pts.map(([x, y, w]) => [x, y, inkWidth(w * 10, pxPerKobo, 1.2)])); }
+}
 stage.addEventListener('pointermove', e => {
-  if (!pen || e.pointerType !== 'pen') return;
+  if (e.pointerType !== 'pen') return;
+  if (ink) { inkMove(e); e.preventDefault(); return; }
+  if (!pen) return;
   if (Math.hypot(e.clientX - pen.x, e.clientY - pen.y) > 8) pen.moved = true;
   if (!pen.moved) return;
   const g = wordAtPoint(e.clientX, e.clientY);
   if (g != null && g !== pen.z) { pen.z = g; showPenSel(); }
   e.preventDefault();
 });
+/* INK-02 the eraser: every stroke with a point within 30 of the Kobo's pixels goes */
+function eraseAt(x, y) {
+  const rad = 30 * (G.font * LINE[S.line - 1]) / KOBO_L;
+  for (const d of R.inkDrawn || []) {
+    if (!d.id || !d.pts.some(p => Math.hypot(p[0] - x, p[1] - y) <= rad)) continue;
+    push({ op: 'delete-margin', data: { id: d.id, article: R.id } });
+    R.doc.inks = R.doc.inks.filter(m => m.id !== d.id); R.inkDrawn = R.inkDrawn.filter(q => q !== d);
+    ink.erased++; drawMarks();
+  }
+}
 function penEnd(e) {
-  if (!pen || e.pointerType !== 'pen') return;
+  if (e.pointerType !== 'pen') return;
+  if (ink) { const s = ink; ink = null; if (s.svg) s.svg.remove(); inkEnd(s, e); return; }
+  if (!pen) return;
   const p = pen; pen = null;
   if (!p.moved) return;                                  // a tap: the click handler opens a highlight or turns
   window.getSelection().removeAllRanges(); lastSel = Date.now();
   createHighlight(Math.min(p.a, p.z), Math.max(p.a, p.z));
 }
+function inkEnd(s, e) {
+  const L = G.font * LINE[S.line - 1], koboPx = L / KOBO_L;
+  const xs = s.pts.map(p => p[0]), ys = s.pts.map(p => p[1]);
+  const w = Math.max(...xs) - Math.min(...xs), hgt = Math.max(...ys) - Math.min(...ys);
+  if (s.tool === 'eraser') {
+    // HL-06: an eraser tap on a highlighted word removes that highlight
+    if (!s.moved && !s.erased) { const m = document.elementFromPoint(s.client0[0], s.client0[1]); const hl = m && m.closest && m.closest('[data-hl]'); if (hl) { suppressClick(); removeHighlight(hl.dataset.hl); } }
+    return;
+  }
+  if (Math.max(w, hgt) < 40 * koboPx) return;           // a tap, not ink: the click that follows does the tap's work
+  suppressClick();
+  if (s.tool === 'highlight') { pushMargin(s, w, hgt); return; }
+  const got = inkToWords(s.pts, s.client0);
+  if (!got) { toast('That stroke is too far from the text to keep.'); return; }
+  const m = { id: `mg-web-${Date.now()}-${rnd()}`, article: R.id, page: 0, para: got.para, anchor_word: got.anchor, lh: KOBO_L, pts: got.pts, created_at: localIso() };
+  push({ op: 'add-margin', data: m });
+  R.doc.inks = (R.doc.inks || []).concat([m]);
+  drawMarks();
+}
+/* INK-03 making room: with the highlighter, a sideways stroke that starts
+   beside the text (at least 70 of the Kobo's pixels across, more than twice
+   as wide as tall) moves the nearest paragraph's edge one tab stop: on the
+   left half of the screen the left edge (rightwards pushes it in), on the
+   right half the right edge (leftwards pushes it in). Six stops at most a
+   side; a push that leaves less than 380 of the Kobo's 1152 pixels of text is
+   refused. */
+function pushMargin(s, w, hgt) {
+  const k = G.cw / KOBO_COL_W;
+  if (s.onWord || w < 70 * k || w <= 2 * hgt) return;
+  const g = wordNear(s.client0[0], s.client0[1]); if (g == null) return;
+  const para = R.doc.blockOfWord(g), sh = Object.assign({ left: 0, right: 0 }, R.doc.shifts[para] || {});
+  const sr = stage.getBoundingClientRect(), leftSide = s.client0[0] < sr.left + sr.width / 2;
+  const dx = s.pts[s.pts.length - 1][0] - s.pts[0][0];
+  const side = leftSide ? 'left' : 'right', delta = (leftSide ? dx > 0 : dx < 0) ? 1 : -1;
+  const next = clamp(sh[side] + delta, 0, 6);
+  if (next === sh[side]) return;
+  const other = side === 'left' ? sh.right : sh.left;
+  if (delta > 0 && KOBO_COL_W - 84 * (next + other) < 380) { toast('No more room to make beside that paragraph.'); return; }
+  sh[side] = next;
+  push({ op: 'para-margin', data: { id: `shift-${R.id}-${para}`, article: R.id, para, left: sh.left, right: sh.right, created_at: localIso() } });
+  R.doc.shifts[para] = { left: sh.left, right: sh.right };
+  mount();                                              // re-flow, keeping the paragraph being read
+}
+let clickMuteUntil = 0;
+const suppressClick = () => { clickMuteUntil = Date.now() + 400; };
 stage.addEventListener('pointerup', penEnd);
-stage.addEventListener('pointercancel', e => { if (pen && e.pointerType === 'pen') { pen = null; window.getSelection().removeAllRanges(); } });
+stage.addEventListener('pointercancel', e => {
+  if (e.pointerType !== 'pen') return;
+  if (ink) { if (ink.svg) ink.svg.remove(); ink = null; }
+  if (pen) { pen = null; window.getSelection().removeAllRanges(); }
+});
 function showPenSel() {                                  // live feedback: the words under the stroke, selected
   const lo = Math.min(pen.a, pen.z), hi = Math.max(pen.a, pen.z);
   const at = (g, end) => {
@@ -2316,20 +2885,121 @@ function noteFromBlocks(blocks) {      // NOTE-08: text, strokes and type derive
   n.blocks = blocks;
   return n;
 }
-function inkSvg(b) {                   // NOTE-03, read-only: points scale with the width the patch was made at
+function inkSvg(b) {                   // NOTE-03: points scale with the width the patch was made at; INK-04 widths
   const w = b.w || NOTE_LEGACY_W, hh = Math.max(b.h || 0, 20);
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('class', 'ink'); svg.setAttribute('viewBox', `0 0 ${w} ${hh}`); svg.setAttribute('preserveAspectRatio', 'xMinYMin meet');
+  // widths are in the patch's own units; never finer than the Kobo's finest nib at its column width
+  const scale = w / KOBO_COL_W, floor = NIB_MIN * scale;
   for (const st of b.strokes || []) {
-    const pl = document.createElementNS('http://www.w3.org/2000/svg', st.length > 1 ? 'polyline' : 'circle');
-    if (st.length > 1) pl.setAttribute('points', st.map(p => p[0] + ',' + p[1]).join(' '));
-    else { pl.setAttribute('cx', st[0][0]); pl.setAttribute('cy', st[0][1]); pl.setAttribute('r', 2); }
-    pl.setAttribute('fill', st.length > 1 ? 'none' : 'currentColor'); pl.setAttribute('stroke', 'currentColor');
-    pl.setAttribute('stroke-width', '2.4'); pl.setAttribute('vector-effect', 'non-scaling-stroke');
-    pl.setAttribute('stroke-linecap', 'round'); pl.setAttribute('stroke-linejoin', 'round');
-    svg.append(pl);
+    const pts = (st || []).filter(p => Array.isArray(p) && p.length >= 2);
+    if (pts.length) inkPaths(svg, pts.map(p => [p[0], p[1], inkWidth(p[2] || 0, 1, floor)]));
   }
   return svg;
+}
+/* NOTE-03 / NOTE-06 handwriting in a note, and on the scratchpad (DEV-10).
+   As on the Kobo: if the note ends in handwriting, a stroke joins that patch;
+   otherwise the words typed so far are set aside as text and a new patch
+   starts below them. Apple Pencil always writes (except on the text field,
+   where Scribble turns writing into words); a finger or a mouse writes while
+   "draw" is on. "erase" (or the Pencil's eraser) rubs out every stroke that
+   passes within 28 of the Kobo's pixels; an emptied patch goes. Points are
+   whole pixels of the patch's own width, with the nib's width (INK-04). */
+function padEl(b) {
+  const e = b.t === 'ink' ? inkSvg(b) : h('div', { class: 'ntext', text: b.text || '' });
+  e._blk = b; return e;
+}
+function inkPad(ctx) {                  // ctx: {body, fixed, ta, onChange, draw, erase}
+  const body = ctx.body;
+  let cur = null;
+  const kobo = b => b.w / KOBO_COL_W;          // patch units per Kobo pixel
+  const elOf = b => [...body.children].find(e => e._blk === b);
+  const redraw = b => { const old = elOf(b); if (!old) return; const e = padEl(b); old.replaceWith(e); return e; };
+  const onTa = e => e.target === ctx.ta;
+  body.addEventListener('touchstart', e => {
+    if (onTa(e)) return;
+    if (ctx.draw || ctx.erase || (e.touches[0] && e.touches[0].touchType === 'stylus')) e.preventDefault();
+  }, { passive: false });
+  body.addEventListener('pointerdown', e => {
+    if (onTa(e) || !e.isPrimary) return;
+    const erase = ctx.erase || isEraser(e);
+    if (!(e.pointerType === 'pen' || ctx.draw || erase)) return;
+    if (e.pointerType === 'pen') pencilSeen();
+    e.preventDefault();
+    try { body.setPointerCapture(e.pointerId); } catch (_) {}
+    if (erase) { cur = { erase: true }; eraseAt(e); return; }
+    const fixed = ctx.fixed, last = fixed[fixed.length - 1], tail = ctx.ta.value;
+    let b, made = false;
+    if (!tail.trim() && last && last.t === 'ink') b = last;
+    else {
+      if (tail.trim()) { const tb = { t: 'text', text: tail }; fixed.push(tb); ctx.ta.before(padEl(tb)); }
+      ctx.ta.value = ''; ctx.ta.dispatchEvent(new Event('input'));
+      b = { t: 'ink', strokes: [], w: Math.max(200, Math.round(ctx.ta.clientWidth || body.clientWidth)), h: 0 };
+      fixed.push(b); ctx.ta.before(padEl(b)); made = true;
+    }
+    const el = elOf(b), r = el.getBoundingClientRect();
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); el.append(g);
+    cur = { b, el, g, made, r, k: r.width / b.w, pts: [], nib: { n: 0, x: 0, y: 0, t: 0, w: 0, v: 0 }, x0: e.clientX, y0: e.clientY, moved: false };
+    move(e);
+  });
+  const move = e => {
+    if (!cur) return;
+    const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : []; if (!evs.length) evs.push(e);
+    if (cur.erase) { for (const v of evs) eraseAt(v); return; }
+    for (const v of evs) {
+      if (Math.hypot(v.clientX - cur.x0, v.clientY - cur.y0) > 3) cur.moved = true;
+      const x = (v.clientX - cur.r.left) / cur.k, y = (v.clientY - cur.r.top) / cur.k;
+      const wk = nibPoint(cur.nib, x, y, v.pointerType === 'pen' ? v.pressure : 0, v.timeStamp, kobo(cur.b));
+      cur.pts.push([Math.round(x), Math.round(y), wk > 0 ? clamp(Math.round(wk * kobo(cur.b) * 10), 1, 255) : 0]);
+    }
+    cur.g.textContent = '';
+    const floor = NIB_MIN * kobo(cur.b);
+    inkPaths(cur.g, cur.pts.map(p => [p[0], p[1], inkWidth(p[2], 1, floor)]));
+  };
+  body.addEventListener('pointermove', e => { if (cur) { e.preventDefault(); move(e); } });
+  const end = () => {
+    const c = cur; cur = null; if (!c || c.erase) return;
+    c.g.remove();
+    if (!c.moved && c.pts.length < 3) {                 // a tap is not ink
+      if (c.made) { ctx.fixed.splice(ctx.fixed.indexOf(c.b), 1); c.el.remove(); }
+      return;
+    }
+    const minY = Math.min(...c.pts.map(p => p[1]));
+    if (minY < 0) for (const st of c.b.strokes) for (const p of st) p[1] -= minY;     // the patch grows upward
+    const pts = minY < 0 ? c.pts.map(p => [p[0], p[1] - minY, p[2]]) : c.pts;
+    c.b.strokes.push(pts);
+    let hh = 0; for (const st of c.b.strokes) for (const p of st) hh = Math.max(hh, p[1] + 16);
+    c.b.h = hh;
+    redraw(c.b);
+    if (ctx.ta) ctx.ta.placeholder = '';
+    ctx.onChange();
+  };
+  body.addEventListener('pointerup', end);
+  body.addEventListener('pointercancel', () => { if (cur && cur.g) cur.g.remove(); if (cur && cur.made) { ctx.fixed.splice(ctx.fixed.indexOf(cur.b), 1); cur.el.remove(); } cur = null; });
+  function eraseAt(e) {
+    let changed = false;
+    for (const b of ctx.fixed.slice()) {
+      if (b.t !== 'ink') continue;
+      const el = elOf(b); if (!el) continue;
+      const r = el.getBoundingClientRect(), k = r.width / (b.w || NOTE_LEGACY_W);
+      const x = (e.clientX - r.left) / k, y = (e.clientY - r.top) / k, rad = 28 * (b.w || NOTE_LEGACY_W) / KOBO_COL_W;
+      const keep = (b.strokes || []).filter(st => !st.some(p => Math.hypot(p[0] - x, p[1] - y) <= rad));
+      if (keep.length === (b.strokes || []).length) continue;
+      b.strokes = keep; changed = true;
+      if (!keep.length) { ctx.fixed.splice(ctx.fixed.indexOf(b), 1); el.remove(); }
+      else redraw(b);
+    }
+    if (changed) ctx.onChange();
+  }
+  return ctx;
+}
+function padTools(ctx) {                 // "draw" and "erase" toggles for a pad
+  const draw = h('button', { class: 'lk pt', text: 'draw' }), erase = h('button', { class: 'lk pt', text: 'erase' });
+  const sync = () => { draw.classList.toggle('on', !!ctx.draw); erase.classList.toggle('on', !!ctx.erase); };
+  draw.onclick = () => { ctx.draw = !ctx.draw; if (ctx.draw) ctx.erase = false; sync(); };
+  erase.onclick = () => { ctx.erase = !ctx.erase; if (ctx.erase) ctx.draw = false; sync(); };
+  sync();
+  return [draw, erase];
 }
 /* The Kobo only ever adds at the end of a note. Here the system keyboard
    edits the note's last run of text; everything before it (earlier text and
@@ -2344,7 +3014,7 @@ function openNote(id) {
   const fixed = tailIsText ? blocks.slice(0, -1) : blocks;
   const tail = tailIsText ? blocks[blocks.length - 1].text : '';
   NV = { r, id, fixed, origBlocks: JSON.stringify(blocks), origTail: tail };
-  const box = $('sheetNote'); box.textContent = '';
+  const box = $('sheetNote'); box.textContent = ''; box.classList.remove('pad');
   const done = h('button', { text: 'done', onclick: () => closeNote() });
   box.append(h('div', { class: 'nq' }, h('div', { class: 'q', text: `“${hl.text}”` }), done));
   const col = h('div', { class: 'ncol' });
@@ -2362,15 +3032,17 @@ function openNote(id) {
   box.append(col);
   const body = h('div', { class: 'nbody' });
   body.style.fontFamily = FONTS[S.font];
-  for (const b of fixed) body.append(b.t === 'ink' ? inkSvg(b) : h('div', { class: 'ntext', text: b.text || '' }));
+  for (const b of fixed) body.append(padEl(b));
   const ta = h('textarea', { rows: 1, autocapitalize: 'sentences', autocorrect: 'on', spellcheck: 'true', 'aria-label': 'Note',
     placeholder: blocks.length ? '' : 'Nothing written yet.' });
   ta.value = tail;
   body.append(ta);
-  const hint = blocks.length ? null : h('div', { class: 'nhint', text: 'Type, or speak with the keyboard’s microphone. With Apple Pencil, Scribble writes into the note.' });
+  const hint = blocks.length ? null : h('div', { class: 'nhint', text: 'Type, or speak with the keyboard’s microphone. Apple Pencil writes in the note (on the text line, Scribble turns it into words); “draw” lets a finger write.' });
   if (hint) body.append(hint);
   box.append(body);
   Object.assign(NV, { ta, body, hint });
+  NV.pad = inkPad({ body, fixed, ta, onChange: () => { if (NV && NV.hint) NV.hint.hidden = true; } });
+  col.querySelector('.rm').before(...padTools(NV.pad));
   /* The field is left as plain as it can be so the system keyboard behaves as
      it does anywhere else (double-space full stop, suggestions, its own undo):
      no beforeinput handler, nothing written back to the field, and its height
@@ -2597,6 +3269,7 @@ function closePicture() { $('picView').hidden = true; $('picImg').src = ''; }
 function openSheet(el) { closeSheets(); $('backdrop').hidden = false; el.hidden = false; }
 function closeSheets() {
   if (NV) closeNote();                  // closing the note view saves it (NOTE-01)
+  if (PADV) PADV.finish();              // and so does the reflection's editor (END-01)
   const lk = !$('sheetLook').hidden && LK; LK = null;
   $('backdrop').hidden = true; for (const id of ['sheetAa', 'sheetToc', 'sheetMenu', 'sheetAdd', 'sheetNote', 'sheetAgent', 'sheetFn', 'sheetLook']) $(id).hidden = true;
   if (lk && lk.onClose) lk.onClose();         // LOOK-03: closing the card goes back to the note
@@ -2632,7 +3305,8 @@ function openMenu() {
     closeSheets();
     R.finished = true; R.dirty = true; sendProgress(false);
     outbox.add({ op: 'event', data: { type: 'finish', article: R.id, ts: iso(), data: { manual: true } } }); outbox.flush();
-    goUp();
+    if (!showReflect()) goUp();                        // END-01: it leads to the page after the last page
+    else if (!paged()) flow.querySelector(':scope > .reflect').scrollIntoView();
   }));
   box.append(menuRow('Archive', 'remove from the queue', () => {
     closeSheets();
@@ -3047,13 +3721,21 @@ function drawScratch(pg, box, got) {
   const blocks = got.blocks, tailIsText = blocks.length && blocks[blocks.length - 1].t === 'text';
   const fixed = tailIsText ? blocks.slice(0, -1) : blocks, tail = tailIsText ? blocks[blocks.length - 1].text || '' : '';
   box.style.fontFamily = FONTS[S.font];
-  for (const b of fixed) box.append(b.t === 'ink' ? inkSvg(b) : h('div', { class: 'ntext', text: b.text || '' }));
+  for (const b of fixed) box.append(padEl(b));
   const ta = h('textarea', { rows: 3, autocapitalize: 'sentences', autocorrect: 'on', spellcheck: 'true', 'aria-label': 'Scratchpad',
     placeholder: blocks.length ? '' : 'Nothing written yet.' });
   ta.value = tail;
-  const hint = blocks.length ? null : h('div', { class: 'nhint', text: 'One note, kept with the Kobo’s scratchpad. Type, or speak with the keyboard’s microphone.' });
+  const hint = blocks.length ? null : h('div', { class: 'nhint', text: 'One note, kept with the Kobo’s scratchpad. Type, or speak with the keyboard’s microphone; Apple Pencil writes here, and “draw” lets a finger write.' });
   box.append(ta); if (hint) box.append(hint);
   SP = { pg, box, ta, hint, fixed, base: got.at, sent: JSON.stringify(blocks), lastTail: tail };
+  if (!box._pad) {                          // the pad lives on the box; it reads the current SP's blocks
+    const ctx = { body: box, onChange: () => { if (SP) { if (SP.hint) SP.hint.hidden = true; clearTimeout(spT); spT = setTimeout(() => saveScratch(), 2500); } } };
+    Object.defineProperty(ctx, 'fixed', { get: () => SP ? SP.fixed : [] });
+    Object.defineProperty(ctx, 'ta', { get: () => SP ? SP.ta : null });
+    box._pad = inkPad(ctx);
+    const tools = h('div', { class: 'sptools' }, ...padTools(box._pad));
+    pg.querySelector('.qhead').append(tools);
+  }
   const grow = () => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; if (SP && SP.hint) SP.hint.hidden = !!ta.value; };
   ta.addEventListener('input', () => { grow(); clearTimeout(spT); spT = setTimeout(() => saveScratch(), 2500); });
   grow();
