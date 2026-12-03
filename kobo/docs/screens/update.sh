@@ -35,7 +35,10 @@ summary-p2:home-feed-p2
 summary-few:home-feed-quiet
 summary-habit:home-feed-habit
 index-cover:queue-desk
-index-cover-paper:queue-desk-paper
+paper-clock-running:paper-clock
+paper-find-typed:paper-find
+paper-para-note:paper-paragraph
+paper-check:paper-page-numbers
 groups-length:queue-groups-length
 groups-threads:queue-threads-uncatalogued
 group-list:queue-group-list

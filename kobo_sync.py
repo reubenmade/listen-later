@@ -221,6 +221,27 @@ _NOTE_NUM = re.compile(r'\s*\d{1,3}\s*')
 _NOTE_LEAD = re.compile(r'^\s*(\d{1,3})(?:[.\)\]:]|\s|$)')
 _ANCHOR_MARK = re.compile('\ue003(\\d+)\ue004')
 _LINK_MARK = re.compile('\ue000(\\d+)\ue001(.*?)\ue002', re.S)
+# Print page breaks (a book's "page 50 starts here"), carried through the walk
+# like the anchors above and taken out as each block is emitted.
+_PAGE_MARK = re.compile('\ue005(\\d+)\ue006')
+_ANY_MARK = re.compile('\ue000\\d+\ue001|\ue002|\ue003\\d+\ue004|\ue005\\d+\ue006')
+# The id publishers give a page break: page12, page_xiv, pg-7. Not "p12",
+# which is as often a paragraph's id.
+_PAGE_ID = re.compile(r'(?:^|[_-])(?:page|pg)[_-]?(\d+|[ivxlcdm]+)$', re.I)
+
+
+def _page_label(el):
+    """The printed page number a page-break element marks, or None."""
+    frag = (el.get('data-anchor') or el.get('id') or '').rsplit('#', 1)[-1]
+    m = _PAGE_ID.search(frag)
+    if m:
+        return m.group(1).lower() if not m.group(1).isdigit() else str(int(m.group(1)))
+    kind = (el.get('epub:type') or el.get('role') or '').lower()
+    if 'pagebreak' in kind:
+        label = (el.get('title') or el.get('aria-label') or el.get_text() or '').strip()
+        if re.fullmatch(r'\d{1,4}|[ivxlcdm]{1,8}', label, re.I):
+            return label.lower()
+    return None
 
 
 def _parts(node):
@@ -248,12 +269,16 @@ def _text(node):
     return ' '.join(_parts(node))
 
 
-def html_to_blocks(html, title='', base_url=None):
+def html_to_blocks(html, title='', base_url=None, pages=None):
     """Flatten document HTML into reading-order blocks:
         {"t": "p"|"h"|"li"|"quote"|"img", "text": ..., "level": n, "src": "<n>"}
     plus the list of image sources (data: URIs or absolute URLs) that the img
     blocks index into. Inline markup is dropped for now; block structure is
-    what annotations and reading positions address."""
+    what annotations and reading positions address.
+
+    `pages`, if given a list, receives the print edition's page breaks in
+    reading order: {"label": "50", "block": b, "word": w} = printed page 50
+    starts at word w of block b. The blocks are the same with or without it."""
     soup = BeautifulSoup(html or '', 'lxml')
     blocks, images = [], []
 
@@ -278,8 +303,34 @@ def html_to_blocks(html, title='', base_url=None):
                 else:
                     el.insert(0, mark)
 
+    page_labels, pending = [], []
+    if pages is not None:
+        seen = set()
+        for el in soup.find_all(True):
+            label = _page_label(el)
+            if label and label not in seen:
+                seen.add(label)
+                el.insert_before('\ue005%d\ue006' % len(page_labels))
+                page_labels.append(label)
+
+    def take_pages(text):
+        """Note where page breaks fall in this text (as words before them)
+        and take the marks out."""
+        found = []
+        for m in _PAGE_MARK.finditer(text):
+            before = _ANY_MARK.sub('', text[:m.start()])
+            w = len(before.split())
+            after = _ANY_MARK.sub('', text[m.end():])
+            if before and not before[-1].isspace() and after and not after[0].isspace():
+                w -= 1  # mid-word (a hyphenated word split by the page): the page starts on it
+            found.append((int(m.group(1)), max(w, 0)))
+        return found, _WS.sub(' ', _PAGE_MARK.sub('', text))
+
     def emit(kind, text, **extra):
         here = []
+        if page_labels and '\ue005' in text:
+            found, text = take_pages(text)
+            pending.extend(found)
         if links:
             for m in _ANCHOR_MARK.finditer(text):
                 anchor_block.setdefault(int(m.group(1)), len(blocks))  # this block, or the next if this is empty
@@ -297,7 +348,12 @@ def html_to_blocks(html, title='', base_url=None):
         if text:
             for link, start, length, num in here:
                 placed.append((len(blocks), start, length, num, link))
+            for idx, w in pending:
+                pages.append({'label': page_labels[idx], 'block': len(blocks), 'word': w})
+            pending.clear()
             blocks.append({'t': kind, 'text': text, **extra})
+        else:
+            pending[:] = [(idx, 0) for idx, _ in pending]  # nothing here: the page starts with the next block
 
     def emit_img(node):
         src = (node.get('src') or node.get('data-src') or '').strip()
@@ -382,6 +438,13 @@ def html_to_blocks(html, title='', base_url=None):
     shift = 0
     if blocks and blocks[0]['t'] == 'h' and title and blocks[0]['text'].strip().lower() == title.strip().lower():
         blocks, shift = blocks[1:], 1
+    if pages is not None:
+        for idx, _ in pending:  # breaks after the last text
+            pages.append({'label': page_labels[idx], 'block': len(blocks) + shift, 'word': 0})
+        for p in pages:
+            if p['block'] - shift < 0:
+                p['word'] = 0
+            p['block'] = max(0, min(p['block'] - shift, len(blocks) - 1))
     for bi, start, length, num, link in placed:
         bi -= shift
         at = anchor_block.get(anchor_ids.get(links[link]))
@@ -421,16 +484,19 @@ def _doc(row, need_blocks=False):
     cur = conn.cursor()
     cur.execute('SELECT fp, meta, blocks, images FROM kobo_cache WHERE article_id = ?', (row['id'],))
     hit = cur.fetchone()
-    if hit and hit['fp'] == fp:
+    meta = json.loads(hit['meta']) if hit and hit['fp'] == fp else None
+    if meta is not None and row.get('kind') == 'book' and 'pages' not in meta:
+        meta = None  # cached before books carried their print pages
+    if meta is not None:
         conn.close()
-        meta = json.loads(hit['meta'])
         if not need_blocks:
             return meta, None, None
         return meta, json.loads(hit['blocks']), json.loads(hit['images'])
 
     cur.execute('SELECT html FROM articles WHERE id = ?', (row['id'],))
     html = (cur.fetchone() or {'html': ''})['html'] or ''
-    blocks, images = html_to_blocks(html, row.get('title') or '', row.get('source_url'))
+    pages = [] if row.get('kind') == 'book' else None
+    blocks, images = html_to_blocks(html, row.get('title') or '', row.get('source_url'), pages=pages)
     words = sum(len(b['text'].split()) for b in blocks if b['t'] != 'img')
     dek = next((b['text'] for b in blocks if b['t'] == 'p' and len(b['text']) > 60), '')
     if len(dek) > 220:
@@ -455,6 +521,10 @@ def _doc(row, need_blocks=False):
         'toc': [{'block': i, 'title': b['text'][:80]} for i, b in enumerate(blocks)
                 if b['t'] == 'h' and b.get('level', 3) <= 2][:200],
     }
+    if pages is not None:
+        # the print edition's page breaks, for reading beside a paper copy
+        # ([] when the book has none: the device asks only once)
+        meta['pages'] = pages
     cur.execute('INSERT OR REPLACE INTO kobo_cache (article_id, fp, meta, blocks, images) VALUES (?, ?, ?, ?, ?)',
                 (row['id'], fp, json.dumps(meta), json.dumps(blocks), json.dumps(images)))
     conn.commit()
@@ -587,6 +657,7 @@ def sync():
             continue
         meta = dict(meta)
         meta.pop('toc', None)  # the full document carries it
+        meta.pop('pages', None)  # and the print pages
         if row['id'] in progress:
             meta['progress'] = progress[row['id']]
         meta.update(catalogue.get(row['id'], {}))

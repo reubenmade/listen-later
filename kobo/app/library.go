@@ -65,6 +65,16 @@ type libArticle struct {
 	libMeta
 	Blocks []libBlock `json:"blocks"`
 	TOC    []tocEntry `json:"toc"`
+	// Pages: a book's print edition, where each printed page starts (nil =
+	// fetched before the server sent them; [] = the book has none).
+	Pages *[]printPage `json:"pages"`
+}
+
+// printPage: printed page Label starts at word Word of block Block.
+type printPage struct {
+	Label string `json:"label"`
+	Block int    `json:"block"`
+	Word  int    `json:"word"`
 }
 
 // imgPath is where sync leaves figure n of a document. ".dat", not ".jpg":
@@ -114,6 +124,9 @@ func LoadLibrary(dataDir string, store *Store) int {
 			Kind: m.Kind, Words: m.Words, TOC: art.TOC, Imgs: map[int]string{},
 			Source: m.Source, Topics: m.Topics, DocType: m.DocType, Summary: m.Summary, Threads: m.Threads, Question: m.Question,
 			AddedBy: m.AddedBy, AddedNote: m.AddedNote, ExpiresAt: m.ExpiresAt}
+		if art.Pages != nil {
+			def.Pages = *art.Pages
+		}
 		if def.Kind == "" {
 			def.Kind = "article"
 		}

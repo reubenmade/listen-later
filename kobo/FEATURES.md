@@ -577,32 +577,12 @@ field: the server treats that as archiving).
 row to archive, and "Undo" in the toast, which sends `archived: false`
 (CONFLICT-08). The web sends `{article, archived: true}`.
 
-### LIST-16 Paper books
+### LIST-16 Paper books — *Removed 2026-12-03*
 
-**Behaviour.** A book being read on paper with the reading companion
-(`experiments/companion`, its own binary) shows in the desk's OPEN beside the
-documents in progress, ordered with them by when it was last read: a spine,
-the title, "Author · on paper · <the companion's last way of working>", and at
-the right the page the owner is on, as their copy numbers it ("p.50 of 274",
-"reading now · …" during a session), over a progress bar. A tap hands the
-device over: the app names the companion in `/tmp/reubenos/next` and exits;
-the reubenOS supervisor starts it (about a second, with an "opening the
-companion" splash). The companion opens straight into the way of working used
-last time (or the running session), and names this app the same way on
-start, so leaving it by any route — "‹ Reading", a crash, corner taps — comes
-back to the desk. Shown only under reubenOS (`REUBENOS=1`), when the
-companion's `state/summary.json` and binary are both present. Nothing else on
-the desk changes; the paper book takes one of OPEN's two places.
-
-**Data.** Device-local only: the companion's `state/summary.json`
-(`app, title, author, page, last, pct, ts, door, session`). Nothing is synced
-yet.
-
-**Applies to.** Kobo only (it needs the companion and a paper copy).
-
-**Web today.** *Not applicable.*
-
-**Screens.** `queue-desk-paper.png`.
+A paper book handed the device to a separate companion app
+(`experiments/companion`, since deleted). Replaced by reading on paper inside the reader
+(READ-16): the book is an ordinary book in the library, and shows in OPEN as
+one.
 
 ---
 
@@ -705,6 +685,9 @@ right:
 2. "Reading layout" — "font · size · spacing · margins" — opens READ-07.
 3. "Contents" — "<n> sections" — only when the document has a table of
    contents; opens READ-06.
+   "Read on paper" — "beside your copy, on its side · opens this way from now
+   on" — only for a book whose print pages came with it; opens READ-16 and
+   makes the book open that way from then on.
 4. "Notes from agents" — "<n> note(s)" — only when agents wrote notes on this
    document; opens AGENT-03.
 5. "Keep this" — "<expiry> unless kept  ·  sent by <Agent>" — only for a
@@ -909,6 +892,9 @@ turn per tap; "Auto" follows the accelerometer (off by default until it is
 calibrated). In landscape the text column is at most 1100 pixels wide and the
 rest goes to the margins; lists show eight rows. Ink and notes follow their
 words through the change (INK-01). The orientation is saved.
+Reading on paper (READ-16) is always on its side: it turns the device as it
+opens, auto-rotate keeps to the two landscape turns while it is up, and the
+orientation from before comes back when it closes.
 
 **Applies to.** E-ink only (a web client follows the browser; the web already
 lays out two columns per page on a landscape iPad).
@@ -957,6 +943,83 @@ sequence of candidate numbers that are notes in that run.
 
 **Screens.** `reader-footnote.png`.
 
+
+### READ-16 Reading on paper (added 2026-12-03)
+
+**Behaviour.** A book whose print edition's page breaks came with it can be
+read beside the owner's paper copy. The document menu's "Read on paper" turns
+it on; "Read on screen" on the paper screens turns it off. Whichever was used
+last is how the book opens from then on (from the desk, a list, anywhere).
+The whole mode is landscape: the device turns on its side as it opens, stays
+on its side while auto-rotate is on, and goes back as it was on leaving.
+
+- **The clock** (the mode's home): "You're probably on", the printed page in
+  very large type ("p.50"), "of 315 · <chapter>", and that page's opening
+  words in light italic, to glance across at the paper. Beside it the sitting:
+  "Start reading" / "Carry on" (filled) or, while timing, "Reading", the
+  minutes, "since 20:31 · about 1.9 min a page" and "Pause". While timing,
+  the page moves on by itself at the owner's pace. Page buttons correct it:
+  › "I'm further on" (the page after the one shown), ‹ "not there yet" (the
+  page before). A tap on the number or "Find my page" opens the finder; a tap
+  on the opening words or "Write a note" opens that page's paragraphs. Until
+  the page numbers have been checked a grey "Check page numbers ›" panel
+  invites it. Top row: "‹ Done", the title, "Page numbers", "Read on screen".
+  Holding a page button leaves.
+- **Pace.** 220 words a minute until learned. Each correction while timing,
+  three or more minutes into a sitting, takes the words read since the
+  sitting began over the minutes it has run (60–800 a minute only) and moves
+  the pace 40 % of the way there (the first one sets it). Corrections while
+  stopped place without teaching.
+- **The finder**: printed pages as rows, number and opening sentence (up to
+  three lines), the probable page marked with a bar and "probably", and a
+  keypad ("or type the page", digits, "del", "Go"). Typing scrolls the list to
+  the page; "Go" or a tap on a row places the owner there and opens that
+  page's paragraphs. Page buttons scroll.
+- **A page's paragraphs**: "p.50: which paragraph are you in?", each
+  paragraph by its first two lines (a paragraph carried over from the page
+  before starts "… " at the page's first word), "your notes" beside those
+  with ink, "‹ p.49" / "p.51 ›". A tap places the owner at that paragraph and
+  opens it.
+- **One paragraph**: the paragraph in the reader's font, the last two lines
+  of the one before and the first two of the one after in grey, a wide margin
+  on the right. The printed page is in the left gutter beside the first line,
+  and where the page turns inside the paragraph a short grey bar marks the
+  word and the new page's number sits in the gutter beside it. A paragraph
+  too long for the screen comes in parts ("Part 2 of 3"). Page buttons: next /
+  previous paragraph; hold, or "‹ Clock", goes back (placing the owner at the
+  paragraph shown). The pen writes in the margin.
+- **Page numbers** ("Page numbers", or the panel): the opening sentence of a
+  chapter, "The ebook has it on page 4. What page is it on in yours?", the
+  number large with − and + either side (page buttons do the same), "Same as
+  the ebook" (once the number differs from the ebook's), and "That's right". The difference is kept for the book and
+  every page number in the mode is shown as the owner's copy numbers it (roman
+  front matter is left as it is).
+- **Staying up.** While the clock runs, the device does not go to sleep on its
+  own (it still dozes between minutes); the cover and the power button still
+  sleep it, which stops the clock. After 90 minutes without a touch the clock
+  stops itself, at the place it had reached then.
+
+**Data.** `GET /api/kobo/articles/<id>` for a book carries `pages:
+[{label, block, word}]` — printed page `label` starts at word `word`
+(whitespace-split, within the block) of block `block`; `[]` when the book has
+none. Found from the EPUB's page-break anchors (`page12`, `pg_xiv`,
+`epub:type="pagebreak"`), kept by the importer. The sync listing does not carry
+it. A device copy fetched before pages existed is fetched once more.
+The place is the ordinary position (`progress`, READ-11), so the screen reader
+and other clients open there. Notes are ordinary margin ink (`add-margin`,
+INK-01: right margin, tied to the line's first word), so they show beside the
+paragraph in the screen reader and reach the server like any other. Events:
+`open` with `{"paper": true}`; `session` with `"paper": true` and `"fixes"`;
+`paper_pages` with `{"shift"}`. Device-only (`paper.json`): the mode per book,
+the shift, the pace and the running clock.
+
+**Applies to.** Kobo. The web needs nothing for the notes or the position;
+a paper mode there is not planned.
+
+**Web today.** *Not applicable* (the notes and position it already shows).
+
+**Screens.** `paper-clock.png`, `paper-find.png`, `paper-paragraph.png`,
+`paper-page-numbers.png`.
 ---
 
 ### END-01 The page after the last page (added 2026-12-02)
@@ -2264,6 +2327,10 @@ feed; regenerated by `docs/screens/update.sh`; 632 px wide (half size).
 | `sleep-screen.png` | The sleep screen | DEV-05 |
 | `reader-footnote.png` | A note reference raised in the text, and its note open | READ-15 |
 | `reader-notes-back.png` | At the notes, with the "back to p. 1" button in the footer | READ-15 |
+| `paper-clock.png` | Reading on paper: the probable page, its opening words, the sitting | READ-16 |
+| `paper-find.png` | Finding the page by its opening sentence, a page number typed | READ-16 |
+| `paper-paragraph.png` | One paragraph on its side, grey context, notes in the margin, a page turning inside it | READ-16 |
+| `paper-page-numbers.png` | Checking the owner's copy's page numbers | READ-16 |
 | `queue-sorted.png` | "Everything", shortest first | LIST-12 |
 | `reader-finger-highlight.png` | A highlight made by holding a finger on a word and dragging | HL-01 |
 | `scratchpad.png` | The scratchpad with the keyboard out | DEV-10 |

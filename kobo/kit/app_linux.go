@@ -81,6 +81,20 @@ type LightSleeper interface {
 	CanLightSleep() bool
 }
 
+// AwakeHolder is an optional Handler extension: HoldAwake puts off the
+// auto-sleep (Config.AutoSleepMin) while the screen shows something that
+// changes with nobody touching it — a clock kept beside a paper book. The
+// device still dozes between minutes (light sleep); the cover and the power
+// button still suspend at once.
+type AwakeHolder interface {
+	HoldAwake() bool
+}
+
+func holdsAwake(h Handler) bool {
+	ah, ok := h.(AwakeHolder)
+	return ok && ah.HoldAwake()
+}
+
 // wallNow is the time without its monotonic reading, so differences count
 // time spent suspended.
 func wallNow() time.Time { return time.Now().Round(0) }
@@ -497,7 +511,7 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 			powerGrace = time.Now().Add(3 * time.Second)
 			lastInput = wallNow()
 		}
-		if cfg.AutoSleepMin > 0 && time.Since(lastInput) >= time.Duration(cfg.AutoSleepMin)*time.Minute {
+		if cfg.AutoSleepMin > 0 && time.Since(lastInput) >= time.Duration(cfg.AutoSleepMin)*time.Minute && !holdsAwake(h) {
 			lastInput = wallNow()
 			// on charge this is the pretend sleep (pretendSleep): screen and light off, nothing more
 			log.Printf("auto-sleep: %d min without input", cfg.AutoSleepMin)
@@ -532,7 +546,7 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 			time.Now().After(lightNotBefore) && !AccelSettling() && ls.CanLightSleep() {
 			// wake in time for the real (sleep-screen) auto-sleep
 			alarm := 30 * 60
-			if cfg.AutoSleepMin > 0 {
+			if cfg.AutoSleepMin > 0 && !holdsAwake(h) {
 				alarm = cfg.AutoSleepMin*60 - int(time.Since(lastInput).Seconds())
 			}
 			// ...and at least once a minute, so a clock on screen stays right

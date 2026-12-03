@@ -229,7 +229,17 @@ func SyncNow(dataDir string) (SyncResult, error) {
 		log.Printf("sync: library format %q -> %s: fetching every document again", strings.TrimSpace(string(got)), libFormat)
 		have = map[string]string{}
 	}
-	allFetched := true
+	// Books gained their print pages (paper mode, READ-16) without their
+	// hash changing: fetch each book once more.
+	pagesPath := filepath.Join(libDir(dataDir), "format-pages")
+	if _, err := os.Stat(pagesPath); err != nil {
+		for _, m := range index.Articles {
+			if m.Kind == "book" {
+				delete(have, m.ID)
+			}
+		}
+	}
+	allFetched, pagesSent := true, true
 	haveAny := map[string]bool{} // documents with a body on the card, whatever its hash
 	for _, m := range readLibIndex(dataDir) {
 		haveAny[m.ID] = true
@@ -249,6 +259,9 @@ func SyncNow(dataDir string) (SyncResult, error) {
 		// as complete, so an interrupted sync re-fetches it next time.
 		var doc libArticle
 		if json.Unmarshal(raw, &doc) == nil {
+			if m.Kind == "book" && doc.Pages == nil {
+				pagesSent = false
+			}
 			for _, b := range doc.Blocks {
 				if b.T != "img" || b.Src == "" {
 					continue
@@ -278,6 +291,9 @@ func SyncNow(dataDir string) (SyncResult, error) {
 	}
 	if allFetched {
 		writeFileAtomic(fmtPath, []byte(libFormat))
+		if pagesSent { // a server from before print pages: ask again next time
+			writeFileAtomic(pagesPath, []byte("1"))
+		}
 	}
 	if len(index.Curator) > 0 {
 		writeFileAtomic(filepath.Join(libDir(dataDir), "curator.json"), index.Curator)

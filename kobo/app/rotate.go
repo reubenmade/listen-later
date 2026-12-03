@@ -73,6 +73,9 @@ func (a *App) shapeChanged() {
 // Orient: the device is now being held this way up.
 func (a *App) Orient(k int) {
 	lastPose = k
+	if paperLandscape && k%2 == 0 {
+		return // reading on paper stays on its side (paper.go)
+	}
 	if AutoRotate {
 		pendingTurn = k
 	}

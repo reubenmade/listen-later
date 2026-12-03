@@ -178,21 +178,6 @@ func main() {
 	}
 	press(nextBtn)
 	d.Snap("index-cover")
-	// a paper book being read with the companion sits in OPEN (LIST-16)
-	{
-		dir, _ := os.MkdirTemp("", "paper")
-		os.MkdirAll(filepath.Join(dir, "companion", "state"), 0o755)
-		os.WriteFile(filepath.Join(dir, "companion", "state", "summary.json"), []byte(`{"app":"companion","title":"The Management Myth","author":"Matthew Stewart","page":"50","last":"274","pct":0.19,"ts":"2099-01-01T00:00:00Z","door":"glance"}`), 0o644)
-		paperDirs, paperSim = []string{filepath.Join(dir, "companion")}, true
-		a.Render(RefreshFull)
-		d.Snap("index-cover-paper")
-		if len(paperBooks()) != 1 {
-			log.Printf("sim: FAIL the paper book did not load")
-		}
-		paperDirs, paperSim = nil, false
-		os.RemoveAll(dir)
-		a.Render(RefreshFull)
-	}
 	if pg.top().Idx != 1 {
 		log.Printf("sim: FAIL the last Today page did not go on to the queue")
 	}
@@ -939,6 +924,8 @@ func main() {
 	toReading()
 	d.Snap("rot-landscape-cover")
 	a.SetTurn(0)
+
+	simPaper(a, pg, d)
 
 	drawSleepScreen(a, d.Canvas(), false)
 	d.Snap("sleep")

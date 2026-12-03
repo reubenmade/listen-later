@@ -57,6 +57,8 @@ type ArticleDef struct {
 	TOC    []tocEntry
 	// Refs: per paragraph, the note references in it (see libBlock.Refs).
 	Refs map[int][][4]int
+	// Pages: a book's print edition (paper.go). Empty for articles.
+	Pages []printPage
 	// From the server: where it came from and its catalogue entry.
 	Source   string
 	Topics   []string

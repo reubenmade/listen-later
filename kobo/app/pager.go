@@ -273,6 +273,10 @@ func (p *Pager) open(a *App, art ArticleDef) { p.openAt(a, art, -1) }
 // openAt opens a document at a block (a card naming where to start, FEED-06)
 // instead of the reading position; block < 0 is the reading position.
 func (p *Pager) openAt(a *App, art ArticleDef, block int) {
+	if block < 0 && paperMode(a.Store, &art) {
+		p.openPaper(a, art) // a book read beside its paper copy (READ-16)
+		return
+	}
 	v, ok := p.arts[art.ID]
 	if !ok {
 		v = NewArticle(a, art)
@@ -456,6 +460,17 @@ func (p *Pager) docMenu(a *App) {
 				}})
 			}
 			a.ShowModal(NewListSheet(a, "Contents", toc))
+		}})
+	}
+	if len(def.Pages) > 0 {
+		items = append(items, sheetItem{Label: "Read on paper", Sub: "beside your copy, on its side · opens this way from now on", OnTap: func() {
+			a.modal = nil
+			p.endSession(a)
+			if len(p.levels) > 1 {
+				p.levels = p.levels[:len(p.levels)-1]
+			}
+			setPaperMode(a.Store, def.ID, true)
+			p.openPaper(a, def)
 		}})
 	}
 	if n := len(threadsFor(def.ID)); n > 0 {

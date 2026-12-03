@@ -47,6 +47,11 @@ func InvertRect(c *image.RGBA, r image.Rectangle) {
 	}
 }
 
+// VLine draws a vertical line w px wide.
+func VLine(c *image.RGBA, x, y0, y1, w int, g uint8) {
+	FillRect(c, image.Rect(x, y0, x+w, y1), g)
+}
+
 func HLine(c *image.RGBA, x0, x1, y, w int, g uint8) {
 	FillRect(c, image.Rect(x0, y, x1, y+w), g)
 }
