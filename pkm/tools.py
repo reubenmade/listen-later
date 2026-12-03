@@ -33,7 +33,8 @@ for good and you get a document.kept event. Use an expiry for things that go sta
 Check the returned "anchor": exact or normalized means it attached to the words; block or \
 document means it did not find them exactly.
 - You can reply to the owner's highlights and notes (note_reply). You can never change \
-or delete theirs.
+or delete theirs. A reply to them, or a note on a page they have already read, also lands \
+on their Today page as a card under your name, so they see it: no need to add a card for it.
 - Home-screen cards: prefer updating a card (same key) over adding a new one. A morning \
 brief is one card with key "brief" rewritten each morning, not a new card each day. The \
 owner reads them on the e-reader's Today page, which lays cards out over pages, two short \
@@ -236,14 +237,18 @@ TOOLS = [
          'it is about (a sentence or phrase, as it appears in document_text); `block` disambiguates when the words '
          'appear more than once, or anchors to a whole paragraph when you give no quote. With neither, the note is '
          'on the document as a whole. The result says how it anchored: exact, normalized (matched after folding '
-         'case/quotes/dashes/punctuation), block or document.',
+         'case/quotes/dashes/punctuation), block or document. A note on a passage the owner has already read past, '
+         'or on a document they finished or archived, also goes on their Today page as a card under your name '
+         '(on_today: true), so it is not missed.',
          _obj({'article_id': DOC_ID, 'body': {'type': 'string', 'maxLength': 2000, 'description': 'The note.'},
                'quote': {'type': 'string', 'maxLength': 2000}, 'block': {'type': 'integer', 'minimum': 0}},
               ['article_id', 'body']),
          lambda p, a: annotations.note_add(p, a['article_id'], a['body'], a.get('quote'), a.get('block')),
          title='Add a margin note'),
     Tool('note_reply', 'notes:write', 'Reply to an annotation (the owner\'s highlight or note, or another note). '
-         'Use it to answer an "ask" event. The reply sits where its parent is.',
+         'Use it to answer an "ask" event. The reply sits where its parent is. A reply to the owner (their '
+         'annotation, or a thread they wrote in) also goes on their Today page as a card under your name, one card '
+         'per thread (on_today: true): they have usually read past that page, so it would otherwise go unseen.',
          _obj({'annotation_id': S, 'body': {'type': 'string', 'maxLength': 2000}}, ['annotation_id', 'body']),
          lambda p, a: annotations.note_reply(p, a['annotation_id'], a['body']), title='Reply to an annotation'),
     Tool('collections_list', 'read', 'Collections: named, ordered groups of documents (kind thread, list or '

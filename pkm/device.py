@@ -18,7 +18,7 @@ canonical keep: it answers an archive proposal and cancels a document's expiry.
 
 import logging
 
-from . import annotations, cards, collections, documents, events, organise, store
+from . import annotations, cards, collections, documents, events, organise, store, surface
 from .schema import SCHEMA_VERSION
 
 logger = logging.getLogger(__name__)
@@ -54,6 +54,7 @@ def apply_new(cur, device, op):
                        ON CONFLICT(id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at''',
                     (d['id'], parent['article_id'], store.dumps(obj), device, obj['created_at'], store.now(), d['parent']))
         annotations.observe_owner(cur, 'note', obj, 'reply', parent_id=d['parent'])
+        surface.owner_replied(cur, d['parent'])
         return True
     if name == 'scratchpad':
         # the device's one free-standing note, sent whole each time it changes

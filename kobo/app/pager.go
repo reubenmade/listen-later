@@ -54,14 +54,14 @@ const longPress = 550 * time.Millisecond
 var BtnSwap bool
 
 type Pager struct {
-	levels []Level
+	levels    []Level
 	ret       *returnPoint // see returnPoint
 	retLoaded bool
-	dash   *Dashboard
-	arts   map[string]*Article // cached views: highlights/pagination persist
-	last   map[string]int      // remembered sibling index per level identity
-	hits   []indexHit          // tappable entries on the visible index page
-	down   map[int]time.Time   // pressed-at per key code (long-press timing)
+	dash      *Dashboard
+	arts      map[string]*Article // cached views: highlights/pagination persist
+	last      map[string]int      // remembered sibling index per level identity
+	hits      []indexHit          // tappable entries on the visible index page
+	down      map[int]time.Time   // pressed-at per key code (long-press timing)
 
 	coverHits []coverHit  // tap targets on the visible home-stack cover
 	chrome    bool        // reader: status bar + running head called up
@@ -248,7 +248,7 @@ func (p *Pager) attach(a *App) {
 	a.OnPeek = func(l docLink) { p.peek(a, l) }
 	a.ReturnLabel = func() string {
 		if t := p.top(); t.Kind == LvlArticle && t.Peek {
-			return "back to the brief"
+			return "back to " + p.peekFrom()
 		}
 		return ""
 	}
@@ -415,6 +415,15 @@ func (p *Pager) peek(a *App, l docLink) {
 	a.Render(RefreshFull)
 }
 
+// peekFrom names where a peek goes back to: the brief that quoted the
+// passage, or Today, where a card about a note opened it (AGENT-04).
+func (p *Pager) peekFrom() string {
+	if n := len(p.levels); n >= 2 && p.levels[n-2].Kind == LvlArticle {
+		return "the brief"
+	}
+	return "Today"
+}
+
 // goBack returns to where the text was left.
 func (p *Pager) goBack(a *App) {
 	t := p.top()
@@ -519,7 +528,7 @@ func (p *Pager) docMenu(a *App) {
 		{Label: "Reading layout", Sub: "font · size · spacing · margins", OnTap: func() { a.ShowModal(NewLayoutPanel(a)) }},
 	}
 	if t.Peek {
-		items[0] = sheetItem{Label: "Back to the brief", Sub: "you are looking, not reading: nothing here moves your place", OnTap: func() {
+		items[0] = sheetItem{Label: "Back to " + p.peekFrom(), Sub: "you are looking, not reading: nothing here moves your place", OnTap: func() {
 			a.modal = nil
 			p.ascend(a)
 		}}

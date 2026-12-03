@@ -57,10 +57,16 @@ type cardBody struct {
 		Label  string `json:"label"`
 		Detail string `json:"detail"`
 	} `json:"rows"`
-	Article   string   `json:"article_id"`
-	Reason    string   `json:"reason"`
-	Note      string   `json:"note"`
-	Block     *int     `json:"block"` // open the document here instead of at the reading position
+	Article string `json:"article_id"`
+	Reason  string `json:"reason"`
+	Note    string `json:"note"`
+	Block   *int   `json:"block"` // open the document here instead of at the reading position
+	// a note an agent left where the owner would not page past it (AGENT-04)
+	Reply     string   `json:"reply"`   // the agent's words, whole
+	Yours     string   `json:"yours"`   // the owner's note it answers
+	NoteID    string   `json:"note_id"` // the agent's note, opened over the passage
+	Peek      bool     `json:"peek"`    // look at the place: nothing counts as reading
+	Word      *int     `json:"word"`
 	Question  string   `json:"question"`
 	Choices   []string `json:"choices"`
 	AllowText bool     `json:"allow_text"`
@@ -337,7 +343,7 @@ func (d *Dashboard) Render(a *App) {
 	d.hits = nil
 	end := contentRect(a).Max.Y - 10
 	bottom := end - Small.Line - 20 // room for the line naming the next page
-	first := y + bandH + feedGap  // the reading band heads the first page (STAT-01)
+	first := y + bandH + feedGap    // the reading band heads the first page (STAT-01)
 	pages := d.layout(a, first, y, bottom)
 	d.laid = pages
 	d.pages = max(len(pages), 1)
@@ -580,7 +586,9 @@ func (d *Dashboard) drawCard(a *App, c *image.RGBA, card *Card, x0, x1, y int) i
 		}
 	case "document", "quote":
 		top := y
-		if card.Kind == "quote" {
+		if card.Kind == "quote" && b.Reply != "" {
+			y = drawNoteCard(c, &b, x0, x1, y)
+		} else if card.Kind == "quote" {
 			y = WrapDrawMax(c, CardIt, "“"+b.Text+"”", x0, y, w, 0, 8)
 			if b.Note != "" {
 				y = WrapDrawMax(c, CardSmall, b.Note, x0, y+2, w, 60, 3)
@@ -593,7 +601,11 @@ func (d *Dashboard) drawCard(a *App, c *image.RGBA, card *Card, x0, x1, y int) i
 			DrawStringTop(c, Small, "›  "+fitText(Small, title, w-40), x0, y, 0)
 			y += Small.Line + 2
 		}
-		if b.Article != "" {
+		if b.Article != "" && b.Peek {
+			d.hits = append(d.hits, cardHit{R: image.Rect(x0, top, x1, y), Act: func() {
+				d.peekNote(a, card, &b)
+			}})
+		} else if b.Article != "" {
 			d.hits = append(d.hits, cardHit{R: image.Rect(x0, top, x1, y), Act: open(b.Article, b.Block)})
 		}
 		if card.Kind == "quote" && b.Question != "" {
@@ -750,4 +762,61 @@ func drawProgress(c *image.RGBA, b *cardBody, title string, x0, x1, y int) int {
 		y += Small.Line + 2
 	}
 	return y
+}
+
+// drawNoteCard: an agent's note the owner would otherwise not see again
+// (AGENT-04). The passage, small and grey with a rule at its left (as the
+// note sheet quotes it); what the owner wrote there, when the agent is
+// answering it; then the agent's words in the card's own hand. All of it
+// readable here, since the document may be archived and off the device.
+func drawNoteCard(c *image.RGBA, b *cardBody, x0, x1, y int) int {
+	w := x1 - x0
+	if q := strings.TrimSpace(b.Text); q != "" && q != strings.TrimSpace(b.Reply) {
+		top := y
+		y = WrapDrawMax(c, CardSmall, "“"+q+"”", x0+20, y, w-20, 60, 3)
+		FillRect(c, image.Rect(x0, top+4, x0+4, y-2), 0)
+		y += 8
+	}
+	if b.Yours != "" {
+		y = WrapDrawMax(c, CardSmall, "You: "+b.Yours, x0, y, w, 60, 2) + 8
+	}
+	return wrapParas(c, CardText, b.Reply, x0, y, w, 0, 8)
+}
+
+// peekNote looks at the place a note card is about, with the note open over
+// it, and puts the card away: seen. A peek records nothing, so the reading
+// position stays where it was. An archived document is no longer on the
+// device; the card has already shown everything.
+func (d *Dashboard) peekNote(a *App, card *Card, b *cardBody) {
+	var def *ArticleDef
+	for i := range articles {
+		if articles[i].ID == b.Article {
+			def = &articles[i]
+		}
+	}
+	if def == nil || d.pager == nil {
+		Toast(a, "That document is not on this device (archived?). The card has it all.")
+		return
+	}
+	card.Gone = true
+	saveFeed()
+	a.Store.CardAction(card.ID, "open", nil)
+	a.Store.CardAction(card.ID, "done", nil)
+	blk := 0
+	if b.Block != nil {
+		blk = *b.Block
+	}
+	d.pager.peek(a, docLink{Article: b.Article, Block: blk, Word: b.Word})
+	for _, n := range agentNotes[b.Article] {
+		if n.ID == b.NoteID {
+			for _, r := range threadsFor(b.Article) { // open the thread at its top
+				if r.ID == n.ID || inThread(b.Article, r.ID, n.ID) {
+					n = r
+					break
+				}
+			}
+			showAgentNote(a, n)
+			break
+		}
+	}
 }

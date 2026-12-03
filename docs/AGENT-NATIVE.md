@@ -201,6 +201,20 @@ device paragraph N = server block N). The quote is resolved to that address:
 reports how many) or anchors to a whole paragraph without a quote. Replies
 copy their parent's anchor. Agents never edit the owner's annotations.
 
+**Notes the owner would not page past again go on Today** (added 2026-12-03,
+`pkm/surface.py`, FEATURES AGENT-04). A reply to the owner (to their
+annotation, or in a thread they wrote in), and a note on a passage behind
+their reading position or on a document they finished or archived, write a
+`quote` card under the agent's name, priority 65, key `note:<thread root
+id>` for a reply (one card per thread) or `notes:<document id>` for the
+agent's own notes (one per document, the latest shown, `count` of them): `{article_id, text (the passage), note ("<Agent>: <words>", 200 chars),
+reply (the words, whole), yours? (the owner's note being answered: typed, or
+the handwriting as read), note_id, block?, word?, peek: true}`, actions
+`open, done, dismiss`. A later reply in the thread rewrites the card and
+makes it active again. The owner replying in the thread marks it done; the
+agent withdrawing the note removes it. It costs the agent no `feed:write`
+and none of its 20 cards. `note_add` and `note_reply` return `on_today`.
+
 An owner note (highlight note text, or a reply) starting with `?` or
 `@agent-id` / `@Agent Name` also emits an **`ask`** event (audience: the named
 agent, or nobody for `?`), data `{question, to, annotation_id, passage, block, start, end}`.

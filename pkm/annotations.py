@@ -19,7 +19,7 @@ withdraw (soft-delete) their own notes.
 import re
 import uuid
 
-from . import anchoring, audit, events, store
+from . import anchoring, audit, events, store, surface
 from .store import Forbidden, Invalid, NotFound
 
 MAX_BODY = 2000
@@ -205,8 +205,9 @@ def note_add(principal, article_id, body, quote=None, block=None):
                          data={'kind': 'note', 'author': principal.id, 'anchor': pos['anchor'], 'block': pos['block'],
                                'start': pos['start'], 'end': pos['end'], 'text': pos['text'], 'note': body})
         audit.record(cur, principal, 'note.add', 'annotation', nid, None, {'article': article_id, 'note': body}, ev)
+        card = surface.note_written(cur, principal, nid)
     return {'id': nid, 'article': article_id, 'anchor': pos['anchor'], 'block': pos['block'], 'start': pos['start'],
-            'end': pos['end'], 'text': pos['text'], 'matches': pos.get('matches', 0),
+            'end': pos['end'], 'text': pos['text'], 'matches': pos.get('matches', 0), 'on_today': bool(card),
             **({'quote_found': pos['anchor'] in ('exact', 'normalized')} if quote else {})}
 
 
@@ -230,7 +231,8 @@ def note_reply(principal, annotation_id, body):
                          data={'kind': 'note', 'author': principal.id, 'parent_id': annotation_id, 'note': body})
         audit.record(cur, principal, 'note.reply', 'annotation', nid, None,
                      {'article': p['article_id'], 'parent': annotation_id, 'note': body}, ev)
-    return {'id': nid, 'parent_id': annotation_id, 'article': p['article_id']}
+        card = surface.note_written(cur, principal, nid)
+    return {'id': nid, 'parent_id': annotation_id, 'article': p['article_id'], 'on_today': bool(card)}
 
 
 def note_edit(principal, annotation_id, body=None, withdraw=False):
@@ -247,6 +249,7 @@ def note_edit(principal, annotation_id, body=None, withdraw=False):
         before = {'data': r['data'], 'deleted': r['deleted']}
         if withdraw:
             cur.execute('UPDATE kobo_annotations SET deleted = 1, updated_at = ? WHERE id = ?', (store.now(), annotation_id))
+            surface.note_withdrawn(cur, principal.id, annotation_id)
         elif body:
             d['note'] = {'type': 'text', 'text': body}
             cur.execute('UPDATE kobo_annotations SET data = ?, updated_at = ? WHERE id = ?',

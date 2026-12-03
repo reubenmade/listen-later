@@ -46,11 +46,17 @@ func loadAgentNotes(dataDir string) {
 	}
 }
 
-// threadsFor returns a document's top-level agent notes, oldest first.
+// threadsFor returns the agent notes that start a thread on a document,
+// oldest first: an agent's own note, and an agent's reply to one of the
+// owner's highlights or inks (AGENT-04), whose parent is not an agent note.
 func threadsFor(article string) []AgentNote {
+	ids := map[string]bool{}
+	for _, n := range agentNotes[article] {
+		ids[n.ID] = true
+	}
 	var out []AgentNote
 	for _, n := range agentNotes[article] {
-		if n.Parent == "" && n.Author != "user" {
+		if n.Author != "user" && (n.Parent == "" || !ids[n.Parent]) {
 			out = append(out, n)
 		}
 	}
@@ -58,15 +64,32 @@ func threadsFor(article string) []AgentNote {
 	return out
 }
 
+// repliesTo returns everything said under a note, however deep, oldest
+// first: a thread reads as one conversation.
 func repliesTo(article, id string) []AgentNote {
 	var out []AgentNote
 	for _, n := range agentNotes[article] {
-		if n.Parent == id {
+		if n.Parent != "" && n.ID != id && inThread(article, id, n.ID) {
 			out = append(out, n)
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].CreatedAt < out[j].CreatedAt })
 	return out
+}
+
+// inThread: is note id under root (or root itself)?
+func inThread(article, root, id string) bool {
+	parent := map[string]string{}
+	for _, n := range agentNotes[article] {
+		parent[n.ID] = n.Parent
+	}
+	for i := 0; id != "" && i < 50; i++ {
+		if id == root {
+			return true
+		}
+		id = parent[id]
+	}
+	return false
 }
 
 func authorName(id string) string {
@@ -112,7 +135,11 @@ func (ns *NoteSheet) Render(a *App) {
 	HLine(c, 0, a.W, r.Min.Y, 5, 0)
 	m := ccM
 	y := r.Min.Y + 22
-	DrawStringTop(c, H2, "Note from "+authorName(ns.note.Author), m, y, 0)
+	head := "Note from "
+	if ns.note.Parent != "" {
+		head = "Reply from " // to one of the owner's highlights (AGENT-04)
+	}
+	DrawStringTop(c, H2, head+authorName(ns.note.Author), m, y, 0)
 	ns.btns = []*Button{
 		{R: image.Rect(a.W-m-170, r.Min.Y+16, a.W-m, r.Min.Y+86), Label: "close", OnTap: func() { a.CloseModal() }},
 		{R: image.Rect(a.W-m-170-190, r.Min.Y+16, a.W-m-190, r.Min.Y+86), Label: "reply", OnTap: func() {

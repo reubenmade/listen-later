@@ -76,3 +76,17 @@ def pkce():
     verifier = secrets.token_urlsafe(48)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b'=').decode()
     return verifier, challenge
+
+
+@pytest.fixture(autouse=True)
+def _no_surfaced_cards_left():
+    """AGENT-04 puts a card on Today for an agent's note behind the owner's
+    place (FOXES is read past in the fixture). Tests that count the feed's
+    eight places must not find another test's there."""
+    yield
+    if 'app' not in sys.modules:
+        return
+    from pkm import store
+    with store.tx() as cur:
+        cur.execute("UPDATE cards SET removed_at = ? WHERE removed_at IS NULL AND json_extract(body, '$.peek') = 1",
+                    (store.now(),))

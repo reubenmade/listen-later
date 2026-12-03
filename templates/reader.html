@@ -151,6 +151,7 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 .fmore { font: 600 13px var(--ui); color: var(--ink3); padding: 6px 12px 2px 0; }
 .ftext.c2 { -webkit-line-clamp: 2; } .ftext.c4 { -webkit-line-clamp: 4; } .ftext.c9 { -webkit-line-clamp: 9; }
 .fquote { font: italic 17px/1.45 var(--serif); display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
+.fpass { font-size: 14px; color: var(--ink3); border-left: 2px solid var(--ink); padding-left: 10px; margin-bottom: 6px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .fnote { font-size: 14px; color: var(--ink3); margin-top: 3px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .fdoc { font-size: 14px; margin-top: 8px; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fitem { display: flex; gap: 12px; align-items: flex-start; padding: 5px 0; font-size: 16.5px; line-height: 1.35; }
@@ -1212,10 +1213,21 @@ function buildDoc(meta, annotations) {
   return doc;
 }
 /* AGENT-01: notes written by agents (and replies in those threads) */
+// AGENT-04: a thread starts at an agent's own note, or at an agent's reply to
+// one of the owner's annotations (its parent is not an agent note)
+function threadRoots(notes) {
+  const ids = new Set(notes.map(n => n.id));
+  return notes.filter(n => n.author !== 'user' && (!n.parent || !ids.has(n.parent)));
+}
+function inThread(notes, root, id) {
+  const up = new Map(notes.map(n => [n.id, n.parent]));
+  for (let i = 0; id && i < 50; i++) { if (id === root) return true; id = up.get(id); }
+  return false;
+}
 function setAnnotations(doc, rows) {
   if (!rows) return;
   doc.notes = rows.filter(a => a.kind === 'note').map(a => ({ id: a.id, author: a.author || 'user', parent: a.parent_id || '', data: a.data || {} }));
-  doc.marks = doc.notes.filter(n => !n.parent && n.author !== 'user' && Number.isInteger(n.data.start) && Number.isInteger(n.data.end))
+  doc.marks = threadRoots(doc.notes).filter(n => Number.isInteger(n.data.start) && Number.isInteger(n.data.end))
     .sort((x, y) => String(x.data.created_at || '').localeCompare(String(y.data.created_at || '')))
     .map(n => ({ id: n.id, start: n.data.start, end: n.data.end }));
   doc.inks = rows.filter(a => a.kind === 'margin').map(a => a.data);
@@ -1955,9 +1967,19 @@ function peekAt(link) {
   go('#/read/' + encodeURIComponent(link.article));
   return true;
 }
+// AGENT-04: a card on Today about an agent's note looks at the passage the
+// same way, with the note open over it; the way back is to Today.
+function peekFromToday(b) {
+  if (!DOCS.some(x => x.id === b.article_id)) { toast('That document is archived, so it isn’t in your library. The card has it all.'); return false; }
+  PEEK = { id: b.article_id, block: b.block | 0, word: Number.isInteger(b.word) ? b.word : null, back: { today: true }, note: b.note_id || null };
+  go('#/read/' + encodeURIComponent(b.article_id));
+  return true;
+}
+const peekHome = () => R && R.peek && R.peek.today ? 'Today' : 'the brief';
 function peekBack() {
   if (!R || !R.peek) return;
   const back = R.peek;
+  if (back.today) { history.back(); return; }
   OPEN_AT = { id: back.id, block: back.block };
   if (depth() > 0) history.back(); else { history.replaceState({ depth: 0 }, '', '#/read/' + encodeURIComponent(back.id)); route(); }
 }
@@ -2198,7 +2220,15 @@ async function openReader(id) {
   document.title = doc.title;
   mount();
   if (R.ret) { awayFromText(); updateWhere(); }
-  if (R.peek) { updateWhere(); return; }                         // FEED-10: looking, not reading
+  if (R.peek) {                                                  // FEED-10: looking, not reading
+    updateWhere();
+    if (peek.note) {                                             // AGENT-04: the note, at the top of its thread
+      const n = R.doc.notes.find(x => x.id === peek.note);
+      const root = n && threadRoots(R.doc.notes).find(r => inThread(R.doc.notes, r.id, n.id));
+      if (root) openAgentNote(root.id);
+    }
+    return;
+  }
   if (paperOpens(R.meta)) { openPaper(false); noteActivity(); return; }        // READ-16: it opens as it was last read
   // the open event carries the page count: exact once measured (at most 6 s), else the estimate
   const r = R, sendOpen = () => { if (r.openSent) return; r.openSent = true; outbox.add({ op: 'event', data: { type: 'open', article: id, ts: openTs, data: { pages: estPages() } } }); outbox.flush(); };
@@ -3435,7 +3465,7 @@ function drawFoot(frac) {
   $('rPos').textContent = footLabel(footMode());
   const back = $('rBackRef');                 // READ-15: the way back, on every page until taken
   back.hidden = !R.ret && !R.peek;
-  if (R.peek) back.textContent = 'back to the brief';
+  if (R.peek) back.textContent = 'back to ' + peekHome();
   else if (R.ret) back.textContent = retLabel(false);
   line.setAttribute('aria-label', chaptersOf(d).length ? (d.kind === 'book' ? 'Chapters' : 'Sections') : 'Progress');
 }
@@ -3547,7 +3577,7 @@ function openMenu() {
   if (!R) return;
   const box = $('sheetMenu'), d = docEntry(); box.textContent = '';
   sheetHead(box, R.doc.title);
-  if (R.peek) box.append(menuRow('Back to the brief', 'you are looking, not reading: nothing here moves your place', goBack));
+  if (R.peek) box.append(menuRow('Back to ' + peekHome(), 'you are looking, not reading: nothing here moves your place', goBack));
   else if (R.ret) box.append(menuRow(retLabel(true), 'where you left the text for the notes', goBack));
   box.append(menuRow('Back to the queue', '', () => { closeSheets(); goUp(); }));
   box.append(menuRow('Reading layout', 'font · size · spacing · margins', () => { closeSheets(); $('btnAa').click(); }));
@@ -3584,8 +3614,8 @@ $('rTitle').addEventListener('click', e => { if (!$('rbar').classList.contains('
 $('rbar').addEventListener('click', e => { if ($('rbar').classList.contains('off')) { e.stopPropagation(); setChrome(true); } }, true);
 
 /* AGENT-02 an agent's note, with its replies */
-function agentThreads() {               // top-level notes by agents on this document, oldest first
-  return R.doc.notes.filter(n => !n.parent && n.author !== 'user')
+function agentThreads() {               // threads by agents on this document, oldest first
+  return threadRoots(R.doc.notes)
     .sort((x, y) => String(x.data.created_at || '').localeCompare(String(y.data.created_at || '')));
 }
 function openAgentNote(id) {
@@ -3593,12 +3623,12 @@ function openAgentNote(id) {
   hidePicker();
   const box = $('sheetAgent'); box.textContent = '';
   const who = authorName(n.author);
-  box.append(h('div', { class: 'shead' }, h('b', { text: 'Note from ' + who }),
+  box.append(h('div', { class: 'shead' }, h('b', { text: (n.parent ? 'Reply from ' : 'Note from ') + who }),
     h('button', { text: 'reply', onclick: () => replyForm(n, box) }), h('button', { text: 'close', onclick: closeSheets })));
   const q = (n.data.text || '').trim();
   if (q && n.data.anchor !== 'document') box.append(h('div', { class: 'aq', text: `“${q}”` }));
   box.append(h('div', { class: 'atext', text: (n.data.note && n.data.note.text) || '' }));
-  const replies = R.doc.notes.filter(x => x.parent === n.id)
+  const replies = R.doc.notes.filter(x => x.parent && x.id !== n.id && inThread(R.doc.notes, n.id, x.id))   // the whole thread, however deep
     .sort((x, y) => String(x.data.created_at || '').localeCompare(String(y.data.created_at || '')));
   for (const rep of replies) box.append(h('div', { class: 'arep' }, h('div', { class: 'who', text: authorName(rep.author).toUpperCase() }),
     h('div', { class: 'atext', text: (rep.data.note && rep.data.note.text) || '' })));
@@ -4373,7 +4403,11 @@ function cardEl(c) {
     el.append(g);
   } else if (kind === 'document' || kind === 'quote' || kind === 'progress') {
     const body = h('div', {});
-    if (kind === 'quote') {
+    if (kind === 'quote' && b.reply) {               // AGENT-04: a note that would otherwise go unseen
+      if (b.text && b.text !== b.reply) body.append(h('div', { class: 'fpass', text: `“${b.text}”` }));
+      if (b.yours) body.append(h('div', { class: 'fnote', text: 'You: ' + b.yours }));
+      body.append(h('div', { class: 'ftext c9', text: b.reply }));
+    } else if (kind === 'quote') {
       body.append(h('div', { class: 'fquote', text: `“${b.text || ''}”` }));
       if (b.note) body.append(h('div', { class: 'fnote', text: b.note }));
     } else if (kind === 'progress') body.append(progressEl(b));
@@ -4384,6 +4418,10 @@ function cardEl(c) {
     if (b.article_id && (kind !== 'progress' || can(c, 'open'))) {
       body.classList.add('tap');
       body.addEventListener('click', () => {
+        if (b.peek) {                                  // AGENT-04: look, don't read; looked at = seen
+          if (peekFromToday(b)) { cardAct(c, 'open'); cardAct(c, 'done'); CARD_GONE.add(c.id); }
+          return;
+        }
         const doc = DOCS.find(x => x.id === b.article_id);
         if (!doc) { toast('That document isn’t in your library yet.'); return; }
         cardAct(c, 'open');

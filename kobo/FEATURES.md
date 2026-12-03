@@ -1694,6 +1694,56 @@ to the note's page (if it has one) and opens it.
 
 **Web today.** *Has*; page numbers are exact (READ-08).
 
+### AGENT-04 Notes you would not page past again come to Today (added 2026-12-03)
+
+**Behaviour.** An agent's reply to one of the owner's highlights, inks or
+notes, and an agent's note on a passage behind the owner's reading position
+or on a document they finished or archived, would otherwise never be seen:
+the owner has already read past that page, and an archived document is not
+on the device. Each comes to Today as a card under the agent's name (FEED-02),
+one card per thread: titled "Replied to your highlight" (or "…your
+writing", "…your note"), "Answered you" (the agent answering the owner's
+reply), "A note on a page you have read", "A note on a document you
+finished" or "A note on a document you archived". The card holds everything,
+so it reads where it lands: the passage (small, grey, up to three lines, a
+rule at its left), "You: <the owner's note>" when the agent is answering one
+(small, grey, two lines; a handwritten note as the server read it), then the
+agent's words in the card's text (up to eight lines), then "›  <title>".
+
+A tap looks at the place: the document opens at the passage as a peek
+(FEED-10: nothing is reading, no position, no session), with the thread open
+over it at its top; the footer's way back and the document menu's first item
+say "back to Today" / "Back to Today". Looking puts the card away (`open`,
+then `done`). So do dismissing it, and the owner replying in the thread. A
+later reply in the same thread brings the card back, rewritten. A document no
+longer on the device: "That document is not on this device (archived?). The
+card has it all."
+
+In the reader, a reply to one of the owner's highlights starts a thread on
+the page like an agent's own note (AGENT-01's dashed underline and diamond),
+listed by AGENT-03, and its sheet is headed "Reply from <Agent>". A thread's
+sheet (AGENT-02) shows every reply under it, however deep, oldest first.
+
+A note on a passage still ahead of the owner is not brought to Today: they
+will come to it.
+
+**Data.** Server-made (`pkm/surface.py`): a `quote` card (FEED-06) with key
+`note:<thread root id>` (a reply) or `notes:<document id>` (an agent's own
+notes on a document share one card, the latest shown, titled "<n> notes on
+…" when there are several, `count` in the body), priority 65, actions `open, done, dismiss`, body
+`{article_id, text, note, reply, yours?, note_id, block?, word?, peek: true}`.
+`note` is "<Agent>: <words>" cut to 200 characters, for a client that only
+knows FEED-06. A thread root is an agent note whose `parent_id` is empty or
+names an annotation that is not an agent note.
+
+**Applies to.** Every client.
+
+**Web today.** *Has* (2026-12-03), the same; Back in the browser also
+returns to Today.
+
+**Screens.** `home-note-card.png`, `reader-agent-reply.png` (from
+`app/notecard_test.go` with `SIM_OUT` set; not in `update.sh`'s scenario).
+
 ---
 
 ## 8. Today: the home feed
