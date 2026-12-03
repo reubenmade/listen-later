@@ -359,9 +359,7 @@ func SyncNow(dataDir string) (SyncResult, error) {
 			if i := strings.Index(name, "-img"); i > 0 && strings.HasSuffix(name, ".dat") {
 				id = name[:i]
 			}
-			if name == "suggestions.json" || name == "curator.json" ||
-				name == "feed.json" || name == "agent-notes.json" ||
-				name == "format" || name == "format-pages" { // not documents
+			if libKeep[name] { // not documents
 				continue
 			}
 			if name != "index.json" && !keep[id] {
@@ -374,6 +372,15 @@ func SyncNow(dataDir string) (SyncResult, error) {
 }
 
 // replaceIfChanged writes data to path unless that is what it already holds.
+// libKeep are the files in the library folder that are not documents, which
+// the prune at the end of a sync must leave alone. A new one goes here, or it
+// is deleted at every sync (as the reading numbers were, STAT-01).
+var libKeep = map[string]bool{
+	"suggestions.json": true, "curator.json": true, "feed.json": true, "agent-notes.json": true,
+	"format": true, "format-pages": true,
+	"stats.json": true, "stats-local.json": true, // stats.go
+}
+
 func replaceIfChanged(path string, data []byte) bool {
 	if old, err := os.ReadFile(path); err == nil && bytes.Equal(old, data) {
 		return false

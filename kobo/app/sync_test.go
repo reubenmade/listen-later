@@ -38,6 +38,13 @@ func TestSyncRoundTrip(t *testing.T) {
 	if n := LoadLibrary(dir, store); n != res.Total {
 		t.Fatalf("LoadLibrary = %d, want %d", n, res.Total)
 	}
+	// the reading numbers survive the sync's prune of the library folder (STAT-01)
+	if _, err := os.Stat(filepath.Join(libDir(dir), "stats.json")); err != nil {
+		t.Fatalf("stats.json after a sync: %v", err)
+	}
+	if habit == nil {
+		t.Fatal("no habit snapshot loaded after a sync")
+	}
 	art := articles[0]
 	if len(art.Paras) == 0 || art.Title == "" {
 		t.Fatalf("empty article: %+v", art)
