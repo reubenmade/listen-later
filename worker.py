@@ -165,6 +165,9 @@ class DownloadWorker:
                 # Clean up expired videos
                 self.cleanup_expired_videos()
 
+                # The reading system's clock: the morning brief, and expiring documents
+                self.reading_chores()
+
                 time.sleep(Config.WORKER_INTERVAL)
             except KeyboardInterrupt:
                 logger.info("Worker stopped by user")
@@ -172,6 +175,30 @@ class DownloadWorker:
             except Exception as e:
                 logger.error(f"Worker error: {e}", exc_info=True)
                 time.sleep(Config.WORKER_INTERVAL)
+
+    CHORES_EVERY = 300  # seconds
+
+    def reading_chores(self):
+        """Every few minutes while idle: make yesterday's reading brief once
+        it is due (pkm.brief), and archive agent-sent documents whose expiry
+        has passed (otherwise that waits for a device sync). Never raises."""
+        now = time.time()
+        if now - getattr(self, '_chores_at', 0) < self.CHORES_EVERY:
+            return
+        self._chores_at = now
+        try:
+            import pkm
+            import pkm.brief
+            import pkm.documents
+            if not getattr(self, '_pkm_ready', False):
+                pkm.init(self.db)
+                self._pkm_ready = True
+            res = pkm.brief.run_due()
+            if res:
+                logger.info(f"Reading brief: {res}")
+            pkm.documents.expire_due()
+        except Exception as e:
+            logger.error(f"Reading chores failed: {e}", exc_info=True)
 
     def process_item(self, item: Dict[str, Any]):
         """Process a single download item"""
@@ -679,4 +706,11 @@ def cleanup_old_files(db: Database, days: int):
 
 if __name__ == '__main__':
     worker = DownloadWorker()
+    # The builder's runner (Claude Code briefs, see docs/BUILDER.md) lives
+    # in this container: one process, so one brief at a time.
+    try:
+        import builder_runner
+        builder_runner.start(worker.db)
+    except Exception:
+        logger.exception('builder: runner did not start')
     worker.run()

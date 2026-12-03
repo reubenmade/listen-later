@@ -21,7 +21,9 @@ expiry for good and emits `document.kept`. Engagement is any one of:
     * an annotation of the owner's on it (highlight, note, ink, reply)
     * an explicit keep (the device's existing "keep" event)
     * finished, or progress >= ENGAGED_PCT, or >= ENGAGED_SECONDS of reading
-      in recorded sessions — a brief open alone does not count
+      in recorded sessions — a brief open alone does not count. The curator's
+      daily reading brief (pkm.brief) is the exception: only an annotation or
+      a keep counts, since reading it is its whole purpose.
 """
 
 import logging
@@ -186,6 +188,10 @@ def engaged(cur, article_id):
         return 'annotated'
     if f['kept_by_owner']:
         return 'kept'
+    from . import brief
+    r = cur.execute('SELECT meta FROM articles WHERE id = ?', (article_id,)).fetchone()
+    if r and brief.is_brief(r['meta']):
+        return None         # a daily brief is meant to be read and let go: only writing on it keeps it
     if f['finished']:
         return 'finished'
     if f['progress'] >= ENGAGED_PCT:

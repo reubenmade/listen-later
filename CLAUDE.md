@@ -67,6 +67,29 @@ feature spec).
 - Kobo builds reach the device with `kobo/dev/dev run|publish listenlater`.
   `kobo/dev/.state/` (ssh key, device token, the update signing key) is
   git-ignored and must never be committed.
+- **Without the Mac**: a push to `main` that touches `kobo/app/`, `kobo/kit/`
+  or `kobo/dev/publish/` runs `.github/workflows/kobo-build.yml`: sim tests,
+  the ARM build, and a signed publish the Kobo offers at its next sync. Run it
+  by hand (Actions → "Build and publish the Kobo app" → Run workflow, or
+  `gh api -X POST repos/reubenmade/listen-later/actions/workflows/kobo-build.yml/dispatches -f ref=main`)
+  to republish. It publishes only once `kobo/dev/dev ci-secrets` has put the
+  signing key, device token and server into the repo's Actions settings;
+  until then it builds and leaves the binary as a run artifact. A commit that
+  changes the device contract on both sides can reach the Kobo a few minutes
+  before the server image does.
+
+## The builder: Claude Code inside the server
+
+`builder.py` (threads + API + `/builder` page) and `builder_runner.py` (a
+thread in the worker container) let Reuben brief Claude Code from the Kobo's
+control centre ("Claude" tile, `kobo/app/builder.go`) or the web. The runner
+works on a clone in `/app/data/builder/repo` as the unprivileged `builder`
+user, gates on `pytest tests` (+ the Kobo Go tests when `kobo/app|kit`
+changed; only failures `main` does not already have count), then commits and
+pushes to `main`. Setup (`CLAUDE_CODE_OAUTH_TOKEN`, `BUILDER_GITHUB_TOKEN` in
+`.env`), the security model and settings: `docs/BUILDER.md`. If you are
+running *as* the builder, your rules arrive in the system prompt: do not
+commit or push yourself.
 
 ## Common Issues
 
@@ -222,10 +245,12 @@ Optional:
 - `CLEANUP_DAYS` - Days before files are deleted (default: 30)
 - `PDF_DIR` - Where source PDFs are retained for agent rework (default: `pdfs`)
 - `PDF_QUALITY_THRESHOLD` - Score below which an agent brief is offered (default: 70)
+- `BRIEF_HOUR` - Local hour (owner's zone, `OWNER_TZ`) from which the first device sync makes yesterday's reading brief (default: 5); `BRIEF_FALLBACK_HOUR` - when the worker makes it without a sync (default: 9)
 - `LOG_LEVEL` - Logging verbosity (default: INFO)
 - `CLOUDFLARE_TUNNEL_TOKEN` - For cloudflared service
 - `YTDLP_COOKIES_FILE` - Netscape cookies.txt path, for YouTube bot checks
 - `YTDLP_EXTRACTOR_ARGS` - Passed to yt-dlp `--extractor-args` (first attempt)
+- `CLAUDE_CODE_OAUTH_TOKEN`, `BUILDER_GITHUB_TOKEN` - The builder (docs/BUILDER.md)
 - `YTDLP_FALLBACK_EXTRACTOR_ARGS` - Client for the retry after a 403 (default: `youtube:player_client=tv`)
 
 ## Deployment

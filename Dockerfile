@@ -10,6 +10,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg \
     calibre \
     poppler-utils \
+    git \
+    curl \
     libxml2-dev \
     libxslt1-dev \
     gcc \
@@ -21,7 +23,11 @@ WORKDIR /app
 # Copy requirements first for better caching
 COPY requirements.txt .
 RUN pip install --no-cache-dir --upgrade pip \
-    && pip install --no-cache-dir -r requirements.txt
+    && pip install --no-cache-dir -r requirements.txt pytest
+
+# The builder (builder_runner.py, docs/BUILDER.md) runs Claude Code as this
+# unprivileged user, which cannot read the database or retained PDFs.
+RUN useradd --create-home --shell /bin/bash builder
 
 # yt-dlp moves fast — YouTube breaks extraction every few weeks, so the image
 # must not ship whatever version happened to be current when the layer above was
@@ -32,6 +38,12 @@ ARG CACHE_BUST=0
 RUN echo "cache bust: ${CACHE_BUST}" \
     && pip install --no-cache-dir --upgrade yt-dlp \
     && yt-dlp --version
+# Claude Code, current with every build like yt-dlp, in the builder's home
+# (~/.local/bin/claude). A failed download must not block a server deploy:
+# the builder then reports "not installed" and everything else ships.
+RUN su builder -c 'curl -fsSL https://claude.ai/install.sh | bash' \
+    && /home/builder/.local/bin/claude --version \
+    || echo "WARNING: Claude Code did not install; the builder will be off"
 
 # Copy application code
 COPY . .

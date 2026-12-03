@@ -1,0 +1,91 @@
+name: Build and publish the Kobo app
+
+# The e-reader app (kobo/app, on kobo/kit) built for the device and published
+# as a signed over-the-air update, so a deploy no longer needs the Mac. The
+# Kobo pulls it at its next sync and offers "install" (kobo/app/update.go);
+# it installs nothing that is not signed with the key it was built to trust.
+#
+# Publishing needs three things `kobo/dev/dev ci-secrets` sets from the Mac's
+# kobo/dev/.state: secrets KOBO_UPDATE_KEY (the signing seed, hex) and
+# KOBO_TOKEN (the device token), variable KOBO_SERVER. Without them the job
+# still tests and builds, and leaves the binary as a run artifact.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'kobo/app/**'
+      - 'kobo/kit/**'
+      - 'kobo/dev/publish/**'
+      - '.github/workflows/kobo-build.yml'
+  workflow_dispatch:
+    inputs:
+      notes:
+        description: 'Release notes shown on the device (default: the commit subject)'
+        required: false
+      publish:
+        description: 'Publish to the device (off = build only)'
+        type: boolean
+        default: true
+
+# One publish at a time, newest wins: the device takes the highest seq anyway.
+concurrency:
+  group: kobo-publish
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: kobo/app/go.mod
+          cache-dependency-path: |
+            kobo/app/go.sum
+            kobo/dev/go.sum
+
+      - name: Test (simulator)
+        working-directory: kobo/app
+        run: go test -tags sim .
+
+      - name: Build for the device (ARMv7, static)
+        id: build
+        working-directory: kobo/app
+        run: |
+          BUILD_ID="$(git rev-parse --short HEAD)"
+          GOOS=linux GOARCH=arm GOARM=7 CGO_ENABLED=0 go build \
+            -ldflags="-s -w -X github.com/reubenmade/kobo-pkm/kit.Build=$BUILD_ID" \
+            -o build/listenlater .
+          echo "build_id=$BUILD_ID" >> "$GITHUB_OUTPUT"
+          ls -l build/listenlater
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: listenlater-${{ steps.build.outputs.build_id }}
+          path: kobo/app/build/listenlater
+          retention-days: 14
+
+      - name: Publish signed update
+        if: github.event_name == 'push' || inputs.publish
+        working-directory: kobo/dev
+        env:
+          KOBO_UPDATE_KEY: ${{ secrets.KOBO_UPDATE_KEY }}
+          KOBO_TOKEN: ${{ secrets.KOBO_TOKEN }}
+          KOBO_SERVER: ${{ vars.KOBO_SERVER }}
+          NOTES_INPUT: ${{ inputs.notes }}
+          BUILD_ID: ${{ steps.build.outputs.build_id }}
+        run: |
+          if [ -z "$KOBO_UPDATE_KEY" ] || [ -z "$KOBO_TOKEN" ] || [ -z "$KOBO_SERVER" ]; then
+            echo "::warning::Not published: run kobo/dev/dev ci-secrets on the Mac once to give CI the signing key."
+            exit 0
+          fi
+          # Refuse a key the device would refuse.
+          export KOBO_EXPECT_PUB="$(sed -n 's/^const updatePubKey = "\([0-9a-f]*\)".*/\1/p' ../app/update.go)"
+          [ -n "$KOBO_EXPECT_PUB" ] || { echo "can't read updatePubKey from kobo/app/update.go"; exit 1; }
+          NOTES="${NOTES_INPUT:-$(git log -1 --format=%s)}"
+          go run ./publish send listenlater "$BUILD_ID" ../app/build/listenlater "$NOTES (CI)"

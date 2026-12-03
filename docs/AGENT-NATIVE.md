@@ -162,6 +162,9 @@ annotations}`.
   * finished; **or progress ≥ 25 %; or ≥ 300 s of active reading** in
     recorded `session` events. A brief open alone does not count
     (`ENGAGED_PCT`, `ENGAGED_SECONDS` in `pkm/documents.py`).
+  The curator's daily reading brief (`pkm/brief.py`, `meta.kind =
+  "daily-brief"`) is the exception: reading it does not keep it, only an
+  annotation or a keep does (FEATURES.md FEED-10).
 * At expiry it is soft-archived (`archived = 1`, `expired_at`), keeping its
   annotations and progress, with a `document.expired` event and an audit
   entry attributed to the sender. It expires once only; the owner restores it

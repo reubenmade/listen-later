@@ -239,8 +239,8 @@ and at the right the Bluetooth and Wi-Fi icons (struck through when off), the
 battery percentage ("+" in front while charging) and a battery icon; while
 Wi-Fi is kept on, the words "wifi kept on". A tap on the bar (or up to 30
 pixels below it) opens the **control centre**: tiles "Rotate", "Auto", "Wi-Fi",
-"Bluetooth", "Sleep", "Note" (the scratchpad, DEV-10), "Kobo" (switch to the
-stock Kobo software); sliders
+"Bluetooth", "Sleep", "Note" (the scratchpad, DEV-10), "Claude" (briefing
+Claude Code, DEV-13), "Kobo" (switch to the stock Kobo software); sliders
 "Brightness" and "Warmth"; battery detail, with a line for the pen (when the
 screen last sensed it, "charge not readable", and the raw undecoded pen
 signals — the pen's low-battery warning is not decoded, so the line never
@@ -556,7 +556,9 @@ agent); failing that, the agent id with its first letter capitalised. "user"
 or an empty id is "You".
 
 **Data.** `added_by`, `added_note`, `expires_at` (RFC 3339). Keep writes an
-`event` of type `keep`.
+`event` of type `keep`. Reading a document a quarter through, or for five
+minutes, also keeps it, except the daily reading brief (FEED-10), which only
+an annotation or a keep does.
 
 **Applies to.** Every client.
 
@@ -1875,6 +1877,57 @@ day, done, today, minutes}], done_days, streak, pct?}`; `log`, `done_days`,
 
 **Screens.** `home-feed-habit.png`.
 
+### FEED-10 The daily reading brief (added 2026-12-03)
+
+**Behaviour.** Each morning the curator makes a document out of the day
+before. It is made at the first sync from 05:00 in the owner's time zone
+(that sync's pushes carry last night's sittings, which the Kobo only sends
+on waking), or by the server alone from 09:00 when nothing has synced; the
+model takes about a minute, so the brief arrives with the sync after that.
+It holds a line of totals ("45 min
+of reading, 3 sittings, 2 documents, 6 passages marked"), a one-sentence
+headline, then "Themes" (two to four, each a short paragraph across
+documents), "Worth keeping" (three to five claims), "Questions to sit
+with", "Next" (one or two suggestions, each "Read: <title>", "Revisit:
+<title>" with the earlier highlight quoted, "Look into: <what>" or "Think
+about: <what>", then a sentence on why; a document or highlight named here
+is always one in the library), "Connections" to earlier threads (when there
+are any), "What you
+read" (each document with its minutes, pages, how far through or
+"finished", and the rating left on its last page, END-01), "What you
+highlighted" (per document: each passage as a quote with the owner's typed
+note, the handwriting in a note as the vision model read it, and margin ink
+as "In the margin: <transcript>"), and "What you wrote on the last brief".
+Its title is "Reading brief: <Weekday> <d> <Month>", it is sent by the
+curator with the note "Yesterday's reading, gathered. Write on it to keep
+it.", and a `document` card titled "Yesterday's reading" (FEED-06, key
+`reading-brief`, priority 70) points to it, its reason the headline and
+"<minutes>, <n> highlights, <n> themes", and "Next: <first suggestion>"
+when it fits in the reason's 200 characters. Each morning's card replaces the
+last; the card leaves Today when the brief expires.
+
+The brief expires at midnight at the end of the day after it was made (two
+days on the reading list), as any agent-sent document does (LIST-14), with
+one difference: reading it, even to the end, does not keep it. A highlight,
+a note or ink on it, or "Keep this" does. What the owner writes on one
+brief is carried into the next. Nothing is made for a day with under a
+minute of reading and no annotations. Without a model the brief still
+comes, with the facts and without the themes.
+
+Clients draw it with what they already have: it is an ordinary document
+and an ordinary `document` card. The brief is left out of the curator's
+own reading suggestions, threads and drop proposals.
+
+**Data.** Server-made (`pkm/brief.py`; made by the worker, and at a sync
+as a backstop). The document's `meta` is `{"kind": "daily-brief", "day":
+"YYYY-MM-DD"}`; `added_by` is `curator`. `GET /api/kobo/brief` lists the
+briefs made; `POST /api/kobo/brief/run?day=YYYY-MM-DD[&force=1]` makes one
+now (device auth).
+
+**Applies to.** Every client (nothing client-side to build).
+
+**Web today.** *Has* (through FEED-06 and LIST-14).
+
 ### STAT-01 The reading band on Today (added 2026-12-03)
 
 **Behaviour.** The first Today page carries a band between the date's rule and
@@ -2331,6 +2384,30 @@ left out. Each is **e-ink only**; *Web today* is *N/A* for all of them.
   "install build <id>" on the build line; a tap restarts into it in under a
   second, and it is also picked up by any other restart. A build that dies
   within 5 seconds of being swapped in is rolled back by the supervisor.
+- **DEV-13 Briefing Claude Code** (added 2026-12-03): the control centre's
+  "Claude" tile opens the builder's threads. A thread is one piece of work on
+  listen-later itself: a brief, Claude's replies, and what the server's runner
+  did ("Shipped <sha> to main …", "Not shipped: the tests still fail …",
+  "Undone …"). The list shows each thread's title, "waiting its turn" /
+  "Claude is working" (with its current step) / "Claude replied" / "shipped" /
+  "not shipped" / "undoing" / "undone", the time and the last message; a
+  black square marks one the server is still working on. "new" and, in a
+  thread, "reply" open the note editor titled "Brief Claude" or "Reply ·
+  <title>" with "send" (typed and dictated text only; ink is not sent). A
+  draft survives "done" and a failed send (`builder-draft-<id|new>.json`).
+  In a thread: "stop" while it is queued or running; "undo" (a second tap on
+  "undo: sure?") once it has shipped, which reverts its commits on main;
+  "refresh"; "back". A tap on the top or bottom half of the messages pages
+  back or on. Live, not through sync: opening fetches `GET
+  /api/builder/threads?full=1&limit=12` (raising the radio), and while any
+  thread is queued or running it fetches again every 15 seconds; the answer
+  is kept in `builder.json` so the view opens offline with what was last
+  seen. Sends are `POST /api/builder/threads {"text", "source": "kobo"}`,
+  `POST /api/builder/threads/<id>/messages {"text"}`, `…/stop`, `…/undo`,
+  each answering `{"thread", "status"}`. The web counterpart is the server's
+  `/builder` page, not the reader; how the server runs Claude Code is
+  `docs/BUILDER.md` at the repository root. (`builder-threads.png`,
+  `builder-thread.png`)
 
 ---
 
