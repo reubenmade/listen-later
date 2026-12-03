@@ -209,6 +209,21 @@ func main() {
 			log.Printf("sim: FAIL next on the stats did not go to its second page")
 		}
 		press(prevBtn)
+		for _, k := range []int{1, 3} { // turned on its side: the stats must fit (a crash on 2026-12-03)
+			a.SetTurn(k)
+			fwd, back := nextBtn, prevBtn
+			if k == 3 { // the buttons swap with the device turned the other way
+				fwd, back = back, fwd
+			}
+			d.Snap(fmt.Sprintf("stats-landscape-%d", k))
+			press(fwd)
+			d.Snap(fmt.Sprintf("stats-landscape-%d-p2", k))
+			if pg.top().Kind != LvlStats || pg.top().Idx != 1 {
+				log.Printf("sim: FAIL turned %d, next on the stats did not reach its second page", k)
+			}
+			press(back)
+		}
+		a.SetTurn(0)
 		goal := currentHabit(time.Now()).Goal
 		if len(pg.coverHits) >= 2 {
 			x, y := mid(pg.coverHits[1].R) // the goal's +

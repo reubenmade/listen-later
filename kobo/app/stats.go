@@ -427,6 +427,7 @@ func dashH(c *image.RGBA, x0, x1, y, w int, g uint8) {
 
 // hatch fills r with diagonal lines (a day read, but short of the goal).
 func hatch(c *image.RGBA, r image.Rectangle, g uint8) {
+	r = r.Intersect(c.Bounds()) // writes pixels directly: never past the canvas
 	for y := r.Min.Y; y < r.Max.Y; y++ {
 		for x := r.Min.X; x < r.Max.X; x++ {
 			if (x+y)%10 < 3 {
@@ -587,7 +588,7 @@ func RenderStats(a *App, p *Pager, pg int, r image.Rectangle) []coverHit {
 		y += Small.Line + 14
 	}
 	if pg == 1 {
-		statsLongView(c, v, x0, x1, y, section, &y)
+		statsLongView(c, v, x0, x1, y, r.Dy() < r.Dx(), section, &y)
 		return nil
 	}
 	var hits []coverHit
@@ -687,7 +688,10 @@ func RenderStats(a *App, p *Pager, pg int, r image.Rectangle) []coverHit {
 		}
 	}
 	section("THIS WEEK", right)
-	chart := image.Rect(x0, y, x1, y+400)
+	// the chart takes what the page has left over the totals, the legend
+	// and the link to the long view: 400 upright, less on its side
+	below := 16 + Bold.Line + 18 + 34 + Small.Line + 40
+	chart := image.Rect(x0, y, x1, y+max(160, min(400, r.Max.Y-16-below-y)))
 	weekBars(c, v, chart, true)
 	y = chart.Max.Y + 16
 	DrawStringTop(c, Bold, hm(v.WeekMin), x0, y, 0)
@@ -721,7 +725,7 @@ func RenderStats(a *App, p *Pager, pg int, r image.Rectangle) []coverHit {
 }
 
 // statsLongView is the Stats screen's second page.
-func statsLongView(c *image.RGBA, v habitView, x0, x1, y int, section func(string, string), yp *int) {
+func statsLongView(c *image.RGBA, v habitView, x0, x1, y int, wide bool, section func(string, string), yp *int) {
 	firstSec := true
 	sec := func(t, r string) {
 		if firstSec { // right under the header's rule: no rule of its own
@@ -756,6 +760,9 @@ func statsLongView(c *image.RGBA, v habitView, x0, x1, y int, section func(strin
 	gap := 12
 	cell := (x1 - x0 - 6*gap) / 7
 	ch := 70
+	if wide { // turned on its side: shorter squares, so the bests fit above the footer
+		ch, gap = 52, 8
+	}
 	for k, d := range []string{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"} {
 		DrawStringTop(c, Small, d, x0+k*(cell+gap), y, 110)
 	}
@@ -822,7 +829,8 @@ func statsLongView(c *image.RGBA, v habitView, x0, x1, y int, section func(strin
 	}
 	y += Small.Line + 40
 
-	// ---- personal bests, two to a row
+	// ---- personal bests, three to a row
+	allTimeDone := false
 	sec("PERSONAL BESTS", "")
 	colW := (x1 - x0) / 3
 	k := 0
@@ -868,12 +876,24 @@ func statsLongView(c *image.RGBA, v habitView, x0, x1, y int, section func(strin
 			when = "to " + date(b.Streak.End)
 		}
 		best("Longest streak", plural(v.Best, "day"), when, streakNew)
+		if wide && k%3 != 0 { // on its side there is no room below: all time takes the free cell
+			when := ""
+			if sn.Lifetime.Sessions > 0 {
+				when = fmt.Sprintf("%s  ·  %s", hm(sn.Lifetime.Minutes), plural(sn.Lifetime.Sessions, "sitting"))
+			}
+			best("All time", commas(v.Words)+" words", when, false)
+			allTimeDone = true
+		}
 		y += ((k+2)/3)*rowH + 6
 	} else {
 		y = WrapDrawMax(c, Body, "Your records appear here after your first sittings.", x0, y, x1-x0, 110, 2) + 20
 	}
 
 	// ---- all time, and the next milestone
+	if allTimeDone {
+		*yp = y
+		return
+	}
 	sec("ALL TIME", "")
 	life := commas(v.Words) + " words"
 	w := DrawStringTop(c, statMid, life, x0, y, 0)
