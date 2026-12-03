@@ -807,14 +807,20 @@ func (s *Article) drawFoot(a *App) {
 	c := a.D.Canvas()
 	// away from the text, at a note: the way back, on every page until taken
 	s.retBtn = image.Rectangle{}
-	if a.ReturnPage != nil {
+	lbl := ""
+	if a.ReturnLabel != nil {
+		lbl = a.ReturnLabel() // peeking from a brief: the way back to it
+	}
+	if lbl == "" && a.ReturnPage != nil {
 		if pg := a.ReturnPage(); pg > 0 {
-			lbl := fmt.Sprintf("back to p. %d", pg)
-			w := Measure(Small, lbl) + 44
-			s.retBtn = image.Rect(s.m, a.H-74, s.m+w, a.H-14)
-			FillRect(c, s.retBtn, 0)
-			DrawStringTop(c, Small, lbl, s.retBtn.Min.X+22, s.retBtn.Min.Y+(s.retBtn.Dy()-Small.Line)/2, 255)
+			lbl = fmt.Sprintf("back to p. %d", pg)
 		}
+	}
+	if lbl != "" {
+		w := Measure(Small, lbl) + 44
+		s.retBtn = image.Rect(s.m, a.H-74, s.m+w, a.H-14)
+		FillRect(c, s.retBtn, 0)
+		DrawStringTop(c, Small, lbl, s.retBtn.Min.X+22, s.retBtn.Min.Y+(s.retBtn.Dy()-Small.Line)/2, 255)
 	}
 	n := len(s.pages)
 	mode := footMode
@@ -1632,6 +1638,12 @@ func (s *Article) Touch(a *App, t Touch) {
 			}
 			if n, ok := s.agentNoteAt(w.Idx); ok { // a passage an agent wrote about
 				showAgentNote(a, n)
+				return
+			}
+			// a passage quoted from another document (a brief's highlights):
+			// to that place, to look, not to read on
+			if l, ok := s.def.Links[w.Para]; ok && a.OnPeek != nil {
+				a.OnPeek(l)
 				return
 			}
 		}

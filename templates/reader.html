@@ -278,6 +278,8 @@ svg.ink path { fill: none; stroke: currentColor; stroke-linecap: round; stroke-l
 .flow .li { position: relative; padding-left: 1.2em; }
 .flow .li::before { content: "•"; position: absolute; left: .2em; color: var(--ink3); }
 .flow blockquote { padding-left: .9em; border-left: 3px solid var(--line); color: var(--ink2); }
+.flow .peeklink { cursor: pointer; }
+.flow .peeklink::after { content: '\00a0›'; color: var(--ink2); }   /* FEED-10: a tap opens it in its own document */
 .flow figure { break-inside: avoid; text-align: center; }
 .flow figure img { display: block; margin: 0 auto; max-width: 100%; height: auto; max-height: var(--imgh, 70vh); object-fit: contain; border-radius: 4px; }
 .flow figcaption { font: 13px/1.35 var(--ui); color: var(--ink3); margin-top: 6px; -webkit-user-select: none; user-select: none; }
@@ -1267,6 +1269,7 @@ function blockEl(i) {
   const e = b.t === 'h' ? h('h' + clamp((b.level || 2) + 1, 2, 4)) : sub ? h('h' + clamp((R.doc.blocks[i - 1].level || 2) + 2, 2, 4), { class: 'subh' })
     : b.t === 'li' ? h('div', { class: 'li' }) : b.t === 'quote' ? h('blockquote') : h('p');
   e.dataset.b = i; fillBlock(e, i);
+  if (b.link && b.link.article) e.classList.add('peeklink');   // FEED-10: a quoted passage, a tap away from its place
   const sh = R.doc.shifts && R.doc.shifts[i];
   if (sh && (sh.left || sh.right)) {
     // a tab stop is 84 of the Kobo's 1152-pixel column; never narrower than its 520 px
@@ -1833,7 +1836,7 @@ function atEnd() {
   return R.secTo === lastSec && stage.scrollHeight - stage.scrollTop - stage.clientHeight < 32;
 }
 function reachedEnd(explicit, quiet) {
-  if (R.ret) { updateWhere(); return; }      // READ-15: nothing at the back finishes the document
+  if (R.ret || R.peek) { updateWhere(); return; }   // nothing at the back, or in a peek, finishes the document      // READ-15: nothing at the back finishes the document
   if (!R.finished) { R.finished = true; R.dirty = true; sendProgressSoon(0); }
   // READ-11: every arrival on the last page sends a finish event (the one-screen timer only once)
   if (!quiet || !R.finishSent) { R.finishSent = true; outbox.add({ op: 'event', data: { type: 'finish', article: R.id, ts: iso(), data: { pages: estPages() || 1 } } }); outbox.flush(); }
@@ -1844,6 +1847,7 @@ function reachedEnd(explicit, quiet) {
 function moved(user, jumped) {
   if (R.checking) user = false;        // CONFLICT-05: not until we know the server's position
   if (awayFromText()) user = false;    // READ-15: at the notes, the reading position stays in the text
+  if (R.peek) user = false;            // FEED-10: a peek never moves the position
   if (sess) sessMoved();
   if (user) { R.dirty = true; sendProgressSoon(3000); }
   // arriving on the last page by reading finishes the document (pushed at once);
@@ -1875,6 +1879,9 @@ stage.addEventListener('click', e => {
   if (R.doc.refAt.size && noteTap(e)) return;
   const an = e.target.closest && e.target.closest('[data-an]');
   if (an) { openAgentNote(an.dataset.an); return; }
+  // FEED-10: a passage a brief quotes opens at its place in its own document
+  const lk = e.target.closest && e.target.closest('.peeklink');
+  if (lk && peekAt(R.doc.blocks[+lk.dataset.b].link)) return;
   noteActivity();
   if (!paged()) { setChrome($('rbar').classList.contains('off')); return; }
   const r = stage.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, edge = r.width >= 700 ? 0.22 : 0.3;
@@ -1927,6 +1934,28 @@ function showFootnote(ref, y) {
   box.append(body);
   openSheet(box);
 }
+/* ═══ FEED-10 peeking from a brief ════════════════════════════════════
+   A passage quoted in a daily brief opens at its place in its own document,
+   to look at it (the handwriting, the page around it) and come back. A peek
+   records nothing: no open event, no position, no session, no finish, no
+   page after the last page. "back to the brief" sits in the footer and heads
+   the menu; the browser's Back does the same. The brief reopens where it was
+   left. */
+let PEEK = null;                      // {id, block, word, back: {id, block}} for the next openReader
+function peekAt(link) {
+  if (!link || !link.article || !R) return false;
+  if (!DOCS.some(x => x.id === link.article)) { toast("That document isn't in your library any more."); return true; }
+  PEEK = { id: link.article, block: link.block | 0, word: Number.isInteger(link.word) ? link.word : null,
+           back: { id: R.id, block: R.block } };
+  go('#/read/' + encodeURIComponent(link.article));
+  return true;
+}
+function peekBack() {
+  if (!R || !R.peek) return;
+  const back = R.peek;
+  OPEN_AT = { id: back.id, block: back.block };
+  if (depth() > 0) history.back(); else { history.replaceState({ depth: 0 }, '', '#/read/' + encodeURIComponent(back.id)); route(); }
+}
 const RET_KEY = 'rw.return';
 function goToNote(block) {
   closeSheets();
@@ -1959,6 +1988,7 @@ function awayFromText() {
   return true;
 }
 function goBack() {
+  if (R && R.peek) { closeSheets(); peekBack(); return; }
   const r = R && R.ret; if (!r) return;
   clearReturn(); closeSheets(); endSession();
   R.block = clamp(r.block, 0, R.doc.blocks.length - 1);
@@ -2051,7 +2081,7 @@ function buildReflect(box) {
   box.onclick = e => e.stopPropagation();               // its taps are its own, never page turns
 }
 function showReflect() {
-  if (!R || R.ret) return false;
+  if (!R || R.ret || R.peek) return false;
   if (!paged()) {                                        // scroll mode: at the foot of the text
     const end = flow.querySelector(':scope > .end'); if (!end) return false;
     let box = flow.querySelector(':scope > .reflect'); if (!box) { box = h('div', { class: 'reflect inline' }); end.after(box); }
@@ -2140,11 +2170,16 @@ async function openReader(id) {
   if (seq !== openSeq || !$('vReader').classList.contains('on')) return;     // navigated away meanwhile
   const doc = buildDoc(meta, ann.annotations), pr = meta.progress || {};
   // FEED-06: a card can name the block to open at, instead of the reading position
-  const at = OPEN_AT && OPEN_AT.id === id ? OPEN_AT.block : null; OPEN_AT = null;
+  const peek = PEEK && PEEK.id === id ? PEEK : null; PEEK = null;
+  const at = peek ? peek.block : OPEN_AT && OPEN_AT.id === id ? OPEN_AT.block : null; OPEN_AT = null;
   // READ-01 / CONFLICT-06: a finished document opens at its start, as on the Kobo
   const start = at != null ? at : pr.finished ? 0 : pr.block || 0;
   R = { id, doc, meta: Object.assign({}, meta, DOCS.find(x => x.id === id) || {}), block: clamp(start, 0, Math.max(0, doc.blocks.length - 1)), word: 0,
-        finished: !!pr.finished, dirty: false, opened: Date.now(), known: pr.ts || '' };
+        finished: !!pr.finished, dirty: false, opened: Date.now(), known: pr.ts || '', peek: peek ? peek.back : null };
+  if (peek && peek.word != null && doc.blocks.length) {         // the highlight's own first word, if it is in that block
+    const w = peek.word - doc.cum[R.block];
+    if (w > 0 && w < doc.tokens(R.block).length) R.word = w;
+  }
   // a word offset from another client is honoured if it is inside the block
   if (at == null && !pr.finished && pr.word > 0 && doc.blocks.length && pr.word < doc.tokens(R.block).length) R.word = pr.word;
   // READ-15: away at the notes when the page was left; reopen there, with the way back
@@ -2158,6 +2193,7 @@ async function openReader(id) {
   document.title = doc.title;
   mount();
   if (R.ret) { awayFromText(); updateWhere(); }
+  if (R.peek) { updateWhere(); return; }                         // FEED-10: looking, not reading
   if (paperOpens(R.meta)) { openPaper(false); noteActivity(); return; }        // READ-16: it opens as it was last read
   // the open event carries the page count: exact once measured (at most 6 s), else the estimate
   const r = R, sendOpen = () => { if (r.openSent) return; r.openSent = true; outbox.add({ op: 'event', data: { type: 'open', article: id, ts: openTs, data: { pages: estPages() } } }); outbox.flush(); };
@@ -2276,7 +2312,7 @@ let progT = 0;
 function sendProgressSoon(ms) { clearTimeout(progT); progT = setTimeout(() => sendProgress(false), ms); }
 function sendProgress(leaving) {
   clearTimeout(progT);
-  if (!R || !R.dirty || !R.doc.total || R.ret) return;
+  if (!R || !R.dirty || !R.doc.total || R.ret || R.peek) return;
   R.dirty = false;
   const d = R.doc, end = atEnd();
   // pct = fraction of words before the current block
@@ -2336,7 +2372,7 @@ function sessTally(s) {
   return { words, from: s.doc.blockOfWord(r[0][0]), to: s.doc.blockOfWord(end - 1) };
 }
 function noteActivity() {
-  if (!R || !R.doc.total || R.paper) return;
+  if (!R || !R.doc.total || R.paper || R.peek) return;   // a peek is not a sitting
   const now = Date.now();
   if (!sess) { sess = { doc: R.doc, start: new Date(), day: localDay(), active: 0, last: now, tick: now, read: [] }; sessScreen(); }
   else accrue();
@@ -2383,7 +2419,7 @@ async function onShow() {
     const v = SP;
     spServer().then(got => { if (SP === v && got.at !== v.base && JSON.stringify(spBlocks(v)) === v.sent) drawScratch(v.pg, v.box, got); }).catch(() => {});
   }
-  if (!R) { loadLibrary(); return; }
+  if (!R || R.peek) { loadLibrary(); return; }      // a peek does not follow the document's position
   const r = R;
   r.checking = true;
   const give = setTimeout(() => { r.checking = false; }, 6000);    // offline: do not hold the reader hostage
@@ -3391,8 +3427,9 @@ function drawFoot(frac) {
   if (nx && d.total) tick.style.left = (nx.word / d.total * 100).toFixed(2) + '%';
   $('rPos').textContent = footLabel(footMode());
   const back = $('rBackRef');                 // READ-15: the way back, on every page until taken
-  back.hidden = !R.ret;
-  if (R.ret) back.textContent = retLabel(false);
+  back.hidden = !R.ret && !R.peek;
+  if (R.peek) back.textContent = 'back to the brief';
+  else if (R.ret) back.textContent = retLabel(false);
   line.setAttribute('aria-label', chaptersOf(d).length ? (d.kind === 'book' ? 'Chapters' : 'Sections') : 'Progress');
 }
 $('rPos').addEventListener('click', e => { e.stopPropagation(); if (R) cycleFoot(); });
@@ -3503,7 +3540,8 @@ function openMenu() {
   if (!R) return;
   const box = $('sheetMenu'), d = docEntry(); box.textContent = '';
   sheetHead(box, R.doc.title);
-  if (R.ret) box.append(menuRow(retLabel(true), 'where you left the text for the notes', goBack));
+  if (R.peek) box.append(menuRow('Back to the brief', 'you are looking, not reading: nothing here moves your place', goBack));
+  else if (R.ret) box.append(menuRow(retLabel(true), 'where you left the text for the notes', goBack));
   box.append(menuRow('Back to the queue', '', () => { closeSheets(); goUp(); }));
   box.append(menuRow('Reading layout', 'font · size · spacing · margins', () => { closeSheets(); $('btnAa').click(); }));
   if (R.doc.toc.length) box.append(menuRow('Contents', plural(R.doc.toc.length, 'section'), () => { closeSheets(); $('btnToc').click(); }));

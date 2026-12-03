@@ -182,6 +182,7 @@ def migrate(db):
         cur.execute(ink.TABLE)
         from . import brief
         cur.execute(brief.TABLE)
+        cur.execute(brief.LINKS_TABLE)
         for table, col in COLUMNS:
             try:
                 cur.execute(f'ALTER TABLE {table} ADD COLUMN {col}')

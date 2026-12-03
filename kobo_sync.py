@@ -719,6 +719,15 @@ def article(article_id):
                 blocks[bi] = dict(blocks[bi], refs=sorted(mine))
     except Exception:
         logger.exception('kobo: footnote pairing failed for %s', article_id)
+    # A passage quoted in a daily brief carries where it sits in its own
+    # document (FEATURES.md FEED-10): block.link = {article, block, word?, end?}.
+    try:
+        from pkm import brief
+        for bi, link in brief.links_of(article_id).items():
+            if 0 <= bi < len(blocks):
+                blocks[bi] = dict(blocks[bi], link=link)
+    except Exception:
+        logger.exception('kobo: brief links failed for %s', article_id)
     meta['blocks'] = blocks
     prog = _progress_map().get(article_id)
     if prog:

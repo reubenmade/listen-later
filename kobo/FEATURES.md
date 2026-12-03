@@ -1898,6 +1898,24 @@ read" (each document with its minutes, pages, how far through or
 highlighted" (per document: each passage as a quote with the owner's typed
 note, the handwriting in a note as the vision model read it, and margin ink
 as "In the margin: <transcript>"), and "What you wrote on the last brief".
+
+**Peeking at a quoted passage.** Every passage the brief quotes (a
+highlight, ink, or an earlier highlight under "Next") is a way to its place
+in its own document: a tap opens that document at the page holding it, to
+look (at the handwriting, the page around it) and come back. A peek records
+nothing: no open event, no reading position, no session, no finish, no page
+after the last page, and the document's own remembered page is untouched,
+so opening it normally later starts where the reading is. While peeking, a
+black "back to the brief" button sits at the left of the footer on every
+page (as READ-15's "back to p. N"), the document menu's first item is "Back
+to the brief", and holding a page button (going up) does the same; each
+lands on the brief's page that was left, and a new sitting in the brief
+starts there. The sitting in the brief ends when the peek begins. A
+highlight, note or ink made while peeking is kept as usual. A document not
+on the device: "That document isn't on this device yet — sync first". The
+brief says so under "What you highlighted": "Tap a quoted passage to see it
+in its own book; nothing you do there counts as reading or moves your
+place." On the web the linked quotes end in "›".
 Its title is "Reading brief: <Weekday> <d> <Month>", it is sent by the
 curator with the note "Yesterday's reading, gathered. Write on it to keep
 it.", and a `document` card titled "Yesterday's reading" (FEED-06, key
@@ -1922,11 +1940,16 @@ own reading suggestions, threads and drop proposals.
 as a backstop). The document's `meta` is `{"kind": "daily-brief", "day":
 "YYYY-MM-DD"}`; `added_by` is `curator`. `GET /api/kobo/brief` lists the
 briefs made; `POST /api/kobo/brief/run?day=YYYY-MM-DD[&force=1]` makes one
-now (device auth).
+now (device auth). On the brief's download (`GET /api/kobo/articles/<id>`) a
+quoted block carries `link: {article, block, word?, end?, annotation?}`
+(block and global word numbers in the target; stored server-side in
+`doc_links`). Clients that ignore it lose nothing.
 
-**Applies to.** Every client (nothing client-side to build).
+**Applies to.** Every client. The peek is built on both (`kobo/app/pager.go`
+`peek`, `templates/reader.html` `peekAt`).
 
-**Web today.** *Has* (through FEED-06 and LIST-14).
+**Web today.** *Has* (2026-12-03): the brief through FEED-06 and LIST-14, and
+the peek, where the browser's Back also returns to the brief.
 
 ### STAT-01 The reading band on Today (added 2026-12-03)
 

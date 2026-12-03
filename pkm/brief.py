@@ -52,6 +52,12 @@ MIN_SECONDS = 60          # a day with less reading than this, and no annotation
 CARD_KEY = 'reading-brief'
 META_KIND = 'daily-brief'
 
+# A passage quoted in a brief, linked to its place in its own document
+# (FEATURES.md FEED-10): served on the brief's blocks as `link`.
+LINKS_TABLE = '''CREATE TABLE IF NOT EXISTS doc_links (
+    article_id TEXT, block INTEGER, target TEXT, target_block INTEGER, word_lo INTEGER, word_hi INTEGER,
+    annotation_id TEXT, PRIMARY KEY (article_id, block))'''
+
 TABLE = '''CREATE TABLE IF NOT EXISTS daily_briefs (
     day TEXT PRIMARY KEY, status TEXT, article_id TEXT, attempts INTEGER DEFAULT 0,
     started_at TEXT, finished_at TEXT, error TEXT, model TEXT, stats TEXT)'''
@@ -270,6 +276,17 @@ def _clip(s, n):
     return s if len(s) <= n else s[:n - 1].rsplit(' ', 1)[0] + '…'
 
 
+def _target(a):
+    """Where an annotation sits in its document, for a link from the brief:
+    {article, block, start?, end?, annotation}, or None."""
+    if not a.get('article') or a.get('block') is None:
+        return None
+    t = {'article': a['article'], 'block': int(a['block']), 'annotation': a.get('id')}
+    if a.get('start') is not None and a.get('end') is not None:
+        t['start'], t['end'] = int(a['start']), int(a['end'])
+    return t
+
+
 def _mark(a):
     """One annotation as {kind, text, note, ink, context}; None when there is nothing to show."""
     ctx = a.get('context') or {}
@@ -278,7 +295,7 @@ def _mark(a):
         if not rd and a.get('kind') == 'ponder':
             return None
         passage = ctx.get('passage') or ''
-        return {'kind': 'ink', 'id': a['id'], 'text': _clip(passage, 400), 'note': None,
+        return {'kind': 'ink', 'id': a['id'], 'text': _clip(passage, 400), 'note': None, 'target': _target(a),
                 'ink': _clip(rd.get('transcript'), 600) or None, 'meaning': _clip(rd.get('meaning'), 400) or None,
                 'status': a.get('reading_status')}
     note = a.get('note')
@@ -286,7 +303,7 @@ def _mark(a):
     hand = _clip(nr.get('transcript'), 600) if nr else None
     if not (a.get('text') or note or hand):
         return None
-    return {'kind': a.get('kind') or 'highlight', 'id': a['id'], 'text': _clip(a.get('text'), 600),
+    return {'kind': a.get('kind') or 'highlight', 'id': a['id'], 'text': _clip(a.get('text'), 600), 'target': _target(a),
             'note': _clip(note, 1200) or None, 'ink': hand or None,
             'meaning': _clip(nr.get('meaning'), 400) if nr else None,
             'heading': ctx.get('heading'),
@@ -349,7 +366,9 @@ def candidates(day, read_ids):
         note = d.get('note')
         note = (note.get('text') if isinstance(note, dict) else note) or ''
         earlier.append({'id': r['id'], 'article_id': r['article_id'], 'title': titles[r['article_id']],
-                        'text': d['text'], 'note': note.strip() if isinstance(note, str) else '', 'day': when})
+                        'text': d['text'], 'note': note.strip() if isinstance(note, str) else '', 'day': when,
+                        'target': _target({'article': r['article_id'], 'block': d.get('para'), 'id': r['id'],
+                                           'start': d.get('start'), 'end': d.get('end')})})
     earlier.sort(key=lambda h: h['day'], reverse=True)
     earlier.sort(key=lambda h: not h['note'])                     # those with a note first, newest first
     return {'docs': docs, 'highlights': earlier[:MAX_EARLIER]}
@@ -372,7 +391,8 @@ def suggestions(facts, out):
         d = n.get('doc') or 0
         if kind == 'revisit' and 1 <= h <= len(cand['highlights']):
             hh = cand['highlights'][h - 1]
-            item.update(title=hh['title'], quote=_clip(hh['text'], 400), article_id=hh['article_id'])
+            item.update(title=hh['title'], quote=_clip(hh['text'], 400), article_id=hh['article_id'],
+                        target=hh.get('target'))
         elif kind in ('read', 'revisit') and 1 <= d <= len(cand['docs']):
             dd = cand['docs'][d - 1]
             item.update(title=dd['title'], article_id=dd['id'])
@@ -486,8 +506,16 @@ def _md_inline(s):
     return str(s or '').replace('\n', ' ').strip()
 
 
-def render(facts, out=None):
-    """-> (title, markdown). `out` is the model's answer, or None."""
+def render(facts, out=None, links=None):
+    """-> (title, markdown). `out` is the model's answer, or None. Each
+    quoted passage is appended to `links` as (its text, its place in its own
+    document or None), in the order the quotes appear."""
+    links = [] if links is None else links
+
+    def quote(text, target):
+        links.append((text, target))
+        return [f'> {text}', '']
+
     d0 = date.fromisoformat(facts['day'])
     title = f'Reading brief: {d0.strftime("%A %-d %B")}'
     md = [f'# {title}', '']
@@ -520,7 +548,7 @@ def render(facts, out=None):
             for n in nxt:
                 md += [f'**{n["label"]}:** {_md_inline(n["title"])}', '']
                 if n.get('quote'):
-                    md += [f'> {_md_inline(n["quote"])}', '']
+                    md += quote(_md_inline(n['quote']), n.get('target'))
                 if n.get('why'):
                     md += [_md_inline(n['why']), '']
         if out.get('connections'):
@@ -545,22 +573,24 @@ def render(facts, out=None):
     md.append('')
 
     if facts['marks']:
-        md += ['## What you highlighted', '']
+        md += ['## What you highlighted', '', 'Tap a quoted passage to see it in its own book; nothing you do there '
+               'counts as reading or moves your place.', '']
         for d in facts['documents']:
             if not d['marks']:
                 continue
             md += [f'### {_md_inline(d["title"])}', '']
             for m in d['marks']:
                 if m['kind'] == 'ink':
+                    md += quote(_md_inline(m['text'])[:300], m.get('target'))
                     if m['ink']:
-                        md += [f'> {_md_inline(m["text"])[:300]}', '', f'In the margin: *{_md_inline(m["ink"])}*', '']
+                        md += [f'In the margin: *{_md_inline(m["ink"])}*', '']
                     elif m['meaning']:
-                        md += [f'> {_md_inline(m["text"])[:300]}', '', f'Pen marks: {_md_inline(m["meaning"])}', '']
+                        md += [f'Pen marks: {_md_inline(m["meaning"])}', '']
                     else:
-                        md += [f'> {_md_inline(m["text"])[:300]}', '', 'Pen marks here (not read yet).', '']
+                        md += ['Pen marks here (not read yet).', '']
                     continue
                 if m['text']:
-                    md += [f'> {_md_inline(m["text"])}', '']
+                    md += quote(_md_inline(m['text']), m.get('target'))
                 if m['note']:
                     md += [f'Your note: {_md_inline(m["note"])}', '']
                 if m['ink']:
@@ -569,7 +599,7 @@ def render(facts, out=None):
         md += ['## What you wrote on the last brief', '']
         for m in facts['brief_notes']:
             if m['text']:
-                md += [f'> {_md_inline(m["text"])}', '']
+                md += quote(_md_inline(m['text']), None)
             for v in (m['note'], m['ink']):
                 if v:
                     md += [_md_inline(v), '']
@@ -649,7 +679,8 @@ def make(day, force=False, now=None, ask=None):
             except Exception as e:
                 err = str(e)[:300]
                 logger.warning(f'brief: model failed for {day}: {e}')
-        title, md = render(facts, out)
+        links = []
+        title, md = render(facts, out, links)
         me = principals.curator()
         me = replace(me, scopes=me.scopes | {'documents:write'})   # the curator sends this one kind of document
         expires = _expiry(day)
@@ -666,6 +697,10 @@ def make(day, force=False, now=None, ask=None):
                             expires_at=expires, note='Yesterday\'s reading, gathered. Write on it to keep it.',
                             meta={'kind': META_KIND, 'day': day})
         aid = doc['id']
+        try:
+            save_links(aid, links)
+        except Exception:
+            logger.exception('brief: links failed')
         reason = _card_reason(facts, out)
         try:
             cards.upsert(me, CARD_KEY, 'document', 'Yesterday\'s reading', body={'article_id': aid, 'reason': reason},
@@ -713,6 +748,44 @@ def run_due(now=None, sync=False):
                                          store.iso((now or store.now_dt()) - EMPTY_RECHECK))):
         return None
     return make(day, now=now)
+
+
+def _words(s):
+    return re.findall(r'\w+', (s or '').lower())
+
+
+def save_links(article_id, links):
+    """Pair the brief's quote blocks, in order, with the targets render()
+    recorded for them ((quote text, target) pairs). A block whose text does not start as the quote did is
+    left unlinked rather than linked to the wrong passage."""
+    from . import documents
+    blocks = documents.blocks_of(article_id)
+    quotes = [(i, b) for i, b in enumerate(blocks) if b.get('t') == 'quote']
+    rows = []
+    for (bi, b), (text, target) in zip(quotes, links):
+        if not target or _words(b.get('text'))[:6] != _words(text)[:6]:
+            continue
+        rows.append((article_id, bi, target['article'], target['block'], target.get('start'), target.get('end'),
+                     target.get('annotation')))
+    with store.tx() as cur:
+        cur.executemany('INSERT OR REPLACE INTO doc_links VALUES (?, ?, ?, ?, ?, ?, ?)', rows)
+    return len(rows)
+
+
+def links_of(article_id):
+    """block index -> {article, block, word?, end?, annotation?} for a
+    document's linked blocks; {} for most documents."""
+    with store.read() as cur:
+        rows = cur.execute('SELECT * FROM doc_links WHERE article_id = ?', (article_id,)).fetchall()
+    out = {}
+    for r in rows:
+        link = {'article': r['target'], 'block': r['target_block']}
+        if r['word_lo'] is not None:
+            link['word'], link['end'] = r['word_lo'], r['word_hi']
+        if r['annotation_id']:
+            link['annotation'] = r['annotation_id']
+        out[r['block']] = link
+    return out
 
 
 def maybe_run_async():

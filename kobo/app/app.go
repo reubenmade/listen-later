@@ -85,12 +85,17 @@ type App struct {
 	OnGotoNote func(block int)
 	ReturnPage func() int
 	OnReturn   func()
-	Touches    chan Touch
-	Keys       chan KeyEvent // physical button press/release events
-	Store      *Store
-	stack      []Screen
-	modal      Modal
-	Quit       bool
+	// OnPeek opens the place a quoted passage comes from, in its own
+	// document, without reading it (FEED-10); ReturnLabel is the footer's
+	// way back while peeking ("" when not), and OnReturn takes it.
+	OnPeek      func(l docLink)
+	ReturnLabel func() string
+	Touches     chan Touch
+	Keys        chan KeyEvent // physical button press/release events
+	Store       *Store
+	stack       []Screen
+	modal       Modal
+	Quit        bool
 	// Async carries results of off-thread work (Wi-Fi toggles) back to the UI
 	// thread; the device loop and the sim drain it.
 	Async chan func()

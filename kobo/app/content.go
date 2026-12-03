@@ -57,6 +57,9 @@ type ArticleDef struct {
 	TOC    []tocEntry
 	// Refs: per paragraph, the note references in it (see libBlock.Refs).
 	Refs map[int][][4]int
+	// Links: per paragraph, the place in another document a quoted passage
+	// comes from (a daily brief's highlights, FEED-10). Tapping it peeks.
+	Links map[int]docLink
 	// Pages: a book's print edition (paper.go). Empty for articles.
 	Pages []printPage
 	// From the server: where it came from and its catalogue entry.
