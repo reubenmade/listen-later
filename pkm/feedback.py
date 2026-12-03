@@ -40,6 +40,25 @@ def recent(limit=100, open_only=False):
         return [dict(r) for r in cur.fetchall()]
 
 
+def since(after=0, limit=200):
+    """Feedback newer than id `after`, oldest first, open and resolved alike --
+    for a reviewer that remembers where it got to. Pass next_since back."""
+    try:
+        after = max(0, int(after or 0))
+        limit = max(1, min(500, int(limit or 200)))
+    except (TypeError, ValueError):
+        raise Invalid('since and limit must be whole numbers')
+    with store.read() as cur:
+        cur.execute('''SELECT f.id, f.agent, p.name AS agent_name, f.via, f.kind, f.tool, f.message, f.detail,
+                              f.created_at, f.resolved_at
+                       FROM agent_feedback f LEFT JOIN agents p ON p.id = f.agent
+                       WHERE f.id > ? ORDER BY f.id LIMIT ?''', (after, limit))
+        items = [dict(r) for r in cur.fetchall()]
+        open_n = cur.execute('SELECT COUNT(*) FROM agent_feedback WHERE resolved_at IS NULL').fetchone()[0]
+    return {'feedback': items, 'next_since': items[-1]['id'] if items else after,
+            'more': len(items) == limit, 'open_total': open_n}
+
+
 def resolve(actor, fid):
     """The owner has dealt with it (or read it): take it off the open list."""
     if not actor.is_owner:
