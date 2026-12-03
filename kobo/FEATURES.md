@@ -1013,10 +1013,12 @@ paragraph in the screen reader and reach the server like any other. Events:
 `paper_pages` with `{"shift"}`. Device-only (`paper.json`): the mode per book,
 the shift, the pace and the running clock.
 
-**Applies to.** Kobo. The web needs nothing for the notes or the position;
-a paper mode there is not planned.
+**Applies to.** Every client. On the web the same mode beside a paper copy
+(a phone or iPad propped by the book): the clock, finding a page by its
+opening words, one paragraph at a time with a margin for Apple Pencil, and the
+page-number check. The web needs nothing new for the notes or the position.
 
-**Web today.** *Not applicable* (the notes and position it already shows).
+**Web today.** *Missing* (§13). It already shows the notes and the position.
 
 **Screens.** `paper-clock.png`, `paper-find.png`, `paper-paragraph.png`,
 `paper-page-numbers.png`.
@@ -2150,6 +2152,7 @@ What the web reader still lacks or does differently, most important first.
 | # | Gap | Features | Server |
 |---|---|---|---|
 | 1 | **Writing ink with Apple Pencil**: on the page, in a note, the eraser, pushing a paragraph's margin. | INK-01 … INK-03, NOTE-03, NOTE-06 | Exposes it (`add-margin`, `delete-margin`, `para-margin` ops; ink blocks in the note) |
+| 13 | **Reading on paper**: the clock that guesses your page at your pace, finding a page by its opening words, then the paragraph; one paragraph at a time with a pen margin; the page-number check; the per-book switch between paper and screen. | READ-16 | Exposes the print pages (`pages` on a book from `GET /api/kobo/articles/<id>`). The mode per book, the page shift and the pace live only on the Kobo (`paper.json`); sharing them between clients needs a small server addition |
 | 2 | **Older Kobo ink** stored in screen coordinates (`stroke` with `page`, or `anchored` with `anchor_word`) is not shown. | INK-01 | Exposes it |
 | 3 | **Exact page numbers**: the web estimates whole-document pages (footer figure, chapter list, agent-note list, the `open` event) because it lays out one section at a time; the contents sheet shows none. | READ-06, READ-08, READ-09, AGENT-03 | Not needed |
 | 4 | *Closed 2026-12-01.* A finger selection is no longer turned into a highlight by itself; a "Highlight" button does it, and the iOS Copy / Look Up menu works. | HL-01 | Not needed |
@@ -2158,6 +2161,7 @@ What the web reader still lacks or does differently, most important first.
 | 7 | *Closed 2026-12-02.* The list's "Oldest" and "Longest" orders. | LIST-12 | Not needed |
 | 10 | **The page after the last page**: rating, the question about the piece, what it connects to. | END-01 | Exposes it (`question` in the sync listing; the `reflect` event) |
 | 11 | **Highlights drawn as marker strokes**, darker where lines overlap. | HL-04 | Not needed |
+| 14 | **Ink with a nib**: strokes drawn at their stored widths, thinner and thicker as the pen moves; ink made on the web stores no `w`. | INK-04 | Not needed (`w` is stored with the stroke) |
 | 12 | **Today's card layout**: one roomier face for every card's text (§8), line breaks in card text kept as paragraphs (FEED-03, FEED-06), the packed layout of FEED-01 (columns, stacking, the "Next:" line) and the compact and half-width weather card (FEED-08). Kobo tier: build only if asked. | FEED-01, FEED-03 … FEED-08 | Not needed |
 | 9 | *Closed 2026-12-02.* **Note references**: raised numbers, the note on a tap, and the way back. | READ-15 | Exposes it (`refs` on blocks) |
 | 8 | *Closed 2026-12-02: the web now has its own card (dictionaryapi.dev and Wikipedia, fetched by the browser), scrolling where the Kobo pages.* **Looking a word up** (dictionary card, Wikipedia, "look up" in a note): the web leaves it to the system's own Look Up on a selection (iOS, macOS), which covers the dictionary and Wikipedia; only the note view's "look up" has no equivalent. Kobo tier: build only if asked. | LOOK-01 … LOOK-03 | Not needed |
