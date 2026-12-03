@@ -48,6 +48,13 @@ RUN su builder -c 'curl -fsSL https://claude.ai/install.sh | bash' \
 # Copy application code
 COPY . .
 
+# Which commit this image is, and when it was made (CI passes both). live.py
+# runs a tree the builder deployed on the server only while it is newer than
+# this; the next image GitHub builds takes over by itself.
+ARG IMAGE_SHA=
+ARG IMAGE_TIME=0
+ENV IMAGE_SHA=${IMAGE_SHA} IMAGE_TIME=${IMAGE_TIME}
+
 # Create audio directory
 RUN mkdir -p /app/audio
 

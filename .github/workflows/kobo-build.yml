@@ -70,8 +70,10 @@ jobs:
           path: kobo/app/build/listenlater
           retention-days: 14
 
+      # The builder publishes its own Kobo changes from the server (the
+      # trailer says so): publishing again would only offer the same build.
       - name: Publish signed update
-        if: github.event_name == 'push' || inputs.publish
+        if: "(github.event_name == 'push' && !contains(github.event.head_commit.message, 'Kobo-published-on-server: yes')) || inputs.publish"
         working-directory: kobo/dev
         env:
           KOBO_UPDATE_KEY: ${{ secrets.KOBO_UPDATE_KEY }}

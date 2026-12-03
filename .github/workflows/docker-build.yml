@@ -23,6 +23,11 @@ env:
 
 jobs:
   build-and-push:
+    # A commit the builder already deployed on the server itself carries this
+    # trailer (builder_runner.py, live.py): no image for it, so the server is
+    # not restarted a second time onto the same code. Its changes reach the
+    # image with the next push from anywhere else, or the weekly rebuild.
+    if: "${{ github.event_name != 'push' || !contains(github.event.head_commit.message, 'Deployed-on-server: yes') }}"
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -55,6 +60,10 @@ jobs:
             type=sha,prefix={{branch}}-
             type=raw,value=latest,enable={{is_default_branch}}
 
+      - name: Commit time
+        id: commit
+        run: echo "time=$(git log -1 --format=%ct)" >> "$GITHUB_OUTPUT"
+
       - name: Build and push Docker image
         id: build
         uses: docker/build-push-action@v5
@@ -64,6 +73,8 @@ jobs:
           push: true
           build-args: |
             CACHE_BUST=${{ github.run_id }}
+            IMAGE_SHA=${{ github.sha }}
+            IMAGE_TIME=${{ steps.commit.outputs.time }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha

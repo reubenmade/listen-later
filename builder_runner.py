@@ -40,6 +40,7 @@ import urllib.request
 from pathlib import Path
 
 import builder
+import live
 
 logger = logging.getLogger('builder')
 
@@ -199,6 +200,12 @@ def harden():
     """Make the builder user's world: its own directories, and none of the server's data."""
     for d in (DIR, CLAUDE_DIR, GOPATH, PATCHES, DIR / 'tmp'):
         d.mkdir(parents=True, exist_ok=True)
+    # what root runs and root's keys: never the builder user's
+    for d, mode in ((Path(live.live_dir()), 0o755), (secrets_dir(), 0o700)):
+        d.mkdir(parents=True, exist_ok=True)
+        if _as_root():
+            os.chown(d, 0, 0)
+            os.chmod(d, mode)
     u = _user()
     if not u:
         return
@@ -593,24 +600,263 @@ def work(thread_id):
             prepare()
             return _finish(thread_id, 'failed', cost_usd=cost, session_id=session)
 
-    sha, err = commit_and_push(thread_id, t['title'], base)
+    # Deploy here rather than wait for GitHub where we can (docs/BUILDER.md,
+    # "Deploying on the server"): the trailers tell the workflows to stand down.
+    here_server = deploy_here() and live.eligible(files) and image_has_what_it_needs()
+    kobo = any(f.startswith(KOBO_PATHS) for f in files)
+    here_kobo = False
+    if kobo and kobo_key(base):
+        builder.add_message(thread_id, 'step', 'Building the Kobo app for the device…')
+        ok_arm, out = kobo_build('pending')
+        here_kobo = ok_arm
+        if not ok_arm:
+            builder.add_message(thread_id, 'step', 'The device build failed here; GitHub will try: ' + _tail(out, 400))
+    trailers = ([SERVER_TRAILER] if here_server else []) + ([KOBO_TRAILER] if here_kobo else [])
+
+    sha, err = commit_and_push(thread_id, t['title'], base, trailers)
     if err:
         patch = save_patch(thread_id, base)
         builder.add_message(thread_id, 'runner', 'Not shipped: %s The change is kept at %s.' % (err, patch))
         prepare()
         return _finish(thread_id, 'failed', cost_usd=cost, session_id=session)
+    commits = (builder.get_thread(thread_id, messages=False)['commits'] or []) + [sha]
+    builder.add_message(thread_id, 'step', 'Pushed %s to %s.' % (sha[:7], BRANCH))
+
     where = []
-    if any(not f.startswith('kobo/') for f in files):
-        where.append('the server rebuilds and restarts in a few minutes')
-    if any(f.startswith(('kobo/app/', 'kobo/kit/', 'kobo/dev/publish/')) for f in files):
-        where.append('the Kobo build publishes a device update')
+    if here_server:
+        ok_live, note = deploy_live(thread_id, sha)
+        if not ok_live:
+            builder.add_message(thread_id, 'runner', note)
+            reverted = revert_on_main(thread_id, [sha], 'it did not come up on the server')
+            if reverted:
+                commits = commits[:-1]   # nothing of this run is left on main to undo
+            return _finish(thread_id, 'failed', commits=commits, cost_usd=cost, session_id=session)
+        where.append(note)
+    elif any(not f.startswith('kobo/') for f in files):
+        where.append('the server image rebuilds on GitHub and the server restarts on it in a few minutes')
+    if here_kobo:
+        where.append(kobo_publish(sha, t['title']))
+    elif kobo:
+        where.append('the Kobo build on GitHub publishes a device update')
     builder.add_message(thread_id, 'runner', 'Shipped %s to %s (%s). %s.' % (
         sha[:7], BRANCH, report, '; '.join(where).capitalize() or 'Nothing deploys from it'))
-    commits = (builder.get_thread(thread_id, messages=False)['commits'] or []) + [sha]
     _finish(thread_id, 'shipped', commits=commits, cost_usd=cost, session_id=session)
 
 
-def commit_and_push(thread_id, title, base):
+# ------------------------------------------------------------------ deploying on the server
+
+SERVER_TRAILER = 'Deployed-on-server: yes'
+KOBO_TRAILER = 'Kobo-published-on-server: yes'
+KOBO_PATHS = ('kobo/app/', 'kobo/kit/', 'kobo/dev/publish/')
+HEALTH_URL = os.environ.get('BUILDER_HEALTH_URL', 'http://web:5000/health')
+LIVE_WAIT = int(os.environ.get('BUILDER_LIVE_WAIT', '150'))
+
+
+def deploy_here():
+    return os.environ.get('BUILDER_DEPLOY', '1') != '0' and os.environ.get('LIVE_DEPLOY', '1') != '0'
+
+
+def image_has_what_it_needs():
+    """The staged change, taken whole, needs nothing the running image lacks:
+    no file that only an image build brings in differs from the commit the
+    image was built from (an earlier brief may have changed one)."""
+    image_sha = os.environ.get('IMAGE_SHA', '')
+    if not image_sha:
+        return False
+    git_remote('fetch', '--quiet', 'origin', image_sha)
+    code, out = git('diff', '--cached', '--name-only', image_sha, '--', *live.NEEDS_IMAGE)
+    return code == 0 and not out.strip()
+
+
+def _commit_time(sha):
+    _, out = git('show', '-s', '--format=%ct', sha)
+    try:
+        return int(out.strip())
+    except ValueError:
+        return int(time.time())
+
+
+def stage_live(sha):
+    """Unpack the commit into <live>/<sha>, as root (the builder user cannot
+    change code that root will run). Returns the directory."""
+    base = Path(live.live_dir())
+    base.mkdir(parents=True, exist_ok=True)
+    os.chmod(base, 0o755)
+    dest = base / sha
+    if (dest / 'app.py').exists():
+        return dest
+    tmp = base / (sha + '.tmp')
+    shutil.rmtree(tmp, ignore_errors=True)
+    tmp.mkdir()
+    p = subprocess.run(['git', '-c', 'safe.directory=*', '-C', str(REPO_DIR), 'archive', '--format=tar', sha],
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=300)
+    if p.returncode:
+        raise RuntimeError('git archive failed: ' + p.stderr.decode(errors='replace')[-300:])
+    import io
+    with tarfile.open(fileobj=io.BytesIO(p.stdout)) as tf:
+        members = [m for m in tf.getmembers() if not m.name.startswith('kobo/')]
+        tf.extractall(tmp, members=members, filter='data')
+    os.replace(tmp, dest)
+    # keep the newest three trees and whatever is current
+    cur = (live.current() or {}).get('dir')
+    trees = sorted((d for d in base.iterdir() if d.is_dir() and not d.name.endswith('.tmp')),
+                   key=lambda d: d.stat().st_mtime, reverse=True)
+    for d in trees[3:]:
+        if str(d) not in (cur, str(dest)):
+            shutil.rmtree(d, ignore_errors=True)
+    return dest
+
+
+def _health():
+    try:
+        with urllib.request.urlopen(HEALTH_URL, timeout=10) as r:
+            return r.status, json.loads(r.read().decode() or '{}')
+    except Exception as e:  # noqa: BLE001
+        return 0, {'error': str(e)}
+
+
+def deploy_live(thread_id, sha):
+    """Point the server at the new tree and wait for the web to come back on
+    it. Returns (ok, what to tell Reuben)."""
+    try:
+        d = stage_live(sha)
+    except Exception as e:  # noqa: BLE001
+        return False, 'Could not unpack it for the server: %s.' % e
+    previous = live.current()
+    live._write('current.json', {'sha': sha, 'time': _commit_time(sha), 'dir': str(d), 'at': builder.now()})
+    if not HEALTH_URL:
+        return True, 'it is live on the server'
+    builder.add_message(thread_id, 'step', 'Restarting the server on it…')
+    started = time.time()
+    status, body = 0, {}
+    while time.time() - started < LIVE_WAIT:
+        time.sleep(5)
+        status, body = _health()
+        if status == 200 and body.get('code') == sha:
+            secs = int(time.time() - started)
+            return True, 'it is live on the server (up again in %d s); the worker moves onto it when it is idle' % secs
+    live.mark_bad(sha, 'no healthy web within %d s' % LIVE_WAIT)
+    if previous:
+        live._write('current.json', previous)
+    else:
+        try:
+            os.unlink(os.path.join(live.live_dir(), 'current.json'))
+        except FileNotFoundError:
+            pass
+    return False, ('The server did not come back healthy on %s within %d seconds (last answer: %s), so it '
+                   'went back to the code it was running.' % (sha[:7], LIVE_WAIT,
+                                                              status or body.get('error', 'none')))
+
+
+def revert_on_main(thread_id, shas, why):
+    """Take a change back out of main (no trailer: GitHub builds as usual)."""
+    base, err = prepare()
+    if err:
+        builder.add_message(thread_id, 'runner', 'Could not revert it on %s: %s Undo it by hand.' % (BRANCH, err))
+        return None
+    code, out = git('revert', '--no-edit', *reversed(shas))
+    if code:
+        git('revert', '--abort')
+        builder.add_message(thread_id, 'runner', 'Could not revert it on %s: %s' % (BRANCH, _tail(out, 400)))
+        return None
+    code, out = git_remote('push', '--quiet', 'origin', 'HEAD:' + BRANCH)
+    if code:
+        builder.add_message(thread_id, 'runner', 'Could not push the revert: ' + _tail(out, 400))
+        prepare()
+        return None
+    _, rsha = git('rev-parse', 'HEAD')
+    builder.add_message(thread_id, 'runner', 'Reverted on %s (%s), because %s. Reply to have Claude look at why.'
+                        % (BRANCH, rsha.strip()[:7], why))
+    return rsha.strip()
+
+
+# -- the Kobo app: built here, signed by the runner (root) with the update key
+
+def secrets_dir():
+    """Root's alone (700), beside the database: not under DIR, which the
+    builder user owns."""
+    return Path(os.environ.get('BUILDER_SECRETS_DIR') or os.path.join(live._data_dir(), 'secrets'))
+
+
+def _kobo_seed():
+    h = os.environ.get('KOBO_UPDATE_KEY', '').strip()
+    if not h:
+        try:
+            h = (secrets_dir() / 'kobo-update.key').read_text().strip()
+        except OSError:
+            return None
+    try:
+        b = bytes.fromhex(h)
+    except ValueError:
+        return None
+    return b if len(b) == 32 else None
+
+
+def kobo_key(base):
+    """The signing key, if there is one and it is the one the device trusts
+    (as of base: what Claude wrote cannot change which key is checked)."""
+    seed = _kobo_seed()
+    if not seed or os.environ.get('BUILDER_KOBO', '1') == '0':
+        return None
+    try:
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        from cryptography.hazmat.primitives import serialization
+    except ImportError:
+        return None
+    pub = Ed25519PrivateKey.from_private_bytes(seed).public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw).hex()
+    _, src = git('show', '%s:kobo/app/update.go' % base)
+    m = re.search(r'const updatePubKey = "([0-9a-f]+)"', src)
+    if not m or m.group(1) != pub:
+        logger.warning('builder: the Kobo update key is not the one kobo/app/update.go trusts; not publishing here')
+        return None
+    return seed
+
+
+KOBO_BIN = None
+
+
+def kobo_build(build_id):
+    """Cross-compile kobo/app for the device, as the builder user."""
+    global KOBO_BIN
+    go = ensure_go()
+    if not go:
+        return False, 'Go is not available'
+    out_path = DIR / 'tmp' / 'listenlater'
+    code, out = run([go, 'build', '-ldflags=-s -w -X github.com/reubenmade/kobo-pkm/kit.Build=' + build_id,
+                     '-o', str(out_path), '.'], cwd=REPO_DIR / 'kobo' / 'app', timeout=1200,
+                    extra_env={'GOOS': 'linux', 'GOARCH': 'arm', 'GOARM': '7', 'CGO_ENABLED': '0'})
+    KOBO_BIN = out_path if not code else None
+    return not code, out
+
+
+def kobo_publish(sha, title):
+    """Build with the final id, sign, and store it where /api/kobo/firmware
+    serves it. The key never leaves this (root) process."""
+    import gzip
+    import hashlib
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    seed = _kobo_seed()
+    ok, out = kobo_build(sha[:7])
+    if not ok or not seed:
+        return 'the device build failed here (%s); run "Build and publish the Kobo app" on GitHub' % _tail(out, 200)
+    data = KOBO_BIN.read_bytes()
+    digest = hashlib.sha256(data).hexdigest()
+    seq = int(time.time())
+    app, build = 'listenlater', sha[:7]
+    sig = Ed25519PrivateKey.from_private_bytes(seed).sign(('%s\n%s\n%d\n%s' % (app, build, seq, digest)).encode()).hex()
+    gz = gzip.compress(data, 9)
+    conn = builder._conn()
+    conn.execute('INSERT OR REPLACE INTO kobo_firmware (app, build, seq, sha256, sig, size, notes, ts, data) '
+                 'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                 (app, build, seq, digest, sig, len(gz), (title + ' (server)')[:500], builder.now(), gz))
+    conn.commit()
+    conn.close()
+    logger.info('builder: published Kobo build %s (%d KB)', build, len(gz) // 1024)
+    return 'the Kobo offers build %s at its next sync' % build
+
+
+def commit_and_push(thread_id, title, base, trailers=()):
     msg = ''
     p = REPO_DIR / COMMIT_MSG
     if p.exists():
@@ -619,6 +865,8 @@ def commit_and_push(thread_id, title, base):
     if not msg:
         msg = 'Builder: ' + title
     msg += '\n\nBuilt by Claude Code from a brief (builder thread %s).' % thread_id
+    if trailers:
+        msg += '\n\n' + '\n'.join(trailers)
     git('reset', '--quiet', '--soft', base)   # anything Claude committed is folded in
     git('add', '-A')
     code, out = run(
@@ -647,20 +895,37 @@ def undo(thread_id):
     if err:
         builder.add_message(thread_id, 'runner', 'Could not undo: ' + err)
         return _finish(thread_id, 'shipped')
-    code, out = git('revert', '--no-edit', *reversed(t['commits']))
+    code, out = git('revert', '--no-commit', *reversed(t['commits']))
     if code:
         git('revert', '--abort')
+        prepare()
         builder.add_message(thread_id, 'runner', 'Could not undo: later changes touch the same lines. '
                             + _tail(out, 600) + '\nReply to ask Claude to take it out by hand.')
         return _finish(thread_id, 'shipped')
-    code, out = git_remote('push', '--quiet', 'origin', 'HEAD:' + BRANCH)
+    files = changed_files(base)
+    here = deploy_here() and live.eligible(files) and image_has_what_it_needs()
+    msg = 'Undo builder thread %s\n\nReverts %s.' % (thread_id, ', '.join(c[:7] for c in t['commits']))
+    if here:
+        msg += '\n\n' + SERVER_TRAILER
+    code, out = run(['git', '-c', 'safe.directory=*', '-c', 'user.name=' + GIT_NAME, '-c', 'user.email=' + GIT_EMAIL,
+                     'commit', '--quiet', '--no-verify', '-F', '-'], stdin=msg)
+    if not code:
+        code, out = git_remote('push', '--quiet', 'origin', 'HEAD:' + BRANCH)
     if code:
         builder.add_message(thread_id, 'runner', 'Could not push the undo: ' + _tail(out, 500))
         prepare()
         return _finish(thread_id, 'shipped')
     _, sha = git('rev-parse', 'HEAD')
-    builder.add_message(thread_id, 'runner', 'Undone: %s reverts %s and is on %s; it deploys like any push.'
-                        % (sha.strip()[:7], ', '.join(c[:7] for c in t['commits']), BRANCH))
+    sha = sha.strip()
+    note = 'it deploys like any push'
+    if here:
+        ok, note = deploy_live(thread_id, sha)
+        if not ok:
+            note += ' The revert is on %s; the image GitHub builds next will carry it.' % BRANCH
+    elif any(f.startswith(KOBO_PATHS) for f in files):
+        note = 'the Kobo build on GitHub publishes the device update'
+    builder.add_message(thread_id, 'runner', 'Undone: %s reverts %s and is on %s; %s.'
+                        % (sha[:7], ', '.join(c[:7] for c in t['commits']), BRANCH, note))
     _finish(thread_id, 'undone')
 
 
@@ -711,6 +976,7 @@ def loop():
                 time.sleep(5)
                 continue
             state['busy'] = nxt['id']
+            _busy.set()
             logger.info('builder: %s %s', 'undoing' if nxt['state'] == 'undo-queued' else 'working on', nxt['id'])
             if nxt['state'] == 'undo-queued':
                 undo(nxt['id'])
@@ -724,6 +990,15 @@ def loop():
             time.sleep(10)
         finally:
             state['busy'] = None
+            _busy.clear()
+
+
+_busy = threading.Event()
+
+
+def busy():
+    """A brief or an undo is in progress (the worker must not restart under it)."""
+    return _busy.is_set()
 
 
 def start(db):

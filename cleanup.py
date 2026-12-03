@@ -5,6 +5,10 @@ Can be run as a cron job or scheduled task.
 """
 
 import sys
+
+if __name__ == '__main__':
+    import live  # the builder's live tree, when newer than the image (live.py)
+    live.exec_if_live('cleanup', 'cleanup.py')
 import logging
 from logging.handlers import RotatingFileHandler
 from pathlib import Path

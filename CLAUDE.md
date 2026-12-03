@@ -86,7 +86,11 @@ control centre ("Claude" tile, `kobo/app/builder.go`) or the web. The runner
 works on a clone in `/app/data/builder/repo` as the unprivileged `builder`
 user, gates on `pytest tests` (+ the Kobo Go tests when `kobo/app|kit`
 changed; only failures `main` does not already have count), then commits and
-pushes to `main`. Setup (`CLAUDE_CODE_OAUTH_TOKEN`, `BUILDER_GITHUB_TOKEN` in
+pushes to `main` and deploys it on the server itself when it can
+(`live.py`: the processes switch to an unpacked tree of the commit; the
+image takes over again once GitHub builds a newer one; `Deployed-on-server:
+yes` / `Kobo-published-on-server: yes` trailers make the workflows stand
+down). Setup (`CLAUDE_CODE_OAUTH_TOKEN`, `BUILDER_GITHUB_TOKEN` in
 `.env`), the security model and settings: `docs/BUILDER.md`. If you are
 running *as* the builder, your rules arrive in the system prompt: do not
 commit or push yourself.

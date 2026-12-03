@@ -3,10 +3,13 @@
 Reuben writes a brief on the Kobo (control centre → **Claude**) or on the
 `/builder` page. Claude Code, running inside the server's own worker
 container, builds it on a clone of this repository; a runner tests it,
-commits it and pushes it to `main`, and the normal deploy takes it from there
-(the server image rebuilds; `kobo/` changes go out as a device update through
-`kobo-build.yml`). Replies continue the same Claude session. A shipped thread
-can be undone, which reverts its commits on `main`.
+commits it, pushes it to `main` (so GitHub always has the code), and deploys
+it **on the server itself**: the server switches to the new code within
+seconds, and a Kobo change is built and signed there and offered to the
+device at its next sync. GitHub Actions stands down for those commits and
+keeps building everything pushed from anywhere else. Replies continue the
+same Claude session. A shipped thread can be undone, which reverts its
+commits on `main` (and deploys the revert the same way).
 
 | Piece | File |
 |---|---|
@@ -84,12 +87,76 @@ says what is missing. The worker log has `builder: runner started (...)`.
    on `main` as of 2026-12-03. Failures go back to Claude once; if they still fail,
    nothing ships and the diff is kept in `/app/data/builder/patches/`.
 5. Commits as "Listen Later builder" (folding in anything Claude committed),
-   pushes to `main` (rebasing once if `main` moved on), and posts
-   "Shipped <sha> to main".
+   pushes to `main` (rebasing once if `main` moved on), deploys it (next
+   section) and posts "Shipped <sha> to main …" saying where it went.
 
 A brief runs for at most `BUILDER_TIMEOUT_MIN` minutes (default 60). **Stop**
 kills it. A restart in the middle (often a deploy of an earlier brief)
 re-queues the thread and resumes the same session with its working tree.
+
+## Deploying on the server
+
+The server is Python: there is nothing to compile, so a new image is only
+needed when what the image *installs* changes. For everything else the runner
+deploys the commit itself (`live.py`):
+
+- **Server code.** The commit is unpacked, as root, into
+  `/app/data/live/<sha>/` (the `builder` user cannot write there) and
+  `/app/data/live/current.json` points at it. The web's `gunicorn.conf.py`
+  (baked into the image) runs gunicorn from that tree and exits when the
+  pointer moves, and Docker starts it again on the new code: a few seconds
+  of 502 instead of GitHub's build-push-pull minutes. The worker re-execs into
+  the tree at start and exits between jobs (never mid-brief) when the pointer
+  moves. The runner waits for `/health` to report the new commit (`"code"`).
+- **When it is used.** Only when the change needs nothing new from the image:
+  no `Dockerfile`, `requirements*.txt`, compose, `Caddyfile`,
+  `gunicorn.conf.py`, `live.py` or `.github/` change in it, nor anywhere
+  between the image's commit (`IMAGE_SHA`) and it. Otherwise the commit goes
+  the usual way: GitHub builds the image and the server pulls it.
+- **The image takes over by itself.** A live tree runs only while its commit
+  is newer than the image's (`IMAGE_TIME`, which the Docker build records).
+  The next image GitHub builds, from a push made anywhere else or the weekly
+  rebuild, contains these commits and is newer, so the server runs the image
+  again and the live tree is ignored.
+- **GitHub stands down.** The runner adds `Deployed-on-server: yes` to the
+  commit message, and `docker-build.yml` skips a push whose head commit
+  carries it, so the server is not restarted a second time onto the same code.
+  A push from the Mac or the web has no trailer and builds as before.
+- **If it does not come up.** No healthy `/health` on the new commit within
+  150 seconds: the tree is marked bad, the pointer goes back, and the runner
+  reverts the commit on `main` (that revert builds on GitHub as usual) and
+  says so in the thread. A tree whose processes crash 4 times in 3 minutes is
+  marked bad by the processes themselves and they fall back to the image's
+  code. `LIVE_DEPLOY=0` in `.env` turns all of it off (every process runs the
+  image, and the builder leaves deploying to GitHub).
+
+**The Kobo app.** When a change touches `kobo/app`, `kobo/kit` or
+`kobo/dev/publish` and the update signing key is on the server, the runner
+cross-compiles the app (as the `builder` user, with the Go it keeps in the
+data volume), signs it in its own root process with the key, and stores it
+where `/api/kobo/firmware` serves it; the commit carries
+`Kobo-published-on-server: yes` and `kobo-build.yml` skips its publish step
+(it still runs the tests). The key is used only if its public half is the
+`updatePubKey` in `kobo/app/update.go` as it was *before* the change, so a
+brief cannot redirect which key is trusted. Without the key, GitHub publishes
+as before. The key goes in `/app/data/secrets/kobo-update.key` (64 hex
+characters, the same seed as the `KOBO_UPDATE_KEY` Actions secret; the
+directory is root's alone), or `KOBO_UPDATE_KEY` in `.env` (then every
+container's environment has it).
+
+## How GitHub authentication works here
+
+- **The runner pushes with your token.** `BUILDER_GITHUB_TOKEN` is a
+  fine-grained personal access token. The runner hands it to its own `git
+  fetch` and `git push` as an HTTP header in that one process's environment
+  (`GIT_CONFIG_*`), so it is never written into the clone's config, never in
+  Claude's environment, and masked in anything posted to a thread. Commits
+  are authored "Listen Later builder" but GitHub shows the push as yours.
+- **A push with a personal token triggers Actions**, unlike one with
+  Actions' own `GITHUB_TOKEN`; the trailers above are what stop the
+  duplicate image and Kobo publish.
+- **Pulling images** from GHCR is separate: whatever the server's image
+  updater already uses. The builder never touches Docker or the registry.
 
 ## Settings
 
@@ -103,6 +170,11 @@ re-queues the thread and resumes the same session with its working tree.
 | `BUILDER_REPO` / `BUILDER_BRANCH` | `reubenmade/listen-later` / `main` | |
 | `BUILDER_ANTHROPIC_API_KEY` | — | bill the API instead of the subscription |
 | `BUILDER_DIR` | `/app/data/builder` | clone, Claude's login and sessions, Go, patches |
+| `LIVE_DEPLOY` | `1` | `0`: no deploying on the server; every process runs the image |
+| `BUILDER_DEPLOY` | `1` | `0`: the builder pushes but leaves deploying to GitHub |
+| `BUILDER_HEALTH_URL` | `http://web:5000/health` | what the runner waits on after a deploy |
+| `BUILDER_KOBO` | `1` | `0`: never publish Kobo builds from the server |
+| `KOBO_UPDATE_KEY` | — | the Kobo signing seed (or the file in `/app/data/secrets/`) |
 
 ## When something goes wrong
 

@@ -190,3 +190,183 @@ def test_runner_never_hands_claude_server_secrets(runner, monkeypatch):
     assert env['CLAUDE_CODE_OAUTH_TOKEN'] == 'test'
     assert 'SECRET_KEY' not in env and 'DATABASE_PATH' not in env
     assert textwrap.dedent(br.RULES).count('Do NOT commit') == 1
+
+
+# ------------------------------------------------------------------ deploying on the server
+
+def test_live_tree_is_chosen_only_while_newer_than_the_image(tmp_path, monkeypatch):
+    import live
+    monkeypatch.setenv('LIVE_DIR', str(tmp_path / 'live'))
+    tree = tmp_path / 'live' / 'abc'
+    tree.mkdir(parents=True)
+    (tree / 'app.py').write_text('')
+    assert live.choose() is None
+    live._write('current.json', {'sha': 'abc', 'time': 2000, 'dir': str(tree)})
+    monkeypatch.setenv('IMAGE_TIME', '1000')
+    assert live.choose() == str(tree)
+    monkeypatch.setenv('IMAGE_TIME', '2000')          # the image has caught up
+    assert live.choose() is None
+    monkeypatch.setenv('IMAGE_TIME', '1000')
+    monkeypatch.setenv('LIVE_RUNNING', str(tree))
+    assert not live.moved()
+    # crash-looping: the fourth start inside three minutes marks it bad
+    assert all(live.count_start('web', str(tree)) for _ in range(3))
+    assert not live.count_start('web', str(tree))
+    assert live.choose() is None and live.moved()
+    assert live.eligible(['app.py', 'templates/x.html'])
+    assert not live.eligible(['app.py', 'requirements.txt'])
+    assert not live.eligible(['kobo/app/feed.go'])
+    assert not live.eligible(['.github/workflows/x.yml', 'app.py'])
+
+
+class _Health:
+    """A stand-in for the web's /health: answers with the live tree it would run."""
+    def __init__(self, healthy=True):
+        import http.server
+        import threading
+        import live
+        outer = self
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                d = live.choose() if outer.healthy else None
+                body = json.dumps({'status': 'healthy', 'code': os.path.basename(d) if d else 'image'}).encode()
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *a):
+                pass
+
+        self.healthy = healthy
+        self.srv = http.server.HTTPServer(('127.0.0.1', 0), H)
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.url = 'http://127.0.0.1:%d/health' % self.srv.server_port
+
+
+@pytest.fixture()
+def fast(runner, monkeypatch, tmp_path):
+    br, origin = runner
+    seed_sha = _git(origin, 'rev-parse', 'main')
+    monkeypatch.setenv('IMAGE_SHA', seed_sha)
+    monkeypatch.setenv('IMAGE_TIME', '1')
+    monkeypatch.setenv('LIVE_DIR', str(tmp_path / 'live'))
+    monkeypatch.setattr(br, 'LIVE_WAIT', 12)
+    return br, origin
+
+
+def _app_file(origin):
+    """The seed repository needs an app.py for a tree to count as runnable."""
+    tmp = tempfile.mkdtemp()
+    _git(tmp, 'clone', '-q', origin, 'c')
+    c = os.path.join(tmp, 'c')
+    with open(os.path.join(c, 'app.py'), 'w') as f:
+        f.write('# app\n')
+    _git(c, 'add', '-A')
+    _git(c, 'commit', '-q', '-m', 'app')
+    _git(c, 'push', '-q', 'origin', 'main')
+    return _git(c, 'rev-parse', 'HEAD')
+
+
+def test_runner_deploys_on_the_server_and_tells_github_to_stand_down(fast, monkeypatch):
+    import builder
+    import live
+    br, origin = fast
+    monkeypatch.setenv('IMAGE_SHA', _app_file(origin))
+    h = _Health()
+    monkeypatch.setattr(br, 'HEALTH_URL', h.url)
+    _stop_others()
+    t = builder.create_thread('Add the feature please')
+    br.work(t['id'])
+    t = builder.get_thread(t['id'])
+    assert t['state'] == 'shipped', [m['text'] for m in t['messages']]
+    sha = t['commits'][0]
+    assert 'Deployed-on-server: yes' in _git(origin, 'log', '-1', '--format=%B', 'main')
+    cur = live.current()
+    assert cur['sha'] == sha and os.path.isfile(os.path.join(cur['dir'], 'feature.txt'))
+    assert live.choose() == cur['dir']
+    assert 'live on the server' in t['messages'][-1]['text']
+
+    # undo goes live the same way
+    builder.undo(t['id'])
+    br.undo(t['id'])
+    t = builder.get_thread(t['id'])
+    assert t['state'] == 'undone', [m['text'] for m in t['messages']]
+    assert live.current()['sha'] != sha
+    assert not os.path.exists(os.path.join(live.current()['dir'], 'feature.txt'))
+
+
+def test_a_deploy_that_does_not_come_up_is_rolled_back_and_reverted(fast, monkeypatch):
+    import builder
+    import live
+    br, origin = fast
+    monkeypatch.setenv('IMAGE_SHA', _app_file(origin))
+    h = _Health(healthy=False)
+    monkeypatch.setattr(br, 'HEALTH_URL', h.url)
+    _stop_others()
+    before = live.current()
+    t = builder.create_thread('Add the feature please')
+    br.work(t['id'])
+    t = builder.get_thread(t['id'])
+    assert t['state'] == 'failed', [m['text'] for m in t['messages']]
+    assert t['commits'] == []
+    assert live.current() == before
+    assert 'feature.txt' not in _git(origin, 'ls-tree', '--name-only', 'main').split()
+    assert _git(origin, 'log', '-1', '--format=%s', 'main').startswith('Revert')
+
+
+def test_kobo_build_signed_on_the_server(runner, monkeypatch, tmp_path):
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from cryptography.hazmat.primitives import serialization
+    import builder
+    br, origin = runner
+    seed = bytes(range(32))
+    pub = Ed25519PrivateKey.from_private_bytes(seed).public_key()
+    raw = pub.public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw).hex()
+    secrets_dir = tmp_path / 'secrets'
+    secrets_dir.mkdir()
+    (secrets_dir / 'kobo-update.key').write_text(seed.hex())
+    monkeypatch.setenv('BUILDER_SECRETS_DIR', str(secrets_dir))
+    base, _ = br.prepare()
+    os.makedirs(br.REPO_DIR / 'kobo' / 'app', exist_ok=True)
+    # the key must be the one the device trusts as of base: not yet there
+    assert br.kobo_key(base) is None
+    (br.REPO_DIR / 'kobo' / 'app' / 'update.go').write_text('const updatePubKey = "%s"\n' % raw)
+    br.git('add', '-A')
+    br.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'key'])
+    _, head = br.git('rev-parse', 'HEAD')
+    assert br.kobo_key(head.strip()) == seed
+
+    fake = tmp_path / 'listenlater'
+    fake.write_bytes(b'\x7fELF fake device binary')
+
+    def build(build_id):
+        br.KOBO_BIN = fake
+        return True, ''
+    monkeypatch.setattr(br, 'kobo_build', build)
+    conn = builder._conn()
+    conn.execute('''CREATE TABLE IF NOT EXISTS kobo_firmware (app TEXT PRIMARY KEY, build TEXT, seq INTEGER,
+                    sha256 TEXT, sig TEXT, size INTEGER, notes TEXT, ts TEXT, data BLOB)''')
+    conn.commit()
+    conn.close()
+    conn = builder._conn()
+    kept = conn.execute("SELECT * FROM kobo_firmware WHERE app = 'listenlater'").fetchone()
+    conn.close()
+    try:
+        note = br.kobo_publish('abcdef1234', 'Make it so')
+        assert 'abcdef1' in note
+        conn = builder._conn()
+        r = dict(conn.execute("SELECT * FROM kobo_firmware WHERE app = 'listenlater'").fetchone())
+        conn.close()
+    finally:  # other tests publish too: leave the table as it was
+        conn = builder._conn()
+        conn.execute("DELETE FROM kobo_firmware WHERE app = 'listenlater'")
+        if kept:
+            conn.execute('INSERT INTO kobo_firmware VALUES (%s)' % ','.join('?' * len(kept)), tuple(kept))
+        conn.commit()
+        conn.close()
+    import gzip
+    import hashlib
+    assert gzip.decompress(r['data']) == fake.read_bytes()
+    assert r['sha256'] == hashlib.sha256(fake.read_bytes()).hexdigest()
+    pub.verify(bytes.fromhex(r['sig']), ('listenlater\nabcdef1\n%d\n%s' % (r['seq'], r['sha256'])).encode())

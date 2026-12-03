@@ -673,6 +673,9 @@ def health():
         return jsonify({
             'status': 'healthy',
             'reader': _reader_stamp(),
+            # which code is serving: the builder's live tree (its commit), or
+            # "image" (live.py); the builder waits for this after a deploy
+            'code': os.path.basename(os.environ.get('LIVE_RUNNING') or '') or 'image',
             'audio_dir': str(audio_dir),
             'base_url': Config.BASE_URL
         })

@@ -1,5 +1,11 @@
 import os
 import sys
+
+# Run the builder's live tree instead of this image's code when there is a
+# newer one (live.py): before anything else is imported.
+if __name__ == '__main__':
+    import live
+    live.exec_if_live('worker', 'worker.py')
 import time
 import logging
 from logging.handlers import RotatingFileHandler
@@ -135,11 +141,28 @@ class DownloadWorker:
         self._whisper_model = None
         logger.info(f"Download worker initialized. Audio directory: {self.audio_dir}")
 
+    def _should_restart(self):
+        try:
+            import live
+            if not live.moved():
+                return False
+            import builder_runner
+            return not builder_runner.busy()
+        except Exception:
+            return False
+
     def run(self):
         """Main worker loop"""
         logger.info("Worker started")
         while True:
             try:
+                # The builder deployed newer code (live.py): exit between jobs
+                # and let Docker start this container again on it. Not while
+                # the builder is mid-brief: it finishes first.
+                if self._should_restart():
+                    logger.info("Worker restarting onto newly deployed code")
+                    sys.exit(0)
+
                 # Check for queued audio items
                 item = self.db.get_next_queued_item()
                 if item:
