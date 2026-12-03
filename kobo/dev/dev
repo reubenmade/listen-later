@@ -7,6 +7,8 @@
 #   push APP         build + push only (NickelMenu launches pick it up)
 #   publish APP [NOTES]   sign the build and leave it on the server; the Kobo
 #                    pulls it at its next sync and offers "install" (no ssh needed)
+#   ci-secrets       copy the signing key, device token and server into the
+#                    repo's GitHub Actions secrets (gh CLI), so CI can publish
 #   stop             end the dev session; Nickel comes back
 #   log [APP]        tail -f the app log
 #   shot [FILE]      screenshot the e-ink framebuffer to a PNG
@@ -276,6 +278,19 @@ publish)
     case "$BUILD_ID" in *+) die "uncommitted changes: commit first, so the build's name says what it is" ;; esac
     build_app "$app"
     ( cd "$HERE" && go run ./publish send "$app" "$BUILD_ID" "$(app_dir "$app")/build/$app" "$@" )
+    ;;
+ci-secrets)
+    # GitHub Actions publishes listenlater on every push to main that touches
+    # the app (.github/workflows/kobo-build.yml). It needs what `publish` reads
+    # from .state. The key goes up as hex on stdin, never on a command line.
+    command -v gh >/dev/null || die "needs the GitHub CLI (brew install gh; gh auth login)"
+    [ -s "$STATE/update.key" ] || die "no signing key in $STATE/update.key"
+    [ -s "$STATE/update-token" ] && [ -s "$STATE/update-server" ] || die "no update-token / update-server in $STATE"
+    repo="${1:-reubenmade/listen-later}"
+    od -An -v -tx1 "$STATE/update.key" | tr -d ' \n' | gh secret set KOBO_UPDATE_KEY -R "$repo"
+    tr -d '\n' < "$STATE/update-token" | gh secret set KOBO_TOKEN -R "$repo"
+    tr -d '\n' < "$STATE/update-server" | gh variable set KOBO_SERVER -R "$repo"
+    echo "CI can now publish to $(cat "$STATE/update-server"). Remove with: gh secret delete KOBO_UPDATE_KEY -R $repo"
     ;;
 push)
     app="${1:-}"; app_dir "$app" >/dev/null

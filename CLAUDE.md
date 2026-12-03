@@ -67,6 +67,16 @@ feature spec).
 - Kobo builds reach the device with `kobo/dev/dev run|publish listenlater`.
   `kobo/dev/.state/` (ssh key, device token, the update signing key) is
   git-ignored and must never be committed.
+- **Without the Mac**: a push to `main` that touches `kobo/app/`, `kobo/kit/`
+  or `kobo/dev/publish/` runs `.github/workflows/kobo-build.yml`: sim tests,
+  the ARM build, and a signed publish the Kobo offers at its next sync. Run it
+  by hand (Actions → "Build and publish the Kobo app" → Run workflow, or
+  `gh api -X POST repos/reubenmade/listen-later/actions/workflows/kobo-build.yml/dispatches -f ref=main`)
+  to republish. It publishes only once `kobo/dev/dev ci-secrets` has put the
+  signing key, device token and server into the repo's Actions settings;
+  until then it builds and leaves the binary as a run artifact. A commit that
+  changes the device contract on both sides can reach the Kobo a few minutes
+  before the server image does.
 
 ## Common Issues
 
