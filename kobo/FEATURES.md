@@ -2443,7 +2443,9 @@ left out. Each is **e-ink only**; *Web today* is *N/A* for all of them.
   seen. Sends are `POST /api/builder/threads {"text", "source": "kobo"}`,
   `POST /api/builder/threads/<id>/messages {"text"}`, `…/stop`, `…/undo`,
   each answering `{"thread", "status"}`. The web counterpart is the server's
-  `/builder` page, not the reader; how the server runs Claude Code is
+  builder page, reached from the web reader's "Claude" tab (served at
+  `/read/claude` so an installed reader app stays in its scope; also
+  `/builder`); how the server runs Claude Code is
   `docs/BUILDER.md` at the repository root. (`builder-threads.png`,
   `builder-thread.png`)
 - **DEV-14 Claude asks the reader for context** (added 2026-12-03): while it

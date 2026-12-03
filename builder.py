@@ -330,20 +330,25 @@ def api_undo(thread_id):
 # ------------------------------------------------------------------ web page
 
 @bp.route('/builder')
+@bp.route('/build')
+@bp.route('/read/claude')   # inside the reader app's scope: opens in the installed web app
 @login_required
 def page():
-    return render_template_string(_PAGE)
+    in_reader = request.path.startswith('/read')
+    return render_template_string(_PAGE, back_href='/read' if in_reader else '/',
+                                  back_label='Reader' if in_reader else 'Listen Later')
 
 
 _PAGE = r'''<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Builder</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Claude</title>
 <style>
 :root{--bg:#fbfaf7;--fg:#1d1c1a;--mute:#6d6a64;--line:#e2ded6;--card:#fff;--acc:#1d1c1a;--ok:#2f6b3a;--bad:#9b2c2c}
 @media (prefers-color-scheme:dark){:root{--bg:#161514;--fg:#ecebe8;--mute:#9a968f;--line:#2e2c29;--card:#1f1e1c;--acc:#ecebe8;--ok:#7fc28b;--bad:#e58a8a}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-main{max-width:860px;margin:0 auto;padding:24px 16px 80px}
+main{max-width:860px;margin:0 auto;padding:calc(24px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(80px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left))}
 h1{font-size:24px;margin:0 0 4px}.mute{color:var(--mute)}a{color:inherit}
 .status{font-size:14px;margin-bottom:20px}
 textarea{width:100%;min-height:110px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--fg);font:inherit;resize:vertical}
@@ -360,8 +365,8 @@ button:disabled{opacity:.5;cursor:default}
 .msg.runner{color:var(--mute)}
 .err{color:var(--bad)}
 </style></head><body><main>
-<p><a href="/">← Listen Later</a></p>
-<h1>Builder</h1>
+<p><a href="{{ back_href }}">← {{ back_label }}</a></p>
+<h1>Claude</h1>
 <p class="mute">Brief Claude Code. It works on the repository in the server's worker container, runs the tests, pushes to main, and the server rebuilds itself.</p>
 <div class="status" id="status"></div>
 <div id="new">
