@@ -353,7 +353,7 @@ func SyncNow(dataDir string) (SyncResult, error) {
 			}
 			if name == "suggestions.json" || name == "curator.json" ||
 				name == "feed.json" || name == "agent-notes.json" ||
-				name == "format" { // not documents
+				name == "format" || name == "format-pages" { // not documents
 				continue
 			}
 			if name != "index.json" && !keep[id] {
