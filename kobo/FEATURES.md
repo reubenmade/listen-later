@@ -1009,15 +1009,35 @@ and other clients open there. Notes are ordinary margin ink (`add-margin`,
 INK-01: right margin, tied to the line's first word), so they show beside the
 paragraph in the screen reader and reach the server like any other. Events:
 `open` with `{"paper": true}`; `session` with `"paper": true` and `"fixes"`;
-`paper_pages` with `{"shift"}`. Device-only (`paper.json`): the mode per book,
-the shift, the pace and the running clock.
+`paper_pages` with `{"shift"}` (kept for servers from before `paper`). Shared
+between clients (2026-12-03): each time the mode, the shift or the pace
+changes, the client sends the whole of it, `{"op": "event", "data": {"type":
+"paper", "article", "ts", "data": {"mode": "paper" | "screen", "shift",
+"checked", "wpm"}}}`; the server gives back the newest per book as `paper`
+(`{mode, shift, checked, wpm, ts}`, `wpm` null until learned) on the sync
+listing and on the book's download, read from the older `open` and
+`paper_pages` events for a book no client has sent `paper` for. A client takes
+it when its `ts` is newer than its own. Device-only (`paper.json`): the
+running clock.
 
 **Applies to.** Every client. On the web the same mode beside a paper copy
 (a phone or iPad propped by the book): the clock, finding a page by its
 opening words, one paragraph at a time with a margin for Apple Pencil, and the
 page-number check. The web needs nothing new for the notes or the position.
 
-**Web today.** *Missing* (§13). It already shows the notes and the position.
+**Web today.** *Has* (2026-12-03). "Read on paper" in the document menu (books with print
+pages); the book then opens on paper on every client until "Read on screen".
+The clock, the finder (an input with the number keyboard stands in for the
+keypad), a page's paragraphs, one paragraph with the margin for Apple Pencil
+(or a mouse) and the page-number check, as on the Kobo. On-screen buttons "‹
+Not there yet" / "I'm further on ›" and, on the other screens, "‹ Previous" /
+"Next ›" stand in for the page buttons, as do the arrow keys; Esc goes back.
+Differences: the browser cannot turn the screen on its side, so the layout
+follows the window (two columns when wide, stacked on a phone); a paragraph
+too long for the screen scrolls instead of coming in parts; the screen is kept
+awake with the Wake Lock API while the clock runs, and putting the tab away
+(or 90 minutes untouched) stops the clock. The running clock is kept in the
+browser, per book.
 
 **Screens.** `paper-clock.png`, `paper-find.png`, `paper-paragraph.png`,
 `paper-page-numbers.png`.
@@ -2197,7 +2217,7 @@ What the web reader still lacks or does differently, most important first.
 | # | Gap | Features | Server |
 |---|---|---|---|
 | 1 | *Closed 2026-12-03.* **Writing ink with Apple Pencil**: on the page, in a note and on the scratchpad, the eraser, pushing a paragraph's margin. The side button is a tool switch in the reader bar (Pen, Highlighter, Eraser). | INK-01 … INK-03, NOTE-03, NOTE-06 | Exposes it (`add-margin`, `delete-margin`, `para-margin` ops; ink blocks in the note) |
-| 13 | **Reading on paper**: the clock that guesses your page at your pace, finding a page by its opening words, then the paragraph; one paragraph at a time with a pen margin; the page-number check; the per-book switch between paper and screen. | READ-16 | Exposes the print pages (`pages` on a book from `GET /api/kobo/articles/<id>`). The mode per book, the page shift and the pace live only on the Kobo (`paper.json`); sharing them between clients needs a small server addition |
+| 13 | *Closed 2026-12-03.* **Reading on paper**: the clock that guesses your page at your pace, finding a page by its opening words, then the paragraph; one paragraph at a time with a pen margin; the page-number check; the per-book switch between paper and screen. | READ-16 | Exposes the print pages (`pages` on a book from `GET /api/kobo/articles/<id>`), and since 2026-12-03 the shared mode, page shift and pace (`paper`, from the `paper` event) |
 | 2 | *Closed 2026-12-03.* **Older Kobo ink** stored in screen coordinates is shown, placed by laying the Kobo's text column over the web's (`anchored` exactly by its line; page-absolute strokes beside their paragraph, approximately). | INK-01 | Exposes it |
 | 3 | *Closed 2026-12-03.* **Exact page numbers**: the web estimates whole-document pages (footer figure, chapter list, agent-note list, the `open` event) because it lays out one section at a time; the contents sheet shows none. | READ-06, READ-08, READ-09, AGENT-03 | Not needed |
 | 4 | *Closed 2026-12-01.* A finger selection is no longer turned into a highlight by itself; a "Highlight" button does it, and the iOS Copy / Look Up menu works. | HL-01 | Not needed |
@@ -2222,6 +2242,8 @@ What the web reader still lacks or does differently, most important first.
 - The page after the last page (END-01), with `reflection` added to a
   document's download.
 - Exact page numbers (READ-06, READ-08, READ-09, AGENT-03, READ-15).
+- Reading on paper (READ-16), with the mode, page shift and pace now shared
+  between clients (the `paper` event; the Kobo sends and takes it too).
 
 ### Brought level on 2026-12-01
 

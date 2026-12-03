@@ -422,6 +422,82 @@ mark.hl.noted::after { content: "*"; display: inline-block; width: 0; line-heigh
 .sptools { display: flex; gap: 8px; } .sptools .lk { font-size: 15px; color: var(--ink); }
 .ncol .lk { min-height: 40px; padding: 0 2px; font-size: 15px; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
 /* END-01 the page after the last page */
+/* READ-16 reading on paper */
+.paper { position: fixed; inset: 0; z-index: 30; background: var(--bg); color: var(--ink); display: flex; flex-direction: column;
+  padding: calc(var(--st) + 8px) calc(var(--sr) + 18px) calc(var(--sb) + 10px) calc(var(--sl) + 18px); }
+.paper .ptop { display: flex; align-items: center; gap: 10px; min-height: 52px; flex-wrap: wrap; }
+.paper .pback { font: 700 16px var(--ui); min-height: 44px; padding: 0 6px 0 0; }
+.paper .ptitle { flex: 1; min-width: 0; font: 600 15px var(--ui); color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.paper.v-paras .ptitle, .paper.v-check .ptitle { color: var(--ink); font-weight: 700; }
+.paper .pbtn { min-height: 44px; padding: 0 16px; border: 1.5px solid var(--ink); border-radius: 10px; font: 500 15px var(--ui); }
+.paper .pbtn.fill { background: var(--ink); color: var(--bg); }
+.paper .pclock { flex: 1; display: grid; grid-template-columns: 1fr minmax(220px, 34%); gap: 40px; align-items: start; align-content: center; padding-bottom: 4vh; min-height: 0; overflow-y: auto; }
+.paper .pmain { min-width: 0; }
+.paper .plead { font-size: 17px; color: var(--ink2); }
+.paper .pnum { display: flex; align-items: baseline; gap: 6px; text-align: left; line-height: 1; margin: 4px 0 6px; }
+.paper .pnum .pp { font: 700 clamp(28px, 6vw, 48px) var(--serif); }
+.paper .pbig { font: 700 clamp(72px, 17vw, 150px)/1 var(--serif); letter-spacing: -.02em; }
+.paper .pof { font-size: 15px; color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.paper .popen { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin-top: 26px; text-align: left;
+  font: italic 300 clamp(19px, 2.6vw, 25px)/1.45 var(--serif); color: var(--ink2); }
+.paper .pside { display: flex; flex-direction: column; gap: 12px; border-left: 1px solid var(--line); padding-left: 32px; }
+.paper .pside .pbtn { min-height: 54px; font-size: 16.5px; }
+.paper .pdur { font: 700 34px/1.1 var(--serif); }
+.paper .psub { font-size: 14px; color: var(--ink2); margin-bottom: 8px; }
+.paper .pcheck { background: var(--soft); border-radius: 10px; padding: 12px 16px; text-align: left; margin-top: 6px; }
+.paper .pcheck b { display: block; font-size: 16px; }
+.paper .pcheck small { color: var(--ink2); font-size: 13.5px; }
+.paper .pnav { display: flex; justify-content: space-between; gap: 12px; padding-top: 12px; }
+.paper .pnav .pbtn { flex: 1; max-width: 300px; min-height: 56px; font-size: 16.5px; }
+.paper .phint { font-size: 13px; color: var(--ink3); padding-top: 8px; }
+.paper .plist { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; position: relative; }
+.paper .prow { display: flex; width: 100%; gap: 18px; align-items: flex-start; padding: 14px 6px 14px 14px; border-bottom: 1px solid var(--line); text-align: left; position: relative; }
+.paper .prow.on::before { content: ""; position: absolute; left: 0; top: 14px; bottom: 14px; width: 5px; border-radius: 3px; background: var(--ink); }
+.paper .prow .pn { flex: none; width: 76px; }
+.paper .prow .pn b { display: block; font: 700 30px/1.1 var(--serif); }
+.paper .prow .pn small { color: var(--ink2); font-size: 13px; }
+.paper .prow .ps { flex: 1; min-width: 0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font: italic 300 18px/1.45 var(--serif); color: var(--ink2); }
+.paper .prow.para .ps { -webkit-line-clamp: 2; font: 18px/1.45 var(--serif); color: var(--ink); }
+.paper .prow.para.h .ps { font-weight: 700; }
+.paper .prow .pnoted { flex: none; color: var(--ink2); font-size: 13.5px; padding-top: 4px; }
+.paper .pfind { flex: 1; min-height: 0; display: flex; gap: 24px; }
+.paper .pkeys { flex: none; width: 240px; display: flex; flex-direction: column; gap: 10px; }
+.paper .ptype { min-height: 56px; border: 1.5px solid var(--ink); border-radius: 10px; padding: 0 14px; background: var(--surface); font: 700 24px var(--serif); -webkit-user-select: text; user-select: text; }
+.paper .ptype::placeholder { font: 400 16px var(--ui); color: var(--ink3); }
+.paper .pwrap { flex: 1; min-height: 0; overflow-y: auto; position: relative; display: grid; grid-template-columns: 64px minmax(0, 34em) minmax(180px, 1fr); align-content: center; padding: 10px 0 24px; }
+.paper .pcol { grid-column: 2; min-width: 0; }
+.paper .pgut { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+.paper .pgl { position: absolute; left: 0; font: 700 15px/22px var(--ui); }
+.paper .pgl.grey { color: var(--ink3); }
+.paper .pmargin { grid-column: 3; grid-row: 1; margin-left: 22px; border-left: 1px solid var(--line); touch-action: none; cursor: crosshair; min-height: 100%; }
+.paper svg.pink { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
+.paper svg.pink path { fill: none; stroke: var(--ink); stroke-linecap: round; stroke-linejoin: round; }
+.paper .pctx { color: var(--ink3); }
+.paper .pctx.before { max-height: calc(2 * var(--lh)); overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; margin-bottom: calc(var(--lh) / 2); }
+.paper .pctx.after { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: calc(var(--lh) / 2); }
+.paper .ptext.h { font-weight: 700; }
+.paper .ptext .pturn { box-shadow: -4px 0 0 -2px var(--ink3); }
+.paper .pcheckv { flex: 1; overflow-y: auto; max-width: 760px; width: 100%; margin: 0 auto; padding-top: 3vh; font-size: 17px; }
+.paper .pcheckv p { color: var(--ink2); }
+.paper .pcheckv blockquote { margin: 14px 0 20px; font: italic 300 22px/1.45 var(--serif); }
+.paper .pstep { display: flex; align-items: center; justify-content: center; gap: 36px; margin: 18px 0 30px; }
+.paper .pstep .pbtn { width: 96px; min-height: 80px; font-size: 34px; }
+.paper .prowb { display: flex; justify-content: space-between; gap: 12px; }
+.paper .prowb .pbtn { min-height: 54px; min-width: 180px; }
+@media (max-width: 699px) {
+  .paper .pclock { grid-template-columns: 1fr; gap: 22px; padding-top: 2vh; }
+  .paper .pside { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); padding-top: 18px; }
+  .paper .pfind { flex-direction: column; gap: 10px; }
+  .paper .pkeys { width: auto; flex-direction: row; order: -1; }
+  .paper .pkeys .ptype { flex: 1; min-width: 0; }
+  .paper .pkeys .pbtn { flex: none; width: 76px; }
+  .paper .ptop { gap: 6px; }
+  .paper .ptop .pbtn { padding: 0 10px; font-size: 14px; min-height: 40px; }
+  .paper .ptop .pback { margin-right: auto; }
+  .paper .pwrap { grid-template-columns: 44px minmax(0, 1fr) 96px; }
+  .paper .pmargin { margin-left: 10px; }
+  .paper .ptop .ptitle { flex-basis: 100%; order: 5; white-space: normal; }
+}
 .reflect { position: absolute; inset: 0; z-index: 3; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; background: var(--bg); }
 .reflect .rin { max-width: 680px; margin: 0 auto; padding: 22px calc(var(--sr) + 22px) 28px calc(var(--sl) + 22px); display: flex; flex-direction: column; min-height: 100%; }
 .reflect .fin { font: 600 12.5px var(--ui); letter-spacing: .14em; color: var(--ink3); }
@@ -497,6 +573,7 @@ mark.hl.noted::after { content: "*"; display: inline-block; width: 0; line-heigh
     <button class="pos" id="rPos" aria-label="Change the figure"></button>
   </div>
   <div class="picview" id="picView" hidden><img id="picImg" alt=""></div>
+  <div class="paper" id="paper" hidden></div>
 </div>
 
 <div class="picker" id="picker" hidden></div>
@@ -1991,6 +2068,7 @@ stage.addEventListener('touchend', e => {
   if (quick && Math.abs(dx) > 45 && Math.abs(dx) > 1.5 * Math.abs(dy)) turn(dx < 0 ? 1 : -1);
 }, { passive: true });
 document.addEventListener('keydown', e => {
+  if (PV && paperKey(e)) return;
   if (!$('picView').hidden) { if (e.key === 'Escape' || e.key === ' ' || e.key === 'Enter') { e.preventDefault(); closePicture(); } return; }
   if (e.key === 'Escape') { if (!$('backdrop').hidden) closeSheets(); else goUp(); return; }
   if (!R || !$('backdrop').hidden || !paged()) return;
@@ -2038,6 +2116,7 @@ async function openReader(id) {
   document.title = doc.title;
   mount();
   if (R.ret) { awayFromText(); updateWhere(); }
+  if (paperOpens(R.meta)) { openPaper(false); noteActivity(); return; }        // READ-16: it opens as it was last read
   // the open event carries the page count: exact once measured (at most 6 s), else the estimate
   const r = R, sendOpen = () => { if (r.openSent) return; r.openSent = true; outbox.add({ op: 'event', data: { type: 'open', article: id, ts: openTs, data: { pages: estPages() } } }); outbox.flush(); };
   const openTs = iso();
@@ -2139,6 +2218,7 @@ function pmPage(block, word = 0) {
 function pmHere() { return R && R.pm && R.pm.done && paged() ? R.pm.off[R.sec] + R.page + 1 : null; }
 function closeReader(leaving) {
   if (!R) return;
+  if (PV) { pcStop(); paperEndSitting(); paperProgress(); closePaper(); }
   sendProgress(leaving); endSession(leaving);
   const d = DOCS.find(x => x.id === R.id);
   if (d && R.sent) d.progress = R.sent;            // library shows the new position without a refetch
@@ -2214,7 +2294,7 @@ function sessTally(s) {
   return { words, from: s.doc.blockOfWord(r[0][0]), to: s.doc.blockOfWord(end - 1) };
 }
 function noteActivity() {
-  if (!R || !R.doc.total) return;
+  if (!R || !R.doc.total || R.paper) return;
   const now = Date.now();
   if (!sess) { sess = { doc: R.doc, start: new Date(), day: localDay(), active: 0, last: now, tick: now, read: [] }; sessScreen(); }
   else accrue();
@@ -2246,7 +2326,7 @@ function endSession(leaving) {
   outbox.flush(leaving);
 }
 stage.addEventListener('pointerdown', noteActivity, { passive: true });
-function onHide() { if (SP) saveScratch(true); if (NV) closeNote(); if (R) { sendProgress(true); endSession(true); } flushSettings(); outbox.flush(true); }
+function onHide() { paperBackground(); if (SP) saveScratch(true); if (NV) closeNote(); if (R) { sendProgress(true); endSession(true); } flushSettings(); outbox.flush(true); }
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') onHide();
   else onShow();
@@ -3385,6 +3465,7 @@ function openMenu() {
   box.append(menuRow('Back to the queue', '', () => { closeSheets(); goUp(); }));
   box.append(menuRow('Reading layout', 'font · size · spacing · margins', () => { closeSheets(); $('btnAa').click(); }));
   if (R.doc.toc.length) box.append(menuRow('Contents', plural(R.doc.toc.length, 'section'), () => { closeSheets(); $('btnToc').click(); }));
+  if (R.meta.pages && R.meta.pages.length) box.append(menuRow('Read on paper', 'beside your copy · opens this way from now on', () => openPaper(true)));
   const notes = agentThreads();
   if (notes.length) box.append(menuRow('Notes from agents', plural(notes.length, 'note'), () => openAgentList()));
   if (d.expires_at) {
@@ -3513,6 +3594,431 @@ $('btnToc').addEventListener('click', () => {
   openSheet(box);
   const on = box.querySelector('.on'); if (on) on.scrollIntoView({ block: 'center' });
 });
+
+/* ═══ READ-16 reading on paper ════════════════════════════════════════
+   A book whose print edition's page breaks came with it (`pages` on its
+   download) can be read beside the owner's paper copy, a phone or iPad propped
+   by the book. The clock guesses the printed page they are on from the last
+   place they confirmed and their pace; they correct it when it drifts, and each
+   correction while timing teaches the pace. Shared with every client (the
+   `paper` event, the listing's per-document `paper`): how the book opens, the
+   page shift and the pace. This browser only: the running clock. The place is
+   the ordinary position; notes are ordinary margin ink. A port of the Kobo's
+   paper.go and paper_model.go. */
+const PAPER_WPM = 220, PAPER_MIN = 60, PAPER_MAX = 800, PAPER_IDLE = 90 * 60e3;
+let PV = null;     // the paper view: {id, x, sh (shared), c (clock), view, page, para, typed, shift, tick}
+
+function paperIndex(doc, pages) {
+  const x = { doc, total: doc.total, pages: [], labels: [] };
+  for (const p of pages || []) {
+    if (!p || !Number.isInteger(p.block) || p.block < 0 || p.block >= doc.blocks.length) continue;
+    const g = doc.cum[p.block] + Math.min(Math.max(p.word | 0, 0), doc.cum[p.block + 1] - doc.cum[p.block]);
+    x.pages.push(g); x.labels.push(String(p.label));
+  }
+  return x;
+}
+function pxPageAt(x, w) { let lo = 0, hi = x.pages.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (x.pages[m] <= w) lo = m; else hi = m - 1; } return lo; }
+const pxPageEnd = (x, i) => i + 1 < x.pages.length ? x.pages[i + 1] : x.total;
+function pxWords(x, w, n) {                // n words from global word w; a heading runs on into its text with "—"
+  const d = x.doc, out = [];
+  let b = d.blockOfWord(Math.min(w, Math.max(0, d.total - 1))), off = w - d.cum[b];
+  for (; b < d.blocks.length && out.length < n; b++, off = 0) {
+    const tk = d.tokens(b), t = d.blocks[b].text || '';
+    for (let k = off; k < tk.length && out.length < n; k++) out.push(t.slice(tk[k][0], tk[k][1]));
+    if (d.blocks[b].t === 'h' && tk.length && out.length < n) out.push('—');
+  }
+  return out;
+}
+function pxSentence(x, w, max) {
+  const f = pxWords(x, w, max);
+  for (let i = 6; i < f.length; i++) if (/[.?!]$/.test(f[i])) return f.slice(0, i + 1).join(' ');
+  return f.join(' ') + (f.length === max ? ' …' : '');
+}
+const isNum = s => /^-?\d+$/.test(s);
+function pxLabel(x, i, shift) { const l = x.labels[clamp(i, 0, x.labels.length - 1)] || ''; return isNum(l) ? String(+l + shift) : l; }
+function pxFind(x, label, shift) {
+  label = String(label || '').trim().toLowerCase();
+  if (isNum(label)) label = String(+label - shift);
+  return x.labels.findIndex(l => l.toLowerCase() === label);
+}
+function pxLast(x, shift) { for (let i = x.labels.length - 1; i >= 0; i--) if (isNum(x.labels[i])) return pxLabel(x, i, shift); return ''; }
+function pxCheckPage(x) {                  // the first numbered page that opens a chapter, past the front matter
+  const d = x.doc, heads = new Set(d.toc.map(t => t.block));
+  let first = -1;
+  for (let i = 0; i < x.pages.length; i++) {
+    if (!isNum(x.labels[i])) continue;
+    if (first < 0) first = i;
+    const b = d.blockOfWord(x.pages[i]);
+    if (x.pages[i] === d.cum[b] && (heads.has(b) || d.blocks[b].t === 'h')) return i;
+  }
+  return Math.max(first, 0);
+}
+
+/* the shared part, as the newest client left it */
+function paperShared(id, meta) {
+  const mine = lsGet('rw.paper.' + id, null), srv = meta && meta.paper;
+  const t = v => (v && Date.parse(v.ts)) || 0;
+  let sh = mine || { mode: '', shift: 0, checked: false, wpm: 0, ts: '' };
+  if (srv && t(srv) > t(mine)) {
+    sh = { mode: srv.mode, shift: srv.shift | 0, checked: !!srv.checked, wpm: srv.wpm || sh.wpm || 0, ts: srv.ts };
+    lsSet('rw.paper.' + id, sh);
+  }
+  return sh;
+}
+function paperPublish(id, sh) {
+  sh.ts = utcSec(); lsSet('rw.paper.' + id, sh);
+  const data = { mode: sh.mode === 'paper' ? 'paper' : 'screen', shift: sh.shift | 0, checked: !!sh.checked };
+  if (sh.wpm > 0) data.wpm = Math.round(sh.wpm * 10) / 10;
+  outbox.add({ op: 'event', data: { type: 'paper', article: id, ts: sh.ts, data } }); outbox.flush();
+  const d = DOCS.find(x => x.id === id); if (d) d.paper = Object.assign({}, data, { ts: sh.ts });
+}
+const paperOpens = meta => !!(meta && meta.pages && meta.pages.length && paperShared(meta.id, meta).mode === 'paper');
+
+/* the clock (this browser only) */
+const pcWpm = () => PV.sh.wpm > 0 ? PV.sh.wpm : PAPER_WPM;
+function pcGuess(now = Date.now()) {
+  const c = PV.c;
+  if (!c.running || !c.fixAt || now < c.fixAt) return c.fixWord;
+  return c.fixWord + Math.floor((now - c.fixAt) / 60e3 * pcWpm());
+}
+function pcActive(now = Date.now()) { const c = PV.c; return c.sessActive + (c.running && now > c.fixAt ? (now - c.fixAt) / 60e3 : 0); }
+function pcSave() { lsSet('rw.paperclock.' + PV.id, PV.c); }
+function pcStart() {
+  const c = PV.c, now = Date.now(); if (c.running) return;
+  if (!c.sessAt) Object.assign(c, { sessAt: now, sessWord: c.fixWord, sessActive: 0, sessFixes: 0 });
+  c.fixAt = now; c.running = true; c.lastTouch = now; pcSave(); paperWake(true);
+}
+function pcStop(now = Date.now()) {
+  const c = PV.c; if (!c.running) return;
+  c.sessActive = pcActive(now); c.fixWord = Math.min(pcGuess(now), PV.x.total);
+  c.fixAt = now; c.running = false; c.sure = false; pcSave(); paperWake(false);
+}
+/* the owner says they are at word w; the whole sitting so far teaches the pace */
+function pcFix(w) {
+  const c = PV.c, now = Date.now(), mins = pcActive(now);
+  w = clamp(w, 0, Math.max(PV.x.total - 1, 0));
+  c.sessActive = mins;
+  if (c.running && c.sessAt && mins >= 3 && w > c.sessWord) {
+    const obs = (w - c.sessWord) / mins;
+    if (obs >= PAPER_MIN && obs <= PAPER_MAX) { PV.sh.wpm = PV.sh.wpm > 0 ? 0.6 * PV.sh.wpm + 0.4 * obs : obs; paperPublish(PV.id, PV.sh); }
+  }
+  Object.assign(c, { fixWord: w, fixAt: now, sure: true, sessFixes: c.sessFixes + 1 }); pcSave();
+  paperProgress();
+}
+function paperProgress() {                 // the paper place is the ordinary position (READ-11)
+  const w = Math.min(pcGuess(), Math.max(PV.x.total - 1, 0)), d = R.doc, b = d.blockOfWord(w);
+  if (R.block === b && (R.word || 0) === w - d.cum[b]) return;
+  R.block = b; R.word = w - d.cum[b]; R.dirty = true; R.ret = null; sendProgress(false);
+}
+function paperEndSitting() {
+  const c = PV.c, x = PV.x;
+  if (!c.sessAt) return;
+  const secs = Math.round(c.sessActive * 60);
+  if (secs >= 30) {
+    outbox.add({ op: 'event', data: { type: 'session', article: PV.id, ts: iso(), data: {
+      seconds: secs, pages: Math.max(0, pxPageAt(x, c.fixWord) - pxPageAt(x, c.sessWord)), words: Math.max(0, c.fixWord - c.sessWord),
+      local_day: localDay(new Date(c.sessAt)), started: new Date(c.sessAt).toISOString().replace(/\.\d+Z$/, 'Z'),
+      block_from: R.doc.blockOfWord(c.sessWord), block_to: R.doc.blockOfWord(c.fixWord), paper: true, fixes: c.sessFixes } } });
+    outbox.flush();
+  }
+  Object.assign(c, { sessAt: 0, sessActive: 0, sessFixes: 0 }); pcSave();
+}
+let wakeLock = null;
+async function paperWake(on) {               // the screen stays up while the clock runs
+  try {
+    if (on && !wakeLock && navigator.wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); }
+    else if (!on && wakeLock) { const l = wakeLock; wakeLock = null; await l.release(); }
+  } catch (e) { wakeLock = null; }
+}
+
+/* entering and leaving */
+function openPaper(fromMenu) {
+  if (!R || !R.meta.pages || !R.meta.pages.length) return;
+  closeSheets(); hidePicker();
+  const id = R.id, x = paperIndex(R.doc, R.meta.pages);
+  if (!x.pages.length) return;
+  const sh = paperShared(id, R.meta);
+  const c = Object.assign({ fixWord: 0, fixAt: 0, running: false, sure: false, sessAt: 0, sessWord: 0, sessActive: 0, sessFixes: 0, lastTouch: 0 },
+                          lsGet('rw.paperclock.' + id, {}));
+  PV = { id, x, sh, c, view: 'clock', page: 0, para: 0, typed: '', shift: sh.shift | 0 };
+  // read on screen (or on another device) since the paper place was last set: start from there
+  const pr = R.known ? Date.parse(R.known) : 0, here = R.doc.cum[R.block] + (R.word || 0);
+  if (!c.running && (fromMenu || (pr && pr > c.fixAt))) Object.assign(c, { fixWord: here, fixAt: Date.now(), sure: true });
+  c.lastTouch = Date.now(); pcSave();
+  if (sh.mode !== 'paper') { sh.mode = 'paper'; paperPublish(id, sh); }
+  outbox.add({ op: 'event', data: { type: 'open', article: id, ts: iso(), data: { paper: true } } }); outbox.flush();
+  R.openSent = true; R.openPending = null;
+  endSession(); R.paper = true;                    // the screen sitting ends; paper keeps its own
+  if (c.running) paperWake(true);
+  $('paper').hidden = false;
+  PV.tick = setInterval(paperTick, 10e3);
+  paperRender();
+}
+function closePaper() {
+  if (!PV) return;
+  clearInterval(PV.tick); paperWake(false);
+  $('paper').hidden = true; $('paper').textContent = '';
+  PV = null; if (R) R.paper = false;
+}
+function leavePaper(onScreen) {
+  if (!PV) return;
+  pcStop(); paperEndSitting(); paperProgress();
+  if (onScreen) { PV.sh.mode = 'screen'; paperPublish(PV.id, PV.sh); }
+  closePaper();
+  if (onScreen) { mount(); noteActivity(); } else goUp();
+}
+function paperBackground() {                // the tab is put away: the clock stops where it got to
+  if (!PV) return;
+  pcStop(); paperEndSitting(); paperProgress();
+  if (PV.view === 'clock') paperRender();
+}
+function paperTick() {
+  if (!PV) return;
+  const c = PV.c, now = Date.now();
+  if (c.running && now - c.lastTouch >= PAPER_IDLE) { pcStop(c.lastTouch + PAPER_IDLE); paperEndSitting(); paperProgress(); paperRender(); return; }
+  if (PV.view === 'clock' && $('backdrop').hidden && paperClockKey() !== PV.shown) paperRender();
+}
+const paperClockKey = () => `${pxPageAt(PV.x, pcGuess())}/${PV.c.running}/${Math.floor(pcActive())}`;
+function paperTouch() { if (PV) { PV.c.lastTouch = Date.now(); pcSave(); } }
+
+/* the screens */
+function paperRender() {
+  const box = $('paper'); box.textContent = '';
+  box.className = 'paper v-' + PV.view;
+  ({ clock: paperClock, find: paperFindView, paras: paperParas, para: paperPara, check: paperCheck })[PV.view](box);
+}
+function paperShow(view, set) { Object.assign(PV, set || {}, { view }); paperRender(); }
+const pbtn = (label, fn, cls) => h('button', { class: 'pbtn' + (cls ? ' ' + cls : ''), text: label, onclick: e => { e.stopPropagation(); paperTouch(); fn(); } });
+function paperHead(back, title, ...right) {
+  return h('div', { class: 'ptop' }, h('button', { class: 'pback', text: back, onclick: () => { paperTouch(); paperBack(); } }),
+    h('div', { class: 'ptitle', text: title || '' }), ...right);
+}
+function paperBack() {
+  if (PV.view === 'clock') return leavePaper(false);
+  if (PV.view === 'para') pcFix(R.doc.cum[PV.para]);
+  paperShow('clock');
+}
+const durLabel = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)}h ${pad2(m % 60)}`;
+function paceLabel() {
+  const x = PV.x, wpm = pcWpm();
+  if (x.pages.length < 2) return `${Math.round(wpm)} words a minute`;
+  return `${Math.max(x.total / x.pages.length / wpm, 0.1).toFixed(1)} min a page`;
+}
+function chapterAtWord(w) { const b = R.doc.blockOfWord(w); let t = ''; for (const e of R.doc.toc) if (e.block <= b) t = e.title; return t; }
+
+function paperClock(box) {
+  const x = PV.x, c = PV.c, sh = PV.sh, now = Date.now();
+  PV.shown = paperClockKey();
+  const w = Math.min(pcGuess(now), Math.max(x.total - 1, 0)), i = pxPageAt(x, w);
+  const lead = c.running ? 'You’re probably on' : !c.fixAt ? 'Start from' : !c.sure ? 'You’d got to' : 'You’re on';
+  box.append(paperHead('‹ Done', R.doc.title,
+    pbtn('Page numbers', () => paperShow('check', { shift: sh.shift | 0 })), pbtn('Read on screen', () => leavePaper(true))));
+  const ch = chapterAtWord(w);
+  const main = h('div', { class: 'pmain' },
+    h('div', { class: 'plead', text: lead }),
+    h('button', { class: 'pnum', 'aria-label': 'Find my page', onclick: () => { paperTouch(); paperOpenFind(); } },
+      h('span', { class: 'pp', text: 'p.' }), h('span', { class: 'pbig', text: pxLabel(x, i, sh.shift) })),
+    h('div', { class: 'pof', text: `of ${pxLast(x, sh.shift)}${ch ? '  ·  ' + ch : ''}` }),
+    h('button', { class: 'popen', text: '“' + pxSentence(x, x.pages[i], 40) + '”', onclick: () => { paperTouch(); paperShow('paras', { page: i }); } }));
+  const mins = Math.floor(pcActive(now));
+  const side = h('div', { class: 'pside' });
+  if (c.running) side.append(h('div', { class: 'plead', text: 'Reading' }), h('div', { class: 'pdur', text: durLabel(mins) }),
+    h('div', { class: 'psub', text: `since ${new Date(c.sessAt).toTimeString().slice(0, 5)}  ·  about ${paceLabel()}` }),
+    pbtn('Pause', () => { pcStop(); paperProgress(); paperRender(); }));
+  else side.append(h('div', { class: 'plead', text: 'Not timing' }),
+    h('div', { class: 'psub', text: mins > 0 ? `${durLabel(mins)} so far this sitting` : 'the page moves on at your pace' }),
+    pbtn(mins > 0 ? 'Carry on' : 'Start reading', () => { pcStart(); paperRender(); }, 'fill'));
+  side.append(pbtn('Find my page', paperOpenFind), pbtn('Write a note', () => paperShow('paras', { page: i })));
+  if (!sh.checked) side.append(h('button', { class: 'pcheck', onclick: () => { paperTouch(); paperShow('check', { shift: sh.shift | 0 }); } },
+    h('b', { text: 'Check page numbers ›' }), h('small', { text: 'once, against your copy' })));
+  box.append(h('div', { class: 'pclock' }, main, side));
+  box.append(h('div', { class: 'pnav' }, pbtn('‹ Not there yet', () => paperStep(-1)), pbtn('I’m further on ›', () => paperStep(1))));
+}
+function paperStep(d) {
+  paperTouch();
+  const x = PV.x;
+  switch (PV.view) {
+    case 'clock': { const i = clamp(pxPageAt(x, pcGuess()) + d, 0, x.pages.length - 1); pcFix(x.pages[i]); break; }
+    case 'find': { const l = $('paper').querySelector('.plist'); if (l) l.scrollBy({ top: d * l.clientHeight * 0.9, behavior: 'smooth' }); return; }
+    case 'paras': PV.page = clamp(PV.page + d, 0, x.pages.length - 1); break;
+    case 'para': { let p = PV.para + d; while (p >= 0 && p < R.doc.blocks.length && !paperParaOk(p)) p += d; if (p < 0 || p >= R.doc.blocks.length) return; PV.para = p; break; }
+    case 'check': PV.shift += d; break;
+  }
+  paperRender();
+}
+const paperParaOk = b => R.doc.blocks[b].t !== 'img' && R.doc.tokens(b).length > 0;
+
+function paperOpenFind() { paperShow('find', { typed: '' }); }
+function paperFindView(box) {
+  const x = PV.x, sh = PV.sh, guess = pxPageAt(x, pcGuess());
+  box.append(paperHead('‹ Back', 'Find your page: match the opening words to your copy'));
+  const list = h('div', { class: 'plist' });
+  x.pages.forEach((g, i) => list.append(h('button', { class: 'prow' + (i === guess ? ' on' : ''), 'data-i': i, onclick: () => { paperTouch(); pcFix(g); paperShow('paras', { page: i }); } },
+    h('span', { class: 'pn' }, h('b', { text: pxLabel(x, i, sh.shift) }), i === guess ? h('small', { text: 'probably' }) : null),
+    h('span', { class: 'ps', text: pxSentence(x, g, 36) }))));
+  const inp = h('input', { class: 'ptype', type: 'text', inputmode: 'numeric', enterkeyhint: 'go', placeholder: 'or type the page', 'aria-label': 'Page number', autocomplete: 'off' });
+  const go = () => {
+    const i = pxFind(x, inp.value, sh.shift);
+    if (i >= 0) { pcFix(x.pages[i]); paperShow('paras', { page: i }); }
+    else { toast(`No page ${inp.value} in this book`); inp.value = ''; }
+  };
+  inp.addEventListener('input', () => { paperTouch(); const i = pxFind(x, inp.value, sh.shift); if (i >= 0) { const r = list.querySelector(`[data-i="${Math.max(0, i - 1)}"]`); if (r) list.scrollTop = r.offsetTop - list.offsetTop; } });
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } e.stopPropagation(); });
+  box.append(h('div', { class: 'pfind' }, list, h('div', { class: 'pkeys' }, inp, pbtn('Go', go, 'fill'))));
+  requestAnimationFrame(() => { const r = list.querySelector(`[data-i="${Math.max(0, guess - 1)}"]`); if (r) list.scrollTop = r.offsetTop - list.offsetTop; });
+}
+
+/* the paragraphs a printed page holds, and the word each is seen from on it */
+function paperPageParas(i) {
+  const x = PV.x, d = R.doc, start = x.pages[i], end = pxPageEnd(x, i), out = [];
+  let b = d.blockOfWord(start), off = start - d.cum[b];
+  for (; b < d.blocks.length && d.cum[b] < Math.max(end, start + 1); b++, off = 0) if (paperParaOk(b)) out.push([b, off]);
+  return out;
+}
+function paperParas(box) {
+  const x = PV.x, sh = PV.sh, i = PV.page, d = R.doc;
+  box.append(paperHead('‹ Clock', `p.${pxLabel(x, i, sh.shift)}: which paragraph are you in?`,
+    i > 0 ? pbtn(`‹ p.${pxLabel(x, i - 1, sh.shift)}`, () => paperStep(-1)) : null,
+    i < x.pages.length - 1 ? pbtn(`p.${pxLabel(x, i + 1, sh.shift)} ›`, () => paperStep(1)) : null));
+  const noted = new Set((d.inks || []).map(m => m.para));
+  const list = h('div', { class: 'plist' });
+  for (const [b, off] of paperPageParas(i)) {
+    const tk = d.tokens(b), t = d.blocks[b].text || '';
+    const text = (off > 0 ? '… ' : '') + (off < tk.length ? t.slice(tk[off][0]) : '');
+    list.append(h('button', { class: 'prow para' + (d.blocks[b].t === 'h' ? ' h' : ''), onclick: () => { paperTouch(); pcFix(d.cum[b] + off); paperShow('para', { para: b }); } },
+      h('span', { class: 'ps', text }), noted.has(b) ? h('small', { class: 'pnoted', text: 'your notes' }) : null));
+  }
+  box.append(list);
+}
+
+/* one paragraph, a margin to write in */
+function paperPara(box) {
+  const x = PV.x, sh = PV.sh, d = R.doc, pi = PV.para, L = G.font * LINE[S.line - 1];
+  const neighbour = dir => { for (let p = pi + dir; p >= 0 && p < d.blocks.length; p += dir) if (paperParaOk(p)) return p; return -1; };
+  box.append(paperHead('‹ Clock', '', pbtn('‹ Previous', () => paperStep(-1)), pbtn('Next ›', () => paperStep(1))));
+  const font = `font-family:${FONTS[S.font]};font-size:${G.font}px;line-height:${LINE[S.line - 1]};--lh:${L}px`;
+  const wrap = h('div', { class: 'pwrap' }), col = h('div', { class: 'pcol', style: font });
+  const prev = neighbour(-1), next = neighbour(1);
+  if (prev >= 0) col.append(h('div', { class: 'pctx before' }, h('div', { text: d.blocks[prev].text })));
+  const text = h('div', { class: 'ptext' + (d.blocks[pi].t === 'h' ? ' h' : '') }), t = d.blocks[pi].text || '';
+  d.tokens(pi).forEach(([a, z], k) => {
+    if (k) text.append(' ');
+    text.append(h('span', { 'data-g': d.cum[pi] + k, text: t.slice(a, z) }));
+  });
+  col.append(text);
+  if (next >= 0) col.append(h('div', { class: 'pctx after', text: d.blocks[next].text }));
+  const gutter = h('div', { class: 'pgut' }), margin = h('div', { class: 'pmargin' });
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('class', 'pink');
+  wrap.append(gutter, col, margin, svg);
+  box.append(wrap, h('div', { class: 'phint', text: 'Write in the margin with Apple Pencil  ·  ← → previous / next paragraph  ·  Esc for the clock' }));
+  requestAnimationFrame(() => paperParaLayout(wrap, text, gutter, svg));
+  paperInk(wrap, margin, text, svg);
+}
+function paperWordsGeo(wrap, text) {        // {g, x, w, top, line} of each word, in wrap coordinates
+  const wr = wrap.getBoundingClientRect(), L = G.font * LINE[S.line - 1];
+  return [...text.children].map(e => { const r = e.getBoundingClientRect(); return { g: +e.dataset.g, x: r.left - wr.left, w: r.width, top: r.top - wr.top + wrap.scrollTop - (L - r.height) / 2, el: e }; });
+}
+function paperParaLayout(wrap, text, gutter, svg) {
+  if (!PV || PV.view !== 'para') return;
+  const x = PV.x, sh = PV.sh, d = R.doc, pi = PV.para, L = G.font * LINE[S.line - 1];
+  const words = paperWordsGeo(wrap, text); if (!words.length) return;
+  const wr = wrap.getBoundingClientRect(), tr = text.getBoundingClientRect();
+  PV.geo = { words, colL: tr.left - wr.left, colR: tr.right - wr.left, L };
+  svg.setAttribute('width', wrap.scrollWidth); svg.setAttribute('height', wrap.scrollHeight);
+  // where the printed pages turn: the page in the gutter beside its line
+  let labelled = false;
+  gutter.textContent = '';
+  const mark = (j, wd, grey) => gutter.append(h('span', { class: 'pgl' + (grey ? ' grey' : ''), style: `top:${(wd.top + (L - 22) / 2).toFixed(1)}px`, text: 'p.' + pxLabel(x, j, sh.shift) }));
+  x.pages.forEach((ps, j) => {
+    if (ps < d.cum[pi] || ps >= d.cum[pi + 1]) return;
+    const wd = words.find(q => q.g === ps); if (!wd) return;
+    mark(j, wd, false);
+    if (ps > d.cum[pi]) wd.el.classList.add('pturn');
+    if (Math.abs(wd.top - words[0].top) < 2) labelled = true;
+  });
+  if (!labelled) mark(pxPageAt(x, words[0].g), words[0], true);
+  paperDrawNotes(svg);
+}
+function paperDrawNotes(svg) {               // the ink tied to this paragraph's words, as the screen reader shows it
+  svg.textContent = '';
+  const geo = PV.geo, at = new Map(geo.words.map(q => [q.g, q]));
+  for (const m of R.doc.inks || []) {
+    if (!Array.isArray(m.pts) || !m.pts.length || !m.pts.every(p => at.has(p[0]))) continue;
+    const s = geo.L / (m.lh || geo.L);
+    inkPaths(svg, m.pts.map(([g, kind, u, v, , w]) => {
+      const q = at.get(g);
+      const px = kind === 0 ? q.x + u / 1000 * q.w : kind === 1 ? geo.colL - u * s : kind === 2 ? geo.colR + u * s : q.x + u * s;
+      return [px, q.top + v / 1000 * geo.L, inkWidth(w, s, 1.2)];
+    }));
+  }
+}
+/* the pen in the margin: tied to the first word of the line beside it, in the
+   reader's own format (right margin, kind 2), so the screen reader shows it */
+function paperInk(wrap, margin, text, svg) {
+  let st = null;
+  wrap.addEventListener('touchstart', e => { if (e.touches.length === 1 && e.touches[0].touchType === 'stylus') e.preventDefault(); }, { passive: false });
+  wrap.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'touch' || !PV || !PV.geo) return;
+    const wr = wrap.getBoundingClientRect();
+    if (e.clientX - wr.left < PV.geo.colR + 12) return;          // the margin only: the text is not written on here
+    paperTouch();
+    st = { wr, pts: [], nib: { n: 0, x: 0, y: 0, t: 0, w: 0, v: 0 }, live: document.createElementNS('http://www.w3.org/2000/svg', 'g') };
+    svg.append(st.live);
+    try { wrap.setPointerCapture(e.pointerId); } catch (_) {}
+    move(e); e.preventDefault();
+  });
+  const move = e => {
+    if (!st) return;
+    const L = PV.geo.L, k = L / KOBO_L, evs = e.getCoalescedEvents ? e.getCoalescedEvents() : []; if (!evs.length) evs.push(e);
+    for (const v of evs) { const px = v.clientX - st.wr.left, py = v.clientY - st.wr.top + wrap.scrollTop; st.pts.push([px, py, nibPoint(st.nib, px, py, v.pressure, v.timeStamp, k)]); }
+    st.live.textContent = ''; inkPaths(st.live, st.pts.map(([a, b, w]) => [a, b, inkWidth(w * 10, k, 1.2)]));
+    e.preventDefault();
+  };
+  wrap.addEventListener('pointermove', move);
+  const end = () => {
+    if (!st) return;
+    const s = st; st = null; s.live.remove();
+    const geo = PV.geo, L = geo.L;
+    if (s.pts.length < 2) return;
+    const y0 = s.pts[0][1];
+    let anc = geo.words[0], best = Infinity;
+    for (const q of geo.words) { const dd = Math.abs(q.top + L / 2 - y0); if (dd < best - 0.5) { best = dd; anc = q; } }
+    anc = geo.words.find(q => Math.abs(q.top - anc.top) < 2) || anc;   // the line's first word
+    const k = KOBO_L / L;
+    const pts = s.pts.map(([px, py, w]) => [anc.g, 2, Math.round((px - geo.colR) * k), Math.round((py - anc.top) * 1000 / L), Math.round(anc.top), storeW(w)]);
+    const m = { id: `mg-web-${Date.now()}-${rnd()}`, article: R.id, page: 0, para: PV.para, anchor_word: anc.g, lh: KOBO_L, pts, created_at: localIso() };
+    push({ op: 'add-margin', data: m });
+    R.doc.inks = (R.doc.inks || []).concat([m]);
+    paperDrawNotes(svg);
+  };
+  wrap.addEventListener('pointerup', end); wrap.addEventListener('pointercancel', end);
+}
+
+/* the page numbers of the owner's copy */
+function paperCheck(box) {
+  const x = PV.x, i = pxCheckPage(x);
+  box.append(paperHead('‹ Back', 'Your copy’s page numbers'));
+  const num = pxLabel(x, i, PV.shift);
+  box.append(h('div', { class: 'pcheckv' },
+    h('p', { text: 'Find this in your copy. It’s the start of a chapter, so it’s easy to spot:' }),
+    h('blockquote', { text: '“' + pxSentence(x, x.pages[i], 30) + '”' }),
+    h('p', { text: `The ebook has it on page ${pxLabel(x, i, 0)}. What page is it on in yours?` }),
+    h('div', { class: 'pstep' }, pbtn('−', () => paperStep(-1)), h('span', { class: 'pbig', text: num }), pbtn('+', () => paperStep(1))),
+    h('div', { class: 'prowb' },
+      PV.shift !== 0 ? pbtn('Same as the ebook', () => { PV.shift = 0; paperRender(); }) : h('span'),
+      pbtn('That’s right', () => {
+        Object.assign(PV.sh, { shift: PV.shift, checked: true }); paperPublish(PV.id, PV.sh);
+        paperShow('clock');
+      }, 'fill'))));
+}
+function paperKey(e) {
+  if (!$('backdrop').hidden) return false;
+  if (e.target && e.target.closest && e.target.closest('input, textarea')) return true;
+  if (e.key === 'Escape') { e.preventDefault(); paperTouch(); paperBack(); return true; }
+  if (['ArrowRight', 'PageDown', 'ArrowDown'].includes(e.key)) { e.preventDefault(); paperStep(1); }
+  else if (['ArrowLeft', 'PageUp', 'ArrowUp'].includes(e.key)) { e.preventDefault(); paperStep(-1); }
+  return true;
+}
 
 /* stats */
 let STATS = null;

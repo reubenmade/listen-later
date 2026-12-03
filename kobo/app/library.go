@@ -49,6 +49,9 @@ type libMeta struct {
 	AddedBy   string `json:"added_by,omitempty"`
 	AddedNote string `json:"added_note,omitempty"`
 	ExpiresAt string `json:"expires_at,omitempty"` // leaves the list then, unless kept
+	// Paper: how this book opens and reads on paper (READ-16), as the newest
+	// client to change it left it. Absent for books never read on paper.
+	Paper *paperSync `json:"paper,omitempty"`
 }
 
 type libBlock struct {

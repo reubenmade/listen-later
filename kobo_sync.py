@@ -706,8 +706,11 @@ def article(article_id):
         from pkm import store
         with store.read() as cur:
             refl = pkm.device.reflection_left(cur, article_id)
+            paper = pkm.device.paper_states(cur, article_id).get(article_id)
         if refl:
             meta['reflection'] = refl
+        if paper:
+            meta['paper'] = paper
     except Exception:
         logger.exception('kobo: reflection lookup failed for %s', article_id)
     return jsonify(meta)

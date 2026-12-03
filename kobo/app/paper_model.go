@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"math"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -46,6 +47,19 @@ type paperBook struct {
 	SessActive float64   `json:"sess_active"` // minutes, up to FixAt
 	SessFixes  int       `json:"sess_fixes"`
 	LastTouch  time.Time `json:"last_touch,omitempty"`
+	// TS is when Mode, Shift, Checked or WPM last changed, here or on
+	// another client: the newest of the two wins on a sync.
+	TS string `json:"ts,omitempty"`
+}
+
+// paperSync is what the server keeps of a book read on paper (the sync
+// listing's per-document "paper"): the part of paperBook every client shares.
+type paperSync struct {
+	Mode    string  `json:"mode"`
+	Shift   int     `json:"shift"`
+	Checked bool    `json:"checked"`
+	WPM     float64 `json:"wpm"`
+	TS      string  `json:"ts"`
 }
 
 type paperStore struct {
@@ -96,11 +110,65 @@ func paperMode(s *Store, def *ArticleDef) bool {
 func setPaperMode(s *Store, id string, on bool) {
 	ps := paperStoreFor(s)
 	b := ps.book(id)
-	b.Mode = "screen"
+	mode := "screen"
 	if on {
-		b.Mode = "paper"
+		mode = "paper"
+	}
+	if b.Mode != mode {
+		b.Mode = mode
+		ps.publish(s, id)
 	}
 	ps.save()
+}
+
+// publish sends the shared part of a book's paper state (mode, page shift,
+// pace) as one "paper" event, so the other clients open it the same way.
+// The caller saves.
+func (ps *paperStore) publish(s *Store, id string) {
+	b := ps.book(id)
+	mode := b.Mode
+	if mode != "paper" {
+		mode = "screen"
+	}
+	b.TS = time.Now().UTC().Format(time.RFC3339)
+	data := map[string]any{"mode": mode, "shift": b.Shift, "checked": b.Checked}
+	if b.WPM > 0 {
+		data["wpm"] = math.Round(b.WPM*10) / 10
+	}
+	s.Event("paper", id, data)
+}
+
+// adoptServerPaper takes another client's newer paper state for each book
+// in the listing. Reports whether anything changed.
+func adoptServerPaper(s *Store, metas []libMeta) bool {
+	ps := paperStoreFor(s)
+	changed := false
+	for _, m := range metas {
+		p := m.Paper
+		if p == nil || p.TS == "" {
+			continue
+		}
+		theirs, err := time.Parse(time.RFC3339, p.TS)
+		if err != nil {
+			continue
+		}
+		b := ps.Books[m.ID]
+		if b != nil && b.TS != "" {
+			if mine, err := time.Parse(time.RFC3339, b.TS); err == nil && !theirs.After(mine) {
+				continue
+			}
+		}
+		b = ps.book(m.ID)
+		b.Mode, b.Shift, b.Checked, b.TS = p.Mode, p.Shift, p.Checked, p.TS
+		if p.WPM >= paperMinWPM && p.WPM <= paperMaxWPM {
+			b.WPM = p.WPM
+		}
+		changed = true
+	}
+	if changed {
+		ps.save()
+	}
+	return changed
 }
 
 func (b *paperBook) wpm() float64 {

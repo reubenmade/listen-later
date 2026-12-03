@@ -63,3 +63,34 @@ def test_document_download_carries_what_was_left_after_the_last_page(app_module,
     assert got['ts'] == '2026-12-03T09:00:00Z' and 'connect_blocks' not in got          # empty values are left out
     listing = client.get('/api/kobo/sync', headers=device_headers).get_json()
     assert all('reflection' not in a for a in listing['articles'])                     # the listing stays light
+
+
+def test_reading_on_paper_follows_the_book_to_every_client(app_module, client, device_headers):
+    """READ-16: how a book opens (paper or screen), the page shift and the pace
+    on paper are shared. A Kobo from before the 'paper' event is read from its
+    open and paper_pages events; once a client sends 'paper', the newest wins."""
+    from conftest import BOOK
+    push(client, device_headers, [
+        {'id': 'pp-1', 'op': 'event', 'data': {'type': 'open', 'article': BOOK, 'ts': '2026-12-03T07:00:00Z', 'data': {'paper': True}}},
+        {'id': 'pp-2', 'op': 'event', 'data': {'type': 'paper_pages', 'article': BOOK, 'ts': '2026-12-03T07:01:00Z', 'data': {'shift': 2}}},
+    ])
+    got = client.get(f'/api/kobo/articles/{BOOK}', headers=device_headers).get_json()['paper']
+    assert got == {'mode': 'paper', 'shift': 2, 'checked': True, 'wpm': None, 'ts': '2026-12-03T07:01:00Z'}
+    listed = {a['id']: a for a in client.get('/api/kobo/sync', headers=device_headers).get_json()['articles']}
+    assert listed[BOOK]['paper']['mode'] == 'paper'
+    # an open on screen elsewhere (old clients): the book opens on screen from then on
+    push(client, device_headers, [{'id': 'pp-3', 'op': 'event', 'data': {'type': 'open', 'article': BOOK, 'ts': '2026-12-03T08:00:00Z', 'data': {'pages': 300}}}], device='web')
+    got = client.get(f'/api/kobo/articles/{BOOK}', headers=device_headers).get_json()['paper']
+    assert got['mode'] == 'screen' and got['shift'] == 2
+    # the whole state, sent by a client that knows it; a later plain open no longer counts
+    push(client, device_headers, [
+        {'id': 'pp-4', 'op': 'event', 'data': {'type': 'paper', 'article': BOOK, 'ts': '2026-12-03T09:00:00Z',
+                                               'data': {'mode': 'paper', 'shift': -1, 'checked': True, 'wpm': 241.37}}},
+        {'id': 'pp-5', 'op': 'event', 'data': {'type': 'open', 'article': BOOK, 'ts': '2026-12-03T10:00:00Z', 'data': {}}},
+    ], device='web')
+    got = client.get(f'/api/kobo/articles/{BOOK}', headers=device_headers).get_json()['paper']
+    assert got == {'mode': 'paper', 'shift': -1, 'checked': True, 'wpm': 241.4, 'ts': '2026-12-03T09:00:00Z'}
+    push(client, device_headers, [{'id': 'pp-6', 'op': 'event', 'data': {'type': 'paper', 'article': BOOK, 'ts': '2026-12-03T11:00:00Z',
+                                                                         'data': {'mode': 'screen', 'shift': -1, 'checked': True, 'wpm': 5000}}}])
+    got = client.get(f'/api/kobo/articles/{BOOK}', headers=device_headers).get_json()['paper']
+    assert got['mode'] == 'screen' and got['wpm'] is None          # an impossible pace is not kept

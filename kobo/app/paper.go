@@ -110,7 +110,10 @@ func (p *Pager) openPaper(a *App, def ArticleDef) {
 	paperFaces()
 	s := &Paper{p: p, def: def, x: newPaperIndex(&def), ps: paperStoreFor(a.Store), down: map[int]time.Time{}}
 	s.b = s.ps.book(def.ID)
-	s.b.Mode = "paper"
+	if s.b.Mode != "paper" {
+		s.b.Mode = "paper"
+		s.ps.publish(a.Store, def.ID)
+	}
 	now := paperNow()
 	// Read on screen (or another device) since the paper place was last
 	// set: start from there.
@@ -150,6 +153,7 @@ func (s *Paper) leave(a *App, onScreen bool) {
 	s.saveProgress(a)
 	if onScreen {
 		s.b.Mode = "screen"
+		s.ps.publish(a.Store, s.def.ID)
 	}
 	s.ps.save()
 	a.Background = s.prevBg
@@ -213,7 +217,11 @@ func (s *Paper) saveProgress(a *App) {
 
 // fix: the owner says where they are.
 func (s *Paper) fix(a *App, w int) {
+	pace := s.b.WPM
 	s.b.Fix(paperNow(), clamp(w, 0, max(s.x.total-1, 0)))
+	if s.b.WPM != pace {
+		s.ps.publish(a.Store, s.def.ID) // a pace learned here is the pace everywhere
+	}
 	s.ps.save()
 	s.saveProgress(a)
 }
@@ -1035,8 +1043,9 @@ func (s *Paper) renderCheck(a *App, c *image.RGBA) {
 	}
 	s.button(c, image.Rect(a.W-x-420, by, a.W-x, by+100), "That's right", true, func() {
 		s.b.Shift, s.b.Checked = s.shift, true
+		a.Store.Event("paper_pages", s.def.ID, map[string]any{"shift": s.shift}) // for servers from before "paper"
+		s.ps.publish(a.Store, s.def.ID)
 		s.ps.save()
-		a.Store.Event("paper_pages", s.def.ID, map[string]any{"shift": s.shift})
 		s.view = pvClock
 		a.Render(RefreshFull)
 	})

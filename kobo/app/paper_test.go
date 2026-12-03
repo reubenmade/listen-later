@@ -1,6 +1,9 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -57,5 +60,46 @@ func TestPaperPace(t *testing.T) {
 	b.Fix(t0.Add(time.Hour), 100) // a correction while stopped teaches nothing
 	if b.WPM != 300 {
 		t.Fatalf("pace changed while stopped: %v", b.WPM)
+	}
+}
+
+func TestPaperStateSyncs(t *testing.T) {
+	dir := t.TempDir()
+	st := OpenStore(dir)
+	paperState = nil
+	setPaperMode(st, "b", true)
+	q, _ := filepath.Glob(filepath.Join(dir, "queue", "*-event-*.json"))
+	if len(q) != 1 {
+		t.Fatalf("turning paper on sends one paper event, got %d", len(q))
+	}
+	data, _ := os.ReadFile(q[0])
+	if !strings.Contains(string(data), `"type": "paper"`) || !strings.Contains(string(data), `"mode": "paper"`) {
+		t.Fatalf("event: %s", data)
+	}
+	setPaperMode(st, "b", true) // no change, nothing sent
+	if q, _ := filepath.Glob(filepath.Join(dir, "queue", "*-event-*.json")); len(q) != 1 {
+		t.Fatalf("an unchanged mode was sent again")
+	}
+	mine := paperStoreFor(st).Books["b"].TS
+	// an older state from the server is ignored; a newer one is taken whole
+	old := &paperSync{Mode: "screen", Shift: 5, TS: "2020-01-01T00:00:00Z"}
+	if adoptServerPaper(st, []libMeta{{ID: "b", Paper: old}}) {
+		t.Fatalf("adopted an older state")
+	}
+	newer := &paperSync{Mode: "screen", Shift: -2, Checked: true, WPM: 250, TS: time.Now().Add(time.Hour).UTC().Format(time.RFC3339)}
+	if !adoptServerPaper(st, []libMeta{{ID: "b", Paper: newer}, {ID: "c"}}) {
+		t.Fatalf("did not adopt a newer state")
+	}
+	b := paperStoreFor(st).Books["b"]
+	if b.Mode != "screen" || b.Shift != -2 || !b.Checked || b.WPM != 250 || b.TS == mine {
+		t.Fatalf("adopted %+v", b)
+	}
+	def := ArticleDef{ID: "b", Pages: []printPage{{"1", 0, 0}}}
+	if paperMode(st, &def) {
+		t.Fatalf("the book should now open on screen")
+	}
+	paperState = nil // reloads from paper.json
+	if paperStoreFor(st).Books["b"].Shift != -2 {
+		t.Fatalf("not saved")
 	}
 }

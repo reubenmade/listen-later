@@ -129,6 +129,8 @@ def sync_extras():
                 x['expires_at'] = exp
             if x:
                 per_doc[r['id']] = x
+        for aid, st in paper_states(cur).items():   # READ-16: how each book read on paper opens, on every client
+            per_doc.setdefault(aid, {})['paper'] = st
     feed = [{k: c[k] for k in ('id', 'agent', 'agent_name', 'key', 'kind', 'title', 'text', 'body', 'priority',
                                'pinned', 'actions', 'response', 'updated_at', 'expires_at')} for c in cards.feed()]
     return {'per_doc': per_doc, 'feed': feed, 'collections': collections.for_device(), 'schema': SCHEMA_VERSION}
@@ -143,6 +145,58 @@ def scratchpad():
     val = store.loads(row['value'], {}) or {}
     ink = sum(len(b.get('strokes') or []) for b in val.get('blocks') or [] if isinstance(b, dict) and b.get('t') == 'ink')
     return {'text': val.get('text') or '', 'updated_at': row['ts'], 'handwriting': ink}
+
+
+def paper_states(cur, article_id=None):
+    """Reading on paper (FEATURES.md READ-16), per book: how it opens ('paper'
+    or 'screen'), the owner's page numbers against the ebook's (shift, and
+    whether they checked it) and their learned pace on paper (wpm, None until
+    learned), with the time the newest of them was set. Every client sends the
+    whole of it as a 'paper' event each time any of it changes; the newest
+    wins. A book whose clients predate that event is read from what the Kobo
+    sent before: the newest 'open' (with {"paper": true} or not) for the mode
+    and the newest 'paper_pages' for the shift. Books never read on paper are
+    left out. {article id: {mode, shift, checked, wpm, ts}}"""
+    where, args = '', ()
+    if article_id:
+        where, args = ' AND article_id = ?', (article_id,)
+    out = {}
+    for r in cur.execute(f"""SELECT article_id, type, ts, data FROM kobo_events
+                             WHERE type IN ('paper', 'paper_pages', 'open'){where} ORDER BY ts, id""", args).fetchall():
+        d = store.loads(r['data'], {}) or {}
+        if not isinstance(d, dict):
+            d = {}
+        cur_ = out.get(r['article_id'])
+        if r['type'] == 'paper':
+            try:
+                shift = int(d.get('shift') or 0)
+            except (TypeError, ValueError):
+                shift = 0
+            try:
+                wpm = float(d.get('wpm') or 0)
+            except (TypeError, ValueError):
+                wpm = 0
+            out[r['article_id']] = {'mode': 'paper' if d.get('mode') == 'paper' else 'screen',
+                                    'shift': max(-2000, min(2000, shift)), 'checked': bool(d.get('checked')),
+                                    'wpm': round(wpm, 1) if 60 <= wpm <= 800 else None, 'ts': r['ts'], 'v': 2}
+            continue
+        if cur_ and cur_.get('v') == 2:
+            continue                       # the whole state has been sent since: older shapes no longer count
+        if r['type'] == 'open':
+            if not cur_ and not d.get('paper'):
+                continue
+            cur_ = cur_ or {'mode': 'screen', 'shift': 0, 'checked': False, 'wpm': None}
+            cur_.update(mode='paper' if d.get('paper') else 'screen', ts=r['ts'])
+        else:                              # paper_pages
+            cur_ = cur_ or {'mode': 'paper', 'shift': 0, 'checked': False, 'wpm': None}
+            try:
+                cur_.update(shift=int(d.get('shift') or 0), checked=True, ts=r['ts'])
+            except (TypeError, ValueError):
+                continue
+        out[r['article_id']] = cur_
+    for v in out.values():
+        v.pop('v', None)
+    return out
 
 
 RATINGS = ('', 'not for me', 'fine', 'good', 'very good', 'one to keep')

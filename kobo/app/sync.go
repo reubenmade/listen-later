@@ -432,6 +432,7 @@ func (a *App) StartSync(announce bool) {
 				}
 			}
 			n := LoadLibrary(dir, a.Store)
+			adoptServerPaper(a.Store, readLibIndex(dir)) // READ-16: paper or screen, page shift, pace
 			// Read further on another device while this document sat open
 			// here: go there, or the next page turn would send the old place
 			// back as the newest.
