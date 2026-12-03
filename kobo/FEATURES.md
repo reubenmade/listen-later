@@ -2408,6 +2408,32 @@ left out. Each is **e-ink only**; *Web today* is *N/A* for all of them.
   `/builder` page, not the reader; how the server runs Claude Code is
   `docs/BUILDER.md` at the repository root. (`builder-threads.png`,
   `builder-thread.png`)
+- **DEV-14 Claude asks the reader for context** (added 2026-12-03): while it
+  works on a brief, Claude can ask this reader for one thing at a time, with
+  a reason: the last N lines of its log (at most 1000, from the last 256 KB),
+  a picture of its screen (grey PNG; by default the screen *under* the
+  control centre or the Claude screen, i.e. what Reuben was looking at, drawn
+  without refreshing the panel; "top" for what is shown), its state (build,
+  screen stack, open panel, size and turn, device settings, last sync and its
+  error, queued and parked ops, `update.json`), the list of files in its data
+  folder (size, time, path), or one file from it. The reader answers on its
+  own, without a prompt: after a sync whose answer has `builder_context` > 0,
+  and on every fetch of the Claude screen whose answer has `context_pending`
+  > 0 (so within about 15 seconds while a thread runs and the screen is
+  open). It never sends anything outside its data folder (so never
+  `config.cfg`), names that look like secrets (token, key, secret, password,
+  credential, wifi, `.cfg`, `.pem`, `.state`), a symlink leading out, a file
+  over 512 KB, or a binary file other than a PNG; the device token is
+  scrubbed from any text. The Claude screen's list ends with "Claude may ask
+  this Kobo for its log, screen and files: on | off" (`device.json`
+  `claude_ask_off`); off, each request is refused at once with that reason.
+  Each request and answer appears as the thread's current step ("Asked the
+  Kobo for …: <reason>", "The Kobo sent …"). Wire: `GET
+  /api/builder/context-pending` → `{"requests": [{"id", "kind", "arg",
+  "reason"}]}`; `POST /api/builder/context/<id>/answer` with `{"text" |
+  "data_b64", "mime", "note"}` or `{"refused": "<why>"}`. Server side:
+  `builder_context.py`. No web counterpart (the web is not where the bugs
+  are). (`builder-threads.png`)
 
 ---
 

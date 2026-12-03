@@ -50,6 +50,7 @@ type bStatus struct {
 type bList struct {
 	Threads []bThread `json:"threads"`
 	Status  bStatus   `json:"status"`
+	Context int       `json:"context_pending"` // Claude's requests for context (context.go)
 }
 
 func builderCache(dir string) string { return filepath.Join(dir, "builder.json") }
@@ -173,7 +174,12 @@ func (v *BuilderView) fetch(a *App) {
 	var got bList
 	dir := a.Store.dir
 	v.online(a, func() error {
-		return Sync.do("GET", "/api/builder/threads?full=1&limit=12", nil, &got)
+		err := Sync.do("GET", "/api/builder/threads?full=1&limit=12", nil, &got)
+		if err == nil && got.Context > 0 && answerContext(a) > 0 {
+			// the answers are step lines in the thread: show them
+			Sync.do("GET", "/api/builder/threads?full=1&limit=12", nil, &got)
+		}
+		return err
 	}, func(err error) {
 		v.fetched = time.Now()
 		if err != nil {
@@ -354,6 +360,19 @@ func (v *BuilderView) renderList(a *App, btn func(string, int, int, bool, func()
 	y := r.Min.Y + 140
 	HLine(c, bM, a.W-bM, y, 2, 0)
 	v.rows = v.rows[:0]
+	// DEV-14: whether Claude's requests for this reader's log, screen and
+	// files are answered (context.go).
+	ask := "Claude may ask this Kobo for its log, screen and files: on"
+	if Dev.ClaudeAskOff {
+		ask = "Claude may ask this Kobo for its log, screen and files: off"
+	}
+	bottom := r.Max.Y - 96
+	v.btns = append(v.btns, &Button{R: image.Rect(bM, bottom+16, a.W-bM, bottom+80), Label: ask,
+		OnTap: func() {
+			Dev.ClaudeAskOff = !Dev.ClaudeAskOff
+			saveDeviceSettings()
+			v.repaint(a)
+		}})
 	if len(v.data.Threads) == 0 {
 		WrapDraw(c, Body, "No threads yet. Tap new and say what you would like built: Claude Code works on "+
 			"listen-later on the server, tests it, and ships it to main.", bM, y+30, a.W-2*bM, 90)
@@ -361,7 +380,7 @@ func (v *BuilderView) renderList(a *App, btn func(string, int, int, bool, func()
 	}
 	for _, t := range v.data.Threads {
 		row := image.Rect(0, y, a.W, y+112)
-		if row.Max.Y > r.Max.Y {
+		if row.Max.Y > bottom {
 			break
 		}
 		DrawStringTop(c, Bold, fitText(Bold, t.Title, a.W-2*bM), bM, y+16, 0)

@@ -50,6 +50,7 @@ type SyncResult struct {
 	RemoteComplete   bool        // Remote is every highlight, so one missing from it was removed
 	FeedChanged      bool        // the home-screen cards or agent notes are different
 	LayoutChanged    bool        // reader settings were changed on another device
+	ContextPending   int         // the builder's Claude is waiting on this many requests (context.go)
 }
 
 func (r SyncResult) String() string {
@@ -204,8 +205,9 @@ func SyncNow(dataDir string) (SyncResult, error) {
 		Articles    []libMeta       `json:"articles"`
 		Suggestions []suggestion    `json:"suggestions"`
 		Curator     json.RawMessage `json:"curator"`
-		Feed        json.RawMessage `json:"feed"` // home-screen cards, composed by the server
-		Stats       json.RawMessage `json:"stats"` // the reading habit numbers (stats.go)
+		Feed        json.RawMessage `json:"feed"`            // home-screen cards, composed by the server
+		Stats       json.RawMessage `json:"stats"`           // the reading habit numbers (stats.go)
+		Context     int             `json:"builder_context"` // requests from the builder (context.go)
 		Settings    struct {
 			Reader json.RawMessage `json:"reader"`
 			TS     string          `json:"ts"`
@@ -215,6 +217,7 @@ func SyncNow(dataDir string) (SyncResult, error) {
 		return res, fmt.Errorf("pull: %w", err)
 	}
 	res.Total = len(index.Articles)
+	res.ContextPending = index.Context
 	res.LayoutChanged = adoptServerReader(index.Settings.Reader, index.Settings.TS)
 	os.MkdirAll(libDir(dataDir), 0755)
 	have := map[string]string{}
@@ -404,6 +407,9 @@ func (a *App) StartSync(announce bool) {
 			wifiBusy.Store(false)
 		}
 		res, err := SyncNow(dir)
+		if err == nil && res.ContextPending > 0 {
+			answerContext(a) // Claude, working on a brief, asked this reader for something
+		}
 		staged := ""
 		if err == nil && checkUpdate != nil {
 			staged = checkUpdate(dir) // a newer build of this app, signed by the owner

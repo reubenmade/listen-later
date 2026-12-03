@@ -672,7 +672,18 @@ def sync():
                     # additive (schema 2): the home-screen feed, every collection, the contract version
                     'feed': extras['feed'], 'collections': extras['collections'], 'schema': extras['schema'],
                     # additive: the reading habit numbers (STAT-01), computed after this sync's push
-                    'stats': _habit()})
+                    'stats': _habit(),
+                    # additive: the builder's Claude is waiting on this many context requests
+                    # (builder_context.py); the device answers them after the sync
+                    'builder_context': _builder_context()})
+
+
+def _builder_context():
+    try:
+        import builder_context
+        return builder_context.pending_count()
+    except Exception:
+        return 0
 
 
 def _habit():

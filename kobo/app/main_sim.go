@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"image"
 	"log"
@@ -937,6 +938,30 @@ func main() {
 		bv.note = ""
 		a.Render(RefreshAuto)
 		d.Snap("builder")
+		// DEV-14: a picture of the screen for Claude is of what lies under
+		// the Claude screen, and leaves the canvas as it was
+		before := append([]uint8(nil), a.D.Canvas().Pix...)
+		under, note, err1 := screenPNG(a, true)
+		top, _, err2 := screenPNG(a, false)
+		if err1 != nil || err2 != nil || bytes.Equal(under, top) || !strings.Contains(note, "Builder") {
+			log.Printf("sim: FAIL screen for Claude: %v %v %q", err1, err2, note)
+		} else if !bytes.Equal(before, a.D.Canvas().Pix) {
+			log.Printf("sim: FAIL picturing the screen for Claude changed the canvas")
+		} else {
+			os.WriteFile(filepath.Join(d.dir, "builder-context-screen.png"), under, 0644)
+		}
+		for _, b := range bv.btns {
+			if strings.HasPrefix(b.Label, "Claude may ask") {
+				tap(mid(b.R))
+				if !Dev.ClaudeAskOff || !strings.HasSuffix(bv.btns[len(bv.btns)-1].Label, "off") {
+					log.Printf("sim: FAIL the context switch did not turn answering off")
+				}
+				tap(mid(b.R))
+			}
+		}
+		if Dev.ClaudeAskOff {
+			log.Printf("sim: FAIL the context switch did not turn answering back on")
+		}
 		tap(mid(bv.rows[1]))
 		d.Snap("builder-thread")
 		for _, b := range bv.btns {

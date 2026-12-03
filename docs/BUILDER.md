@@ -16,6 +16,7 @@ commits on `main` (and deploys the revert the same way).
 | Threads, messages, the API, the `/builder` page | `builder.py` |
 | The runner (one brief at a time, in the worker container) | `builder_runner.py`, started from `worker.py` |
 | The Kobo screens | `kobo/app/builder.go` (FEATURES.md DEV-13) |
+| Claude asks the Kobo for context | `builder_context.py`, `tools/kobo_context.py`, `kobo/app/context.go` (DEV-14) |
 | Claude Code and the `builder` user | `Dockerfile` |
 | Tests (with a stand-in for Claude Code) | `tests/test_builder.py` |
 
@@ -135,14 +136,43 @@ deploys the commit itself (`live.py`):
 cross-compiles the app (as the `builder` user, with the Go it keeps in the
 data volume), signs it in its own root process with the key, and stores it
 where `/api/kobo/firmware` serves it; the commit carries
-`Kobo-published-on-server: yes` and `kobo-build.yml` skips its publish step
-(it still runs the tests). The key is used only if its public half is the
+`Kobo-published-on-server: yes` and `kobo-build.yml` skips the whole job (the runner already ran the Go tests and built it). The key is used only if its public half is the
 `updatePubKey` in `kobo/app/update.go` as it was *before* the change, so a
 brief cannot redirect which key is trusted. Without the key, GitHub publishes
 as before. The key goes in `/app/data/secrets/kobo-update.key` (64 hex
 characters, the same seed as the `KOBO_UPDATE_KEY` Actions secret; the
 directory is root's alone), or `KOBO_UPDATE_KEY` in `.env` (then every
 container's environment has it).
+
+## Asking the Kobo for context
+
+Most of what Reuben briefs runs on the Kobo, so Claude can ask the reader for
+what it needs to see, one request at a time, each with a reason:
+
+```
+python tools/kobo_context.py log 300 --why "the freeze after wake"
+python tools/kobo_context.py screen --why "how the card lays out"   # prints the PNG's path
+python tools/kobo_context.py state | files --why "..."
+python tools/kobo_context.py file library/<id>.json --why "..."
+```
+
+- **Request based, least privilege.** Nothing is uploaded in advance. The
+  runner opens a token for each Claude run (`BUILDER_CONTEXT_TOKEN`, with
+  `BUILDER_CONTEXT_URL`, in Claude's environment) and closes it when the run
+  ends; requests still pending then expire. That token can ask and read its
+  own run's answers, nothing else (not the device API, not the library). At
+  most 4 pending and 40 per thread.
+- **The Kobo answers by itself**, after a sync that says requests are
+  waiting, and within ~15 seconds while the Claude screen is open on a
+  running thread. It decides what it sends: only its data folder (never
+  `config.cfg`), no secret-looking names, nothing over 512 KB, text or PNG
+  only, the device token scrubbed. A screenshot is of the screen under the
+  Claude screen (what Reuben was looking at). The switch at the bottom of the
+  Claude screen turns answering off; requests are then refused at once.
+- **Reuben sees every request and answer** as step lines in the thread
+  ("Asked the Kobo for the last 300 lines of its log: …", "The Kobo sent …").
+- If the Kobo does not answer within `--wait` (300 s), Claude is told so and
+  carries on; `--id` waits on the same request again.
 
 ## How GitHub authentication works here
 
