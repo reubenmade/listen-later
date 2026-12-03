@@ -604,7 +604,7 @@ starts, or the nearest earlier page with text). Writes
 **Applies to.** Every client.
 
 **Web today.** *Has.* A finished document opens at its start; the `open` event
-carries `{"pages": <n>}`, an estimate (READ-08). When the tab returns with a
+carries `{"pages": <n>}`, the exact count (READ-08; it is sent once the count is in, or after six seconds with the estimate). When the tab returns with a
 document open, the web follows a newer position (CONFLICT-05).
 
 ### READ-02 The title block
@@ -720,8 +720,7 @@ level 1 and 2), each with "p. <page>" at the right; a tap jumps to that page.
 
 **Applies to.** Every client.
 
-**Web today.** *Has*, without page numbers. The web adds a "Beginning" entry
-when the first entry is not block 0, and marks the current section.
+**Web today.** *Has*, with exact page numbers in paged mode (2026-12-03, READ-08). The web adds a "Beginning" entry when the first entry is not block 0, and marks the current section.
 
 ### READ-07 Reading layout (shared between clients)
 
@@ -772,9 +771,7 @@ survives restarts. A tap on the line itself opens the chapter list (READ-09).
 
 **Applies to.** Every client.
 
-**Web today.** *Has.* Page figures are estimates: the web lays out one section
-at a time and counts whole-document pages from the words per page on screen.
-Scroll mode skips the page modes. The mode is remembered in the browser.
+**Web today.** *Has.* Page figures are exact (2026-12-03): once a document opens, each section is laid out once more off screen, exactly as shown, and its pages counted; until that finishes (a second or two in a long book) the estimate stands. Scroll mode skips the page modes. The mode is remembered in the browser.
 
 **Screens.** `reader-page.png`.
 
@@ -800,8 +797,7 @@ none).
 
 **Applies to.** Every client.
 
-**Web today.** *Has*; page numbers are estimates (READ-08), and pen marks count
-only word-anchored ink.
+**Web today.** *Has*; page numbers are exact (READ-08), and pen marks count only word-anchored ink.
 
 *Simulator note:* the simulator's sample articles have no headings, so there is
 no screenshot.
@@ -942,7 +938,7 @@ sequence of candidate numbers that are notes in that run.
 
 **Applies to.** Every client.
 
-**Web today.** *Has* (2026-12-02). Page numbers in "back to p. N" are the web's estimates; in scroll mode it reads "back to where you were".
+**Web today.** *Has* (2026-12-02). Page numbers in "back to p. N" are exact (READ-08); in scroll mode it reads "back to where you were".
 
 **Screens.** `reader-footnote.png`.
 
@@ -1647,7 +1643,7 @@ to the note's page (if it has one) and opens it.
 
 **Applies to.** Every client.
 
-**Web today.** *Has*; page numbers are estimates (READ-08).
+**Web today.** *Has*; page numbers are exact (READ-08).
 
 ---
 
@@ -2203,7 +2199,7 @@ What the web reader still lacks or does differently, most important first.
 | 1 | *Closed 2026-12-03.* **Writing ink with Apple Pencil**: on the page, in a note and on the scratchpad, the eraser, pushing a paragraph's margin. The side button is a tool switch in the reader bar (Pen, Highlighter, Eraser). | INK-01 … INK-03, NOTE-03, NOTE-06 | Exposes it (`add-margin`, `delete-margin`, `para-margin` ops; ink blocks in the note) |
 | 13 | **Reading on paper**: the clock that guesses your page at your pace, finding a page by its opening words, then the paragraph; one paragraph at a time with a pen margin; the page-number check; the per-book switch between paper and screen. | READ-16 | Exposes the print pages (`pages` on a book from `GET /api/kobo/articles/<id>`). The mode per book, the page shift and the pace live only on the Kobo (`paper.json`); sharing them between clients needs a small server addition |
 | 2 | *Closed 2026-12-03.* **Older Kobo ink** stored in screen coordinates is shown, placed by laying the Kobo's text column over the web's (`anchored` exactly by its line; page-absolute strokes beside their paragraph, approximately). | INK-01 | Exposes it |
-| 3 | **Exact page numbers**: the web estimates whole-document pages (footer figure, chapter list, agent-note list, the `open` event) because it lays out one section at a time; the contents sheet shows none. | READ-06, READ-08, READ-09, AGENT-03 | Not needed |
+| 3 | *Closed 2026-12-03.* **Exact page numbers**: the web estimates whole-document pages (footer figure, chapter list, agent-note list, the `open` event) because it lays out one section at a time; the contents sheet shows none. | READ-06, READ-08, READ-09, AGENT-03 | Not needed |
 | 4 | *Closed 2026-12-01.* A finger selection is no longer turned into a highlight by itself; a "Highlight" button does it, and the iOS Copy / Look Up menu works. | HL-01 | Not needed |
 | 5 | *Closed 2026-12-03.* Text setting details: subtitle-under-heading rule, book chapter page breaks (a column on a two-column iPad page). | READ-03 | Not needed |
 | 6 | *Closed 2026-12-02.* The web has a "Note" tab that shows and edits the scratchpad. Still open on the **Kobo**: it never pulls the note back, so a web edit is overwritten by the Kobo's next save. | DEV-10 | Exposes it read-only (`GET /api/kobo/scratchpad`); no way to write it from another client yet |
@@ -2225,6 +2221,7 @@ What the web reader still lacks or does differently, most important first.
   (NOTE-03, NOTE-06), behind a Pen / Highlighter / Eraser switch (HL-01).
 - The page after the last page (END-01), with `reflection` added to a
   document's download.
+- Exact page numbers (READ-06, READ-08, READ-09, AGENT-03, READ-15).
 
 ### Brought level on 2026-12-01
 

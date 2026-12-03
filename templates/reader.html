@@ -1170,12 +1170,12 @@ function isSubtitle(i) {
    a new column) when the one it would fall on is at least half full;
    otherwise it follows with a two-line gap. Run before measuring; each
    change moves what follows, so the headings are taken in order. */
-function chapterBreaks() {
+function chapterBreaks(root = flow) {
   if (R.doc.kind !== 'book') return;
-  const hs = [...flow.querySelectorAll('h2[data-b], h3[data-b]')].filter(e => (R.doc.blocks[+e.dataset.b].level || 3) <= 2);
+  const hs = [...root.querySelectorAll('h2[data-b], h3[data-b]')].filter(e => (R.doc.blocks[+e.dataset.b].level || 3) <= 2);
   for (const e of hs) e.classList.remove('pgbrk', 'gap2');
   if (!paged()) return;
-  const fr = flow.getBoundingClientRect(), colH = G.H - 20;
+  const fr = root.getBoundingClientRect(), colH = G.H - 20;
   for (const e of hs) {
     const r = firstRect(e); if (!r) continue;
     const y = r.top - fr.top - 14;              // below the column's top padding
@@ -1361,6 +1361,7 @@ function layout() {
   }
   drawMarks();
   updateWhere();
+  pmStart();
 }
 const relayoutSoon = debounce(layout, 60);
 function imageSettled() { if (R) relayoutSoon(); }
@@ -1846,8 +1847,8 @@ function goBack() {
   mount(); noteActivity();
 }
 function retLabel(cap) {
-  const r = R.ret, w = wordsPerPage();
-  const where = w ? `p. ${Math.floor((R.doc.cum[r.block] + (r.word || 0)) / w) + 1}` : 'where you were';
+  const r = R.ret, w = wordsPerPage(), ex = pmPage(r.block, r.word || 0);
+  const where = ex ? `p. ${ex}` : w ? `p. ${Math.floor((R.doc.cum[r.block] + (r.word || 0)) / w) + 1}` : 'where you were';
   return (cap ? 'Back to ' : 'back to ') + where;
 }
 $('rBackRef').addEventListener('click', e => { e.stopPropagation(); goBack(); });
@@ -2037,7 +2038,10 @@ async function openReader(id) {
   document.title = doc.title;
   mount();
   if (R.ret) { awayFromText(); updateWhere(); }
-  outbox.add({ op: 'event', data: { type: 'open', article: id, ts: iso(), data: { pages: estPages() } } }); outbox.flush();
+  // the open event carries the page count: exact once measured (at most 6 s), else the estimate
+  const r = R, sendOpen = () => { if (r.openSent) return; r.openSent = true; outbox.add({ op: 'event', data: { type: 'open', article: id, ts: openTs, data: { pages: estPages() } } }); outbox.flush(); };
+  const openTs = iso();
+  if (pmTotal() || !paged()) sendOpen(); else { R.openPending = sendOpen; setTimeout(() => { if (R === r) sendOpen(); else if (!r.openSent) { r.openSent = true; outbox.add({ op: 'event', data: { type: 'open', article: id, ts: openTs, data: { pages: 0 } } }); outbox.flush(); } }, 6000); }
   noteActivity();
 }
 // Pages are laid out one section at a time, so whole-document page counts are
@@ -2047,7 +2051,92 @@ function wordsPerPage() {
   const [a, z] = R.doc.secs[R.sec];
   return Math.max(30, (R.doc.cum[z] - R.doc.cum[a]) / R.pages);
 }
-function estPages() { const w = wordsPerPage(); return w ? Math.max(1, Math.round(R.doc.total / w)) : 0; }
+function estPages() { const t = pmTotal(); if (t) return t; const w = wordsPerPage(); return w ? Math.max(1, Math.round(R.doc.total / w)) : 0; }
+
+/* §13 #3 exact page numbers. Every section is laid out once more, off screen,
+   exactly as it is shown (same width, height, type and chapter breaks), and
+   its pages counted: a page number is the pages of the sections before it
+   plus the page within its own. Done a section at a time when the browser is
+   idle, after a document opens and after anything that re-flows it; the
+   figures that depend on it (footer, chapters, contents, agent notes, the way
+   back, the open and finish events) use the estimate until it is done. A
+   paragraph that runs over pages keeps the first word of each of its pages. */
+let PM_EL = null;
+function pmKey() { return R && paged() ? JSON.stringify([R.id, G.W, G.H, G.per, S, R.doc.badImg.size, R.doc.shifts]) : ''; }
+function pmStart() {
+  if (!R) return;
+  const key = pmKey();
+  if (!key) { R.pm = null; return; }
+  if (R.pm && R.pm.key === key) return;
+  const pm = R.pm = { key, secs: new Array(R.doc.secs.length), done: false, r: R };
+  if (!PM_EL) { PM_EL = h('div', { 'aria-hidden': 'true' }); document.body.append(PM_EL); }
+  let s = 0;
+  const step = async () => {
+    if (!R || R.pm !== pm) return;
+    if (s >= R.doc.secs.length) { pm.done = true; pmFinished(); return; }
+    // the section on screen is already laid out exactly
+    pm.secs[s] = s === R.sec && R.pageOf ? pmOf(flow, s) : await pmMeasure(s);
+    if (!R || R.pm !== pm) return;
+    s++; idle(step);
+  };
+  idle(step);
+}
+const idle = fn => (window.requestIdleCallback ? requestIdleCallback(fn, { timeout: 400 }) : setTimeout(fn, 30));
+async function pmMeasure(s) {
+  const m = PM_EL; m.textContent = '';
+  m.className = 'flow paged'; m.style.cssText = flow.style.cssText;
+  Object.assign(m.style, { position: 'fixed', left: '0', top: '0', height: stage.clientHeight + 'px', transform: 'none', visibility: 'hidden', pointerEvents: 'none', zIndex: '-5', contain: 'strict' });
+  m.append(sectionFrag(s));
+  const imgs = [...m.querySelectorAll('img')];
+  if (imgs.length) await Promise.race([Promise.all(imgs.map(i => i.decode().catch(() => { const f = i.closest('figure'); if (f) f.remove(); }))), new Promise(r => setTimeout(r, 2500))]);
+  chapterBreaks(m);
+  const out = pmOf(m, s);
+  m.textContent = '';
+  return out;
+}
+function pmOf(root, s) {                 // {pages, first: Map block -> page, splits: Map block -> [[word, page], ...]}
+  const fr = root.getBoundingClientRect(), st = G.cw + G.gap;
+  const pageAtX = x => Math.floor(Math.floor((x - fr.left - G.M + 1) / st) / G.per);
+  const first = new Map(), splits = new Map();
+  let last = 0;
+  for (const e of root.querySelectorAll('[data-b]')) {
+    const rs = [...e.getClientRects()].filter(r => r.height > 1); if (!rs.length) continue;
+    const b = +e.dataset.b, p0 = pageAtX(rs[0].left), p1 = pageAtX(rs[rs.length - 1].left);
+    first.set(b, p0); last = Math.max(last, p1);
+    if (p1 > p0 && R.doc.tokens(b).length) {
+      const tk = R.doc.tokens(b), list = [];
+      const pageOfWord = k => { const a = textPoint(e, tk[k][0]); if (!a) return p0; const rg = document.createRange(); rg.setStart(a[0], a[1]); rg.setEnd(a[0], Math.min(a[1] + 1, a[0].length)); const r = firstRect(rg); return r ? pageAtX(r.left) : p0; };
+      for (let p = p0 + 1; p <= p1; p++) {
+        let lo = 0, hi = tk.length - 1;
+        while (lo < hi) { const mid = (lo + hi) >> 1; if (pageOfWord(mid) < p) lo = mid + 1; else hi = mid; }
+        list.push([lo, p]);
+      }
+      splits.set(b, list);
+    }
+  }
+  return { pages: last + 1, first, splits };
+}
+function pmFinished() {
+  const pm = R.pm; let off = 0;
+  pm.off = pm.secs.map(x => { const o = off; off += x.pages; return o; });
+  pm.total = off;
+  updateWhere();
+  if (R.openPending) { R.openPending(); R.openPending = null; }
+}
+const pmTotal = () => (R && R.pm && R.pm.done) ? R.pm.total : 0;
+/* the page (from 1) holding a place in the text, exact once measured, else null */
+function pmPage(block, word = 0) {
+  const pm = R && R.pm; if (!pm || !pm.done) return null;
+  block = clamp(block, 0, R.doc.blocks.length - 1);
+  const s = R.doc.secOf(block), x = pm.secs[s];
+  let b = block; while (b < R.doc.secs[s][1] && !x.first.has(b)) b++;     // a dropped figure: the next block
+  if (!x.first.has(b)) return pm.off[s] + x.pages;
+  let p = x.first.get(b);
+  if (b === block) for (const [w, q] of x.splits.get(b) || []) if (word >= w) p = q;
+  return pm.off[s] + p + 1;
+}
+/* the page on screen now, exact (the live layout is the measured one) */
+function pmHere() { return R && R.pm && R.pm.done && paged() ? R.pm.off[R.sec] + R.page + 1 : null; }
 function closeReader(leaving) {
   if (!R) return;
   sendProgress(leaving); endSession(leaving);
@@ -3137,14 +3226,19 @@ function footLabel(mode) {
   const d = R.doc, here = hereWord(), wpp = wordsPerPage();
   const whole = d.kind === 'book' ? 'BOOK' : 'ARTICLE';
   const nx = nextChapter(), chEnd = nx ? nx.word : d.total;
-  const pages = wpp ? Math.max(1, Math.round(d.total / wpp)) : 0;
-  const cur = wpp ? Math.min(pages - 1, Math.floor(here / wpp)) : 0;
+  const ex = pmHere();                       // READ-06: exact once every section is measured
+  const pages = ex ? pmTotal() : wpp ? Math.max(1, Math.round(d.total / wpp)) : 0;
+  const cur = ex ? ex - 1 : wpp ? Math.min(pages - 1, Math.floor(here / wpp)) : 0;
+  const chLeft = () => {
+    if (ex) { const pe = nx ? pmPage(nx.block) : pages + 1; return Math.max(0, (pe || pages + 1) - ex - 1); }
+    return Math.max(0, Math.ceil((chEnd - here) / wpp) - 1);
+  };
   if (atEnd()) {                              // the last page: nothing left
     if (mode === 0 || mode === 2) return `${fmtMins(0)} LEFT IN ${mode === 0 ? 'CHAPTER' : whole}`;
   }
   switch (mode) {
     case 0: return `${fmtMins(minsFor(chEnd - here))} LEFT IN CHAPTER`;
-    case 1: return `${fmtPages(Math.max(0, Math.ceil((chEnd - here) / wpp) - 1))} LEFT IN CHAPTER`;
+    case 1: return `${fmtPages(chLeft())} LEFT IN CHAPTER`;
     case 2: return `${fmtMins(minsFor(d.total - here))} LEFT IN ${whole}`;
     case 3: return `${fmtPages(atEnd() ? 0 : Math.max(0, pages - cur - 1))} LEFT IN ${whole}`;
   }
@@ -3203,7 +3297,7 @@ function openChapters() {
     if (nInk) counts.append(h('span', { class: 'ci ink', title: 'pen marks', text: String(nInk) }));
     if (nNote) counts.append(h('span', { class: 'ci note', title: 'notes', text: String(nNote) }));
     if (nHl) counts.append(h('span', { class: 'ci hl', title: 'highlights', text: String(nHl) }));
-    const pg = wpp ? Math.floor(ch.word / wpp) + 1 : null;
+    const pg = pmPage(ch.block) || (wpp ? Math.floor(ch.word / wpp) + 1 : null);
     const row = h('button', { class: 'chrow' + (state === 1 ? ' on' : ''), onclick: () => { closeSheets(); jumpTo(ch.block); } },
       h('i', { class: 'st', style: `--f:${Math.round(frac * 100)}%` }), h('span', { class: 't', text: ch.title }), counts,
       pg ? h('span', { class: 'pg', text: `p ${pg}` }) : null);
@@ -3359,7 +3453,7 @@ function replyForm(n, box) {
   ta.focus();
 }
 /* AGENT-03 every agent note on the document, from the menu */
-function pageOfBlock(b) { const w = wordsPerPage(); return w ? Math.floor(R.doc.cum[b] / w) + 1 : null; }
+function pageOfBlock(b) { const ex = pmPage(b); if (ex) return ex; const w = wordsPerPage(); return w ? Math.floor(R.doc.cum[b] / w) + 1 : null; }
 function openAgentList() {
   const box = $('sheetMenu'); box.textContent = '';
   sheetHead(box, 'Notes from agents');
@@ -3411,7 +3505,11 @@ $('btnToc').addEventListener('click', () => {
   const entries = R.doc.toc.slice();
   if (!entries.length || entries[0].block > 0) entries.unshift({ block: 0, title: 'Beginning' });
   let cur = 0; entries.forEach((t, i) => { if (t.block <= R.block) cur = i; });
-  entries.forEach((t, i) => box.append(h('button', { class: i === cur ? 'on' : '', text: t.title, onclick: () => { closeSheets(); jumpTo(t.block); } })));
+  entries.forEach((t, i) => {
+    const pg = paged() ? pageOfBlock(t.block) : null;
+    box.append(h('button', { class: 'chrow' + (i === cur ? ' on' : ''), onclick: () => { closeSheets(); jumpTo(t.block); } },
+      h('span', { class: 't', text: t.title }), pg ? h('span', { class: 'pg', text: `p ${pg}` }) : null));
+  });
   openSheet(box);
   const on = box.querySelector('.on'); if (on) on.scrollIntoView({ block: 'center' });
 });
