@@ -124,6 +124,23 @@ func SetWarmth(pct int) {
 	}
 }
 
+// bootLight puts the frontlight at 50% brightness and 50% warmth the first
+// time the app starts after the Kobo boots. The marker lives in /tmp, which
+// is RAM and empties on every reboot, so a restart of the app alone (an
+// update, a crash, a visit to the Kobo home screen) keeps whatever light the
+// reader had set.
+func bootLight() {
+	const mark = "/tmp/reubenos/boot-light"
+	if _, err := os.Stat(mark); err == nil {
+		return
+	}
+	SetFrontlight(50)
+	SetWarmth(50)
+	log.Printf("boot: frontlight 50%%, warmth 50%%")
+	_ = os.MkdirAll(filepath.Dir(mark), 0o755)
+	_ = os.WriteFile(mark, nil, 0o644)
+}
+
 // shOutTimeout runs a shell command but gives up, killing it and everything
 // it started, after d. The bool is false on a timeout.
 func shOutTimeout(cmd string, d time.Duration) (string, bool) {

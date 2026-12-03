@@ -221,6 +221,7 @@ func main() {
 		inkFlushEvery = time.Duration(ms) * time.Millisecond
 	}
 	LoadDeviceSettings(filepath.Join(base, "data"))
+	bootLight()
 	initMic(base)
 	if os.Getenv("REUBENOS") != "" && !cfg.AutoSleepSet {
 		cfg.AutoSleepMin = 10 // a main OS that never sleeps is a flat battery
