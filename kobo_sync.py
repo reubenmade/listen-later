@@ -914,7 +914,8 @@ def firmware_file(app_name):
 def stats():
     """Reading sessions rolled up by day and by document. A session is one
     sitting in one document, reported by the client with its active seconds
-    (idle gaps already removed), pages turned and words covered."""
+    (idle gaps already removed), and the pages and words it
+    actually read."""
     days = _int_arg('days', 30, 1, 365)
     import pkm.reading
     return jsonify(pkm.reading.stats(days))

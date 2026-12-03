@@ -69,47 +69,106 @@ type Pager struct {
 
 // readSession measures one sitting in one document, for the reading stats:
 // ACTIVE seconds (a gap longer than idleCap between page turns counts as
-// idleCap — you put the device down), pages turned, and the span of words
-// covered.
+// idleCap — you put the device down), and the pages and words actually read.
+//
+// A page counts as read only when you stayed on it long enough to have read
+// it (readDwell). The words of a session are the words on those pages, not
+// the span between the first and last page touched: a jump through the
+// contents, a link to a note or a run of flicked pages is travel, not
+// reading. Counting the span made a 95-second sitting in a long book report
+// 137,000 words.
 type readSession struct {
-	art     *Article
-	start   time.Time
-	last    time.Time
-	active  time.Duration
-	pages   int
-	wordLo  int
-	wordHi  int
-	blockLo int
-	blockHi int
+	art    *Article
+	start  time.Time
+	last   time.Time
+	active time.Duration
+	on     pageVisit             // the page in front of you since `last`
+	dwell  map[int]time.Duration // time on each page, keyed by its first word
+	seen   map[int]pageVisit     // what each of those pages held
+}
+
+// pageVisit is what one page held when you were on it. It is captured on
+// arrival, because a change of font or margins repaginates the document
+// under the session.
+type pageVisit struct {
+	lo, words, block int
 }
 
 const idleCap = 3 * time.Minute
 
-func (p *Pager) startSession(a *Article, pg int) {
-	lo, hi := a.wordSpan(pg)
-	b := a.blockAt(pg)
-	now := wallNow()
-	p.sess = &readSession{art: a, start: now, last: now, wordLo: lo, wordHi: hi, blockLo: b, blockHi: b}
+// readMaxWPM is the fastest pace that still counts as reading. Average adult
+// silent reading is about 240 words a minute; this is four times that. A page
+// left sooner than its words allow at this pace was skimmed or flicked past.
+const readMaxWPM = 1000
+
+// readMinDwell is the least time on a page that counts, however few words it
+// holds (the tail of a chapter, a page with one figure).
+const readMinDwell = 2 * time.Second
+
+// readDwell is how long a page of n words must stay up to count as read.
+func readDwell(n int) time.Duration {
+	if d := time.Duration(n) * time.Minute / readMaxWPM; d > readMinDwell {
+		return d
+	}
+	return readMinDwell
 }
 
-// tick accounts for the time since the last page turn and extends the span.
-func (s *readSession) tick(pg int, turned bool) {
-	now := wallNow()
+// visit is what page pg holds, for the session.
+func (s *Article) visit(pg int) pageVisit {
+	pg = clamp(pg, 0, len(s.pages)-1)
+	w := s.pages[pg].words
+	if len(w) == 0 {
+		return pageVisit{lo: -1 - pg, block: s.blockAt(pg)} // no words: its own key
+	}
+	return pageVisit{lo: w[0].Idx, words: w[len(w)-1].Idx - w[0].Idx + 1, block: w[0].Para}
+}
+
+func (p *Pager) startSession(a *Article, pg int) {
+	p.sess = newSession(a, pg, wallNow())
+}
+
+func newSession(a *Article, pg int, now time.Time) *readSession {
+	return &readSession{art: a, start: now, last: now, on: a.visit(pg),
+		dwell: map[int]time.Duration{}, seen: map[int]pageVisit{}}
+}
+
+// tick credits the time since the last page change to the page that was up,
+// then moves to page pg.
+func (s *readSession) tick(pg int) { s.step(wallNow(), pg) }
+
+func (s *readSession) step(now time.Time, pg int) {
 	gap := now.Sub(s.last)
 	if gap > idleCap {
 		gap = idleCap
 	}
 	if gap > 0 {
 		s.active += gap
+		s.dwell[s.on.lo] += gap
+		s.seen[s.on.lo] = s.on
 	}
 	s.last = now
-	if turned {
-		s.pages++
+	s.on = s.art.visit(pg)
+}
+
+// tally is what the sitting read: pages and words on pages that stayed up
+// long enough to be read, and the range of blocks they cover (the block of
+// the page you ended on when none did).
+func (s *readSession) tally() (pages, words, blockLo, blockHi int) {
+	blockLo, blockHi = s.on.block, s.on.block
+	first := true
+	for k, d := range s.dwell {
+		v := s.seen[k]
+		if d < readDwell(v.words) {
+			continue
+		}
+		pages++
+		words += v.words
+		if first {
+			blockLo, blockHi, first = v.block, v.block, false
+		}
+		blockLo, blockHi = min(blockLo, v.block), max(blockHi, v.block)
 	}
-	lo, hi := s.art.wordSpan(pg)
-	s.wordLo, s.wordHi = min(s.wordLo, lo), max(s.wordHi, hi)
-	b := s.art.blockAt(pg)
-	s.blockLo, s.blockHi = min(s.blockLo, b), max(s.blockHi, b)
+	return
 }
 
 // endSession closes the sitting and queues it for the server. Called when you
@@ -120,21 +179,18 @@ func (p *Pager) endSession(a *App) {
 		return
 	}
 	p.sess = nil
-	s.tick(s.art.cur, false)
+	s.tick(s.art.cur)
 	secs := int(s.active.Seconds())
 	if secs < 10 {
 		return // a glance, not a sitting
 	}
-	words := 0
-	if s.pages > 0 {
-		words = s.wordHi - s.wordLo + 1
-	}
+	pages, words, blockLo, blockHi := s.tally()
 	a.Store.Event("session", s.art.def.ID, map[string]any{
-		"seconds": secs, "pages": s.pages, "words": words,
+		"seconds": secs, "pages": pages, "words": words,
 		"local_day": s.start.Format("2006-01-02"), "started": s.start.UTC().Format(time.RFC3339),
-		"block_from": s.blockLo, "block_to": s.blockHi,
+		"block_from": blockLo, "block_to": blockHi,
 	})
-	log.Printf("pager: session %q %ds, %d pages, %d words", s.art.def.Title, secs, s.pages, words)
+	log.Printf("pager: session %q %ds, %d pages, %d words", s.art.def.Title, secs, pages, words)
 }
 
 // attach wires the pager into the app's hooks (it is the only screen that
@@ -350,7 +406,7 @@ func (p *Pager) turned(a *App, t *Level) {
 	p.last[ident(t)] = t.Idx
 	t.Art.cur = t.Idx
 	if p.sess != nil {
-		p.sess.tick(t.Idx, true)
+		p.sess.tick(t.Idx)
 	}
 	// Away at the back looking at a note: the place in the text is where the
 	// reading is, not here. Arriving back on that page by any route ends the

@@ -1,10 +1,31 @@
 """Reading sessions rolled up by day and by document. A session is one
 sitting in one document, reported by the client with its active seconds
-(idle gaps already removed), pages turned and words covered."""
+(idle gaps already removed), and the pages and words it
+actually read."""
 
 from collections import defaultdict
 
 from . import store
+
+# The fastest pace that still counts as reading. The Kobo app only credits a
+# page that stayed up long enough for its words at this pace
+# (kobo/app/pager.go, readMaxWPM), so a session can never honestly report more
+# than seconds * READ_MAX_WPM / 60 words. Sessions recorded before that rule
+# counted the span from the first to the last word shown, and a jump through
+# the contents of a book made a 95-second sitting report 137,000 words; the web
+# reader still counts that way. The stored rows are left as they were and
+# clamped when read.
+READ_MAX_WPM = 1000
+
+
+def session_words(d):
+    """The words a session's data may claim: what it reported, capped at
+    the most its active seconds could have read."""
+    try:
+        words, secs = int(d.get('words') or 0), int(d.get('seconds') or 0)
+    except (TypeError, ValueError):
+        return 0
+    return max(0, min(words, secs * READ_MAX_WPM // 60))
 
 
 def stats(days=30, principal=None):
@@ -21,7 +42,7 @@ def stats(days=30, principal=None):
     sessions = []
     for r in rows:
         d = store.loads(r['data'], {}) or {}
-        secs, words, pages = int(d.get('seconds') or 0), int(d.get('words') or 0), int(d.get('pages') or 0)
+        secs, words, pages = int(d.get('seconds') or 0), session_words(d), int(d.get('pages') or 0)
         if secs <= 0:
             continue
         day = (d.get('local_day') or (r['ts'] or '')[:10])

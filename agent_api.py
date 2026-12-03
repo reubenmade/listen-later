@@ -106,6 +106,7 @@ def library():
 def library_data():
     """The whole library with its reading signals, as a dict (the agent
     endpoint serves it; the curator reads it directly)."""
+    import pkm.reading
     now = datetime.utcnow().isoformat() + 'Z'
     conn = _db.get_connection()
     cur = conn.cursor()
@@ -122,7 +123,7 @@ def library_data():
         elif r['type'] == 'session' and int(d.get('seconds') or 0) > 0:
             sessions[r['article_id']].append({
                 'ts': r['ts'], 'device': r['device'], 'seconds': int(d.get('seconds') or 0),
-                'words': int(d.get('words') or 0), 'pages': int(d.get('pages') or 0),
+                'words': pkm.reading.session_words(d), 'pages': int(d.get('pages') or 0),
                 'local_day': d.get('local_day'), 'local_hour': d.get('local_hour'),
             })
     cur.execute('SELECT article_id, kind, data, updated_at FROM kobo_annotations WHERE deleted = 0 ORDER BY updated_at')

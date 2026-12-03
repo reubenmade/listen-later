@@ -1411,7 +1411,6 @@ function turn(dir) {
     else if (R.sec > 0) showSection(R.sec - 1, 'end');
     else return;
   }
-  if (sess) sess.pages++;
   readPagePosition(); moved(true);
 }
 function jumpTo(block, word = 0) {    // toc: a jump is not reading, so it starts a new session
@@ -1457,9 +1456,6 @@ stage.addEventListener('scroll', () => {
     if (user) {
       // the anchor only moves when the reader scrolls, not when layout() does
       R.block = +els[lo].dataset.b; R.word = 0; R.anchorOff = els[lo].getBoundingClientRect().top - top;
-      const dy = Math.abs(stage.scrollTop - (R.lastTop || 0));
-      R.scrolled = (R.scrolled || 0) + dy;
-      if (sess && R.scrolled >= stage.clientHeight) { sess.pages += Math.floor(R.scrolled / stage.clientHeight); R.scrolled %= stage.clientHeight; }
       if (stage.scrollTop > (R.lastTop || 0) + 4) setChrome(false);
       noteActivity();
     }
@@ -1480,7 +1476,6 @@ function reachedEnd(explicit, quiet) {
   if (!R.finished) { R.finished = true; R.dirty = true; sendProgressSoon(0); }
   // READ-11: every arrival on the last page sends a finish event (the one-screen timer only once)
   if (!quiet || !R.finishSent) { R.finishSent = true; outbox.add({ op: 'event', data: { type: 'finish', article: R.id, ts: iso(), data: { pages: estPages() || 1 } } }); outbox.flush(); }
-  if (sess) sess.toEnd = true;
   if (explicit) { setChrome(true); toast('You have reached the end.'); }
   updateWhere();
 }
@@ -1488,7 +1483,7 @@ function reachedEnd(explicit, quiet) {
 function moved(user, jumped) {
   if (R.checking) user = false;        // CONFLICT-05: not until we know the server's position
   if (awayFromText()) user = false;    // READ-15: at the notes, the reading position stays in the text
-  if (sess) sess.to = Math.max(sess.to, R.block);
+  if (sess) sessMoved();
   if (user) { R.dirty = true; sendProgressSoon(3000); }
   // arriving on the last page by reading finishes the document (pushed at once);
   // landing there from the contents list does not, until you have stayed a while
@@ -1715,13 +1710,55 @@ function sendProgress(leaving) {
    One session per sitting in a document. Only ACTIVE time counts: the 1 s
    ticker adds time while the tab is visible and the last page turn / scroll /
    tap was under 90 s ago. The session is emitted when the reader closes, the
-   tab is hidden, or after 5 idle minutes; under 10 s it is dropped. */
-const IDLE_MS = 90e3, END_MS = 300e3;
+   tab is hidden, or after 5 idle minutes; under 10 s it is dropped.
+
+   Words and pages count only what was read (READ-12): a screen counts when it
+   stayed up long enough for its words at READ_MAX_WPM, and the words of a
+   sitting are the union of the screens that counted. Scrolling or flicking
+   past text, or a jump, is travel, not reading. */
+const IDLE_MS = 90e3, END_MS = 300e3, READ_MAX_WPM = 1000, READ_MIN_MS = 2000;
 let sess = null;
+const readMs = words => Math.max(READ_MIN_MS, words * 60000 / READ_MAX_WPM);
+function posWord() { return R.doc.cum[R.block] + (R.word || 0); }
+// Words on screen now: a page's worth in paged mode, the visible blocks in scroll mode.
+function screenWords() {
+  const w = wordsPerPage(); if (w) return Math.round(w);
+  const els = blockEls(), bottom = stage.getBoundingClientRect().bottom;
+  let last = R.block;
+  for (const e of els) { const b = +e.dataset.b; if (b < R.block) continue; if (e.getBoundingClientRect().top >= bottom) break; last = b; }
+  return Math.max(30, R.doc.cum[last + 1] - posWord());
+}
+/* The screen in front of the reader since sess.atActive: its first word and how
+   many words it held. On a move, it counts if the active time on it covers its
+   words. A small nudge with too little time on it (the frames of one scroll
+   gesture) keeps the screen open, so the time spent reading before the gesture
+   is not lost to the first frame. */
+function sessScreen() { sess.at = posWord(); sess.span = screenWords(); sess.atActive = sess.active; }
+function sessCredit(next) {
+  const s = sess, adv = next - s.at, dwell = s.active - s.atActive;
+  // a turn to the next page: the page held exactly what you moved past
+  const span = paged() && adv > 0 && adv <= 2 * s.span ? adv : s.span;
+  if (dwell >= readMs(span)) { s.read.push([s.at, Math.min(s.at + span, s.doc.total)]); return true; }
+  return adv > 0 && adv < s.span ? null : false;   // null: still the same screen
+}
+function sessMoved() {
+  accrue();
+  const next = posWord();
+  if (next === sess.at) return;
+  if (sessCredit(next) !== null) sessScreen();
+}
+// The words read, merged across screens, and the blocks they cover.
+function sessTally(s) {
+  const r = s.read.slice().sort((a, b) => a[0] - b[0]);
+  let words = 0, end = -1;
+  for (const [a, z] of r) { if (z > end) { words += z - Math.max(a, end); end = z; } }
+  if (!r.length) return { words: 0, from: s.doc.blockOfWord(s.at), to: s.doc.blockOfWord(s.at) };
+  return { words, from: s.doc.blockOfWord(r[0][0]), to: s.doc.blockOfWord(end - 1) };
+}
 function noteActivity() {
   if (!R || !R.doc.total) return;
   const now = Date.now();
-  if (!sess) sess = { doc: R.doc, start: new Date(), day: localDay(), active: 0, last: now, tick: now, pages: 0, from: R.block, to: R.block, toEnd: false };
+  if (!sess) { sess = { doc: R.doc, start: new Date(), day: localDay(), active: 0, last: now, tick: now, read: [] }; sessScreen(); }
   else accrue();
   sess.last = now;
 }
@@ -1740,13 +1777,14 @@ setInterval(() => {
 function endSession(leaving) {
   if (!sess) return;
   accrue(true);                        // on hide, the tab is already "hidden": count up to this moment
-  const s = sess, d = s.doc; sess = null;
+  const s = sess, d = s.doc;
+  if (R && R.doc === d) sessCredit(Infinity);      // the screen you end on
+  sess = null;
   const seconds = Math.round(s.active / 1000);
   if (seconds < 10) return;
-  // words covered: from the first block of the sitting to the furthest reached
-  const words = Math.max(0, (s.toEnd ? d.total : d.cum[s.to]) - d.cum[s.from]);
+  const t = sessTally(s), pages = t.words ? Math.max(1, Math.round(t.words / (s.span || 250))) : 0;
   outbox.add({ op: 'event', data: { type: 'session', article: d.id, ts: s.start.toISOString(),
-    data: { seconds, words, pages: s.pages, local_day: s.day, block_from: s.from, block_to: s.toEnd ? d.blocks.length - 1 : s.to } } });
+    data: { seconds, words: t.words, pages, local_day: s.day, block_from: t.from, block_to: t.to } } });
   outbox.flush(leaving);
 }
 stage.addEventListener('pointerdown', noteActivity, { passive: true });

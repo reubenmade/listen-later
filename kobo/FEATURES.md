@@ -842,8 +842,15 @@ as finished" sends `{"manual": true}`.
 **Behaviour.** A sitting in one document is measured from opening it to
 leaving it, the device sleeping, or the app closing. Active time adds the time
 between page turns, but a gap longer than 3 minutes counts as 3 minutes. A
-sitting under 10 seconds is dropped. Words covered is the span from the first
-to the last word shown during the sitting (0 if no page was turned).
+sitting under 10 seconds is dropped. Pages and words count only the pages
+read: a page is read when it stayed up long enough for its words at 1,000
+words a minute (at least 2 seconds), time on it adding up across visits. A
+page passed through on a contents jump, a note link or a run of quick turns is
+not read. `block_from` and `block_to` are the first and last block of the
+pages read (both the block of the page you ended on when none was).
+The server caps a session's words at its active seconds at 1,000 words a
+minute when it reports stats, which bounds sessions recorded under the old
+span rule without rewriting them.
 
 **Data.** `{"op": "event", "data": {"type": "session", "article", "ts", "data":
 {"seconds", "pages", "words", "local_day": "YYYY-MM-DD", "started": "<RFC 3339
@@ -854,6 +861,10 @@ UTC>", "block_from", "block_to"}}}`.
 **Web today.** *Has*, with its own rules (a 1-second ticker counting time while
 the tab is visible and the last action was under 90 s ago; a session ends
 after 5 idle minutes). It sends the start time as `ts` and no `started` field.
+Its pages are screens: a screen counts when it stayed up long enough for its
+words at the same 1,000 words a minute, the words of a sitting are the union of
+the screens that counted, and in scroll mode a screen is the blocks in view. A
+jump through the contents ends the sitting and starts a new one.
 
 ### READ-13 Page-turn refresh
 
