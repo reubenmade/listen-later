@@ -80,6 +80,7 @@ func NewKeyboard(a *App, title string, onDone func(string)) *Keyboard {
 	k.keys.layout(a)
 	k.rect = image.Rect(0, k.keys.Rect.Min.Y-136, a.W, a.H)
 	k.keys.NeedSpace = func() bool { return textNeedsSpace(k.Text) }
+	k.keys.Tail = func() string { return k.Text }
 	k.keys.AutoCap = func() bool { return k.Sentence && capNext(k.Text) }
 	k.keys.OnText = func(s string) image.Rectangle {
 		k.Text += s
@@ -144,10 +145,10 @@ func (k *Keyboard) drawField(a *App) image.Rectangle {
 	FillRect(c, fr, 255)
 	StrokeRect(c, fr, 2, 0)
 	txt := []rune(k.Text)
-	for Measure(Body, string(txt)+"_") > fr.Dx()-20 && len(txt) > 0 {
+	for Measure(Bold, string(txt)+"_") > fr.Dx()-20 && len(txt) > 0 {
 		txt = txt[1:]
 	}
-	DrawString(c, Body, string(txt)+"_", fr.Min.X+10, fr.Min.Y+(fr.Dy()+Body.Asc)/2-4, 0)
+	DrawString(c, Bold, string(txt)+"_", fr.Min.X+10, fr.Min.Y+(fr.Dy()+Bold.Asc)/2-4, 0)
 	return fr
 }
 

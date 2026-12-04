@@ -1352,6 +1352,37 @@ func (s *Article) selRange() (int, int) {
 	return lo, hi
 }
 
+// refNear finds a note number within reach of pt. A raised number is a few
+// pixels wide, so its target is the number grown by a fingertip, and beats
+// the words around it.
+func (s *Article) refNear(pt image.Point) *pageWord {
+	p := s.pages[s.cur]
+	var best *pageWord
+	bestD := 1 << 30
+	for i := range p.words {
+		w := &p.words[i]
+		if w.RefLen == 0 {
+			continue
+		}
+		face := rdBody
+		if w.Style == 1 {
+			face = rdHeads[clamp(int(w.HL), 1, 3)]
+		}
+		r := []rune(w.S)
+		x := w.R.Min.X + Measure(face, " ")/2 + Measure(face, string(r[:w.RefAt])) + 1
+		nw := Measure(rdSup, string(r[w.RefAt:w.RefAt+w.RefLen]))
+		box := image.Rect(x, w.B-face.Asc*38/100-rdSup.Asc, x+nw, w.B).Inset(-46)
+		if !pt.In(box) {
+			continue
+		}
+		cx, cy := x+nw/2, w.B-face.Asc/2
+		if d := abs(pt.X-cx) + abs(pt.Y-cy); d < bestD {
+			best, bestD = w, d
+		}
+	}
+	return best
+}
+
 func (s *Article) wordAt(pt image.Point) *pageWord {
 	p := s.pages[s.cur]
 	for i := range p.words {
@@ -1531,7 +1562,7 @@ func (s *Article) Touch(a *App, t Touch) {
 		s.downAt = pt
 		s.inkCur = nil
 		s.holdAt = time.Time{}
-		if !t.Pen && s.wordAt(pt) != nil { // a finger resting on a word: see Tick
+		if !t.Pen && s.wordAt(pt) != nil && s.refNear(pt) == nil { // a finger resting on a word: see Tick
 			s.holdAt, s.holdPt = time.Now(), pt
 		}
 		if t.Pen && pt.Y >= s.top-20 && pt.Y <= s.bottom+20 {
@@ -1633,6 +1664,11 @@ func (s *Article) Touch(a *App, t Touch) {
 				showFigure(a, f.Path)
 				return
 			}
+		}
+		// a note number, generously: a fingertip is wider than it
+		if w := s.refNear(pt); w != nil {
+			showFootnote(a, s, w)
+			return
 		}
 		// a tap (finger or pen) anywhere on a highlight opens the note for
 		// that whole highlight — new or existing. Its colour menu is a tap

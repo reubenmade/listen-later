@@ -4,6 +4,7 @@ import (
 	"image"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // Keys is the one keyboard of the system: a compact block of keys that any
@@ -29,6 +30,8 @@ type Keys struct {
 	// AutoCap says whether the next letter starts a sentence (nil = never:
 	// passwords and the like).
 	AutoCap func() bool
+	// Tail is the text before the cursor (nil = no double-space period).
+	Tail func() string
 
 	ShowMic bool
 	MicLive bool   // the mic key is drawn filled
@@ -48,6 +51,7 @@ type Keys struct {
 	travel  int
 	swiping bool
 	flushed time.Time
+	spaceAt time.Time // the last space tap, for the double-space period
 	dirty   image.Rectangle
 }
 
@@ -144,7 +148,7 @@ func (k *Keys) layout(a *App) {
 	if k.ShowMic {
 		bottom = append(bottom, bk{"mic", "mic", 3})
 	}
-	bottom = append(bottom, bk{"space", "space", 8}, bk{".", ".", 2}, bk{"del", "bksp", 3}, bk{k.Enter, "enter", 4})
+	bottom = append(bottom, bk{"space", "space", 6}, bk{",", ",", 2}, bk{".", ".", 2}, bk{"del", "bksp", 3}, bk{k.Enter, "enter", 4})
 	units := 0
 	for _, b := range bottom {
 		units += b.units
@@ -354,6 +358,9 @@ func (k *Keys) tap(a *App, key *kbKey) {
 	hadSugg := len(k.sugg) > 0
 	swiped := k.lastWord // the word a swipe just put in, if nothing has happened since
 	k.sugg, k.lastWord = nil, ""
+	if key.Code != "space" {
+		k.spaceAt = time.Time{}
+	}
 	redraw := func() {
 		k.layout(a)
 		k.Render(a)
@@ -378,9 +385,39 @@ func (k *Keys) tap(a *App, key *kbKey) {
 		redraw()
 		return
 	case "space":
-		if k.OnText != nil {
+		now := time.Now()
+		tail := ""
+		if k.Tail != nil {
+			tail = k.Tail()
+		}
+		double := !k.spaceAt.IsZero() && now.Sub(k.spaceAt) < 700*time.Millisecond
+		k.spaceAt = now
+		switch {
+		case double && k.OnSwap != nil && sentenceEnd(tail):
+			// two spaces: a full stop and a new sentence, as on iOS
+			dirty = k.OnSwap(1, ". ")
+			k.spaceAt = time.Time{}
+		case swiped != "" && strings.HasSuffix(tail, " "):
+			// a swiped word already brought its space
+		case k.OnText != nil:
 			dirty = k.OnText(" ")
 		}
+		if k.layer > 0 { // after a symbol, back to the letters
+			k.layer = 0
+			k.layout(a)
+			k.Render(a)
+			a.D.Refresh(k.Rect.Union(dirty), RefreshFast)
+			return
+		}
+		if hadSugg {
+			k.Render(a)
+			a.D.Refresh(k.Rect.Union(dirty), RefreshFast)
+			return
+		}
+		if !dirty.Empty() {
+			a.D.Refresh(dirty, RefreshPen)
+		}
+		return
 	case "bksp", "enter", "mic":
 		if key.Code == "bksp" && swiped != "" && k.OnSwap != nil {
 			// straight after a swipe, del takes the whole word back (and
@@ -396,6 +433,13 @@ func (k *Keys) tap(a *App, key *kbKey) {
 		}
 		if k.OnText != nil {
 			dirty = k.OnText(ch)
+		}
+		if k.layer > 0 && strings.Contains(",.!?;:')\"/", key.Code) { // punctuation done: back to the letters
+			k.layer = 0
+			k.layout(a)
+			k.Render(a)
+			a.D.Refresh(k.Rect.Union(dirty), RefreshFast)
+			return
 		}
 		if k.caps && k.layer == 0 { // shift is for one letter
 			k.caps = false
@@ -485,4 +529,15 @@ func (d *dictation) end() {
 		Mic.Cancel()
 	}
 	d.phase, d.status, d.partial = 0, "", ""
+}
+
+// sentenceEnd: tail is a word and its space, so a second space may turn the
+// space into ". " (not after punctuation, and not on an empty field).
+func sentenceEnd(tail string) bool {
+	r := []rune(tail)
+	if len(r) < 2 || r[len(r)-1] != ' ' {
+		return false
+	}
+	c := r[len(r)-2]
+	return unicode.IsLetter(c) || unicode.IsDigit(c) || strings.ContainsRune(")\"'", c)
 }

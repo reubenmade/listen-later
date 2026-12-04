@@ -336,6 +336,7 @@ func (n *NoteView) showKeys(a *App, on bool) {
 	k.layout(a)
 	k.NeedSpace = func() bool { return textNeedsSpace(n.tail()) }
 	k.AutoCap = func() bool { return capNext(n.tail()) }
+	k.Tail = n.tail
 	k.OnText = func(s string) image.Rectangle {
 		n.add(s)
 		return n.drawBody(a)
@@ -648,6 +649,9 @@ func (n *NoteView) layBody(a *App, paint bool) image.Rectangle {
 			}
 		} else if y+l.h-f.Line >= n.body.Min.Y && y+l.h <= n.body.Max.Y {
 			DrawStringTop(c, f, l.s, n.body.Min.X, y+l.h-f.Line, l.g)
+			if l.g == 0 { // struck twice: thin type reads grey on this panel
+				DrawStringTop(c, f, l.s, n.body.Min.X+1, y+l.h-f.Line, 0)
+			}
 		}
 		y = topY
 	}

@@ -18,8 +18,18 @@ var swipeWordList string // one word per line, commonest first
 const swipeTwoLetter = " of to in is on by it or be at as an we us if my do no he up so am pm me go oh ok hi ha ah ad id tv ex vs yo um uh "
 
 type swipeWord struct {
-	w    string
+	w    string // the letters swiped
 	rank int
+	show string // what is typed when it differs (a contraction: he's)
+}
+
+// contractions are swiped without the apostrophe: the letters are the key.
+var contractions = []string{
+	"it's", "he's", "she's", "that's", "what's", "there's", "here's", "who's", "let's", "how's", "where's",
+	"i'm", "i'll", "i've", "i'd", "you're", "you'll", "you've", "you'd", "we're", "we've", "we'll",
+	"they're", "they've", "they'll", "he'll", "she'll", "he'd", "she'd", "they'd",
+	"don't", "can't", "won't", "isn't", "didn't", "doesn't", "wasn't", "weren't", "couldn't", "wouldn't",
+	"shouldn't", "haven't", "hasn't", "hadn't", "aren't", "ain't", "mustn't", "needn't",
 }
 
 var swipeByFirst map[byte][]swipeWord
@@ -36,8 +46,25 @@ func swipeInit() {
 			continue
 		}
 		if len(w) >= 2 {
-			swipeByFirst[w[0]] = append(swipeByFirst[w[0]], swipeWord{w, i})
+			swipeByFirst[w[0]] = append(swipeByFirst[w[0]], swipeWord{w, i, ""})
 		}
+	}
+	real := map[string]bool{}
+	for _, ws := range swipeByFirst {
+		for _, sw := range ws {
+			real[sw.w] = true
+		}
+	}
+	for i, c := range contractions {
+		w := strings.ReplaceAll(c, "'", "")
+		rank := 250 + i*4
+		if real[w] && c != "it's" && c != "let's" { // we'll / well: the word keeps first place
+			rank = 3000 + i
+		}
+		if strings.HasPrefix(c, "i'") {
+			c = "I" + c[1:]
+		}
+		swipeByFirst[w[0]] = append(swipeByFirst[w[0]], swipeWord{w, rank, c})
 	}
 }
 
@@ -158,7 +185,7 @@ func swipeDecode(path [][2]int, centres map[byte]fpt, keyW float64) []string {
 			d = d / float64(n) / keyW
 			// where the stroke starts and ends says most about which word it is
 			ends := (fdist(c0, start) + fdist(cl, end)) / keyW
-			cands = append(cands, cand{w, d + swEnds*ends + swFreq*math.Log(float64(sw.rank)+2)})
+			cands = append(cands, cand{sw.shown(), d + swEnds*ends + swFreq*math.Log(float64(sw.rank)+2)})
 		}
 	}
 	sort.Slice(cands, func(i, j int) bool { return cands[i].score < cands[j].score })
@@ -170,4 +197,11 @@ func swipeDecode(path [][2]int, centres map[byte]fpt, keyW float64) []string {
 		out = append(out, cands[i].w)
 	}
 	return out
+}
+
+func (s swipeWord) shown() string {
+	if s.show != "" {
+		return s.show
+	}
+	return s.w
 }
