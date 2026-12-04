@@ -47,6 +47,7 @@ type libMeta struct {
 	Kind      string       `json:"kind"`
 	Author    string       `json:"author"`
 	Source    string       `json:"source"`
+	SourceURL string       `json:"source_url"`
 	Hash      string       `json:"hash"`
 	Dek       string       `json:"dek"`
 	Mins      int          `json:"mins"`
@@ -79,8 +80,17 @@ type libBlock struct {
 	// Refs: note numbers in this block's text, paired by the server with the
 	// notes at the back: [word in block, first character, length, target block].
 	Refs [][4]int `json:"refs,omitempty"`
+	// Links: hyperlinks in the text, as characters of Text and an address.
+	Links []libLink `json:"links,omitempty"`
 	// Link: the passage this block quotes, in its own document (FEED-10).
 	Link *docLink `json:"link,omitempty"`
+}
+
+// libLink: characters [S, S+N) of a block's text link to U.
+type libLink struct {
+	S int    `json:"s"`
+	N int    `json:"n"`
+	U string `json:"u"`
 }
 
 // docLink is a place in another document: its block, and the words of the
@@ -159,7 +169,7 @@ func LoadLibrary(dataDir string, store *Store) int {
 		}
 		def := ArticleDef{ID: m.ID, Title: m.Title, Byline: m.Source, Mins: m.Mins, Dek: m.Dek,
 			Kind: m.Kind, Words: m.Words, TOC: art.TOC, Imgs: map[int]string{},
-			Source: m.Source, Topics: m.Topics, DocType: m.DocType, Summary: m.Summary, Threads: m.Threads, Question: m.Question,
+			Source: m.Source, SourceURL: m.SourceURL, Topics: m.Topics, DocType: m.DocType, Summary: m.Summary, Threads: m.Threads, Question: m.Question,
 			AddedBy: m.AddedBy, AddedNote: m.AddedNote, ExpiresAt: m.ExpiresAt}
 		if art.Pages != nil {
 			def.Pages = *art.Pages
@@ -187,6 +197,12 @@ func LoadLibrary(dataDir string, store *Store) int {
 					def.Links = map[int]docLink{}
 				}
 				def.Links[i] = *b.Link
+			}
+			if len(b.Links) > 0 {
+				if def.Hrefs == nil {
+					def.Hrefs = map[int][]libLink{}
+				}
+				def.Hrefs[i] = b.Links
 			}
 			if len(b.Refs) > 0 {
 				if def.Refs == nil {

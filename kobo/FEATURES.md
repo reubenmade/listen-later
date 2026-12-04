@@ -2759,6 +2759,20 @@ shift indices in rare documents.
 
 ---
 
+### LINK-01 Hyperlinks, and where a document came from (2026-12-04)
+
+Links in a saved document are kept: the server sends each block's `links`
+(`[{s, n, u}]`: characters of its text, and the absolute address). A link is
+underlined with a thin rule. A tap on one looks at the page it goes to: the
+server fetches it (`GET /api/kobo/peek?url=`, nothing stored) and sends its
+text, shown as a peek (nothing there is reading, no highlights). That page's
+menu has **Save to queue** (`POST /api/kobo/save-url`) and its own links can
+be followed in turn. Every document's menu names its **Source** (the
+publication, and the whole address on a tap). A highlight over a link wins the
+tap. The Kobo has no browser; the peek is the page's text.
+
+**Web today.** *Has.* A link in the text is underlined; a tap opens a sheet with the page's text, **Save to reading list** and **Open full page** (a new tab). The menu has **Copy original link** and **Open original**.
+
 ## 15. Screens
 
 All from the simulator (`-tags sim`), with its sample articles and sample

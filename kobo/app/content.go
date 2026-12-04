@@ -57,6 +57,12 @@ type ArticleDef struct {
 	TOC    []tocEntry
 	// Refs: per paragraph, the note references in it (see libBlock.Refs).
 	Refs map[int][][4]int
+	// Hrefs: per paragraph, the hyperlinks in its text. Tapping one peeks at
+	// the page (web.go).
+	Hrefs map[int][]libLink
+	// SourceURL is where the document was saved from; Web is set on a page
+	// being peeked at, not in the library: it is only looked at, or saved.
+	SourceURL, Web string
 	// Links: per paragraph, the place in another document a quoted passage
 	// comes from (a daily brief's highlights, FEED-10). Tapping it peeks.
 	Links map[int]docLink

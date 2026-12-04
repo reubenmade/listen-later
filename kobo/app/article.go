@@ -29,6 +29,9 @@ type pageWord struct {
 	// the note's number, RefTo the paragraph holding the note. RefLen 0 = none.
 	RefAt, RefLen uint8
 	RefTo         int
+	// Href: 1 + the index of the hyperlink this word is part of, in
+	// def.Hrefs[Para]; 0 = none.
+	Href int
 }
 
 type figPlace struct {
@@ -359,6 +362,11 @@ func (s *Article) paginate(a *App) {
 			x, w, style = x+quoteIndent, w-quoteIndent, 3
 		}
 		lw := 0 // words of this paragraph placed so far
+		links := s.def.Hrefs[pi]
+		var spans [][2]int
+		if len(links) > 0 {
+			spans = wordSpans(para)
+		}
 		add := func(words []Word, n int) {
 			for i := 0; i < n; i++ {
 				pw := pageWord{Word: words[i], Idx: gw, Para: pi, Style: style, HL: uint8(level)}
@@ -367,6 +375,7 @@ func (s *Article) paginate(a *App) {
 						pw.RefAt, pw.RefLen, pw.RefTo = uint8(r[1]), uint8(r[2]), r[3]
 					}
 				}
+				pw.Href = hrefOf(links, spans, lw)
 				cur.words = append(cur.words, pw)
 				gw++
 				lw++
@@ -606,6 +615,9 @@ func (s *Article) Render(a *App) {
 		}
 		if underline {
 			HLine(c, w.R.Min.X, w.R.Max.X, w.B+8, 5, 0)
+		}
+		if w.Href > 0 && w.Style != 1 { // a hyperlink: a thin rule, lighter than a highlight's
+			HLine(c, w.R.Min.X+space/2, w.R.Max.X-space/2, w.B+5, 2, 90)
 		}
 	}
 	// pushed margins: a hairline down the freed side, so the space reads as
@@ -1651,6 +1663,12 @@ func (s *Article) Touch(a *App, t Touch) {
 				showAgentNote(a, n)
 				return
 			}
+			if w.Href > 0 && a.OnLink != nil { // a hyperlink: look at the page
+				if ls := s.def.Hrefs[w.Para]; w.Href <= len(ls) {
+					a.OnLink(ls[w.Href-1].U, s.def.Title)
+					return
+				}
+			}
 			// a passage quoted from another document (a brief's highlights):
 			// to that place, to look, not to read on
 			if l, ok := s.def.Links[w.Para]; ok && a.OnPeek != nil {
@@ -1811,6 +1829,9 @@ func (s *Article) selFlushNow(a *App, force bool) {
 // A highlight made in two passes is one highlight: anything this one touches
 // or overlaps is folded into it (its note comes along). The caller redraws.
 func (s *Article) commitHighlight(a *App, lo, hi int) {
+	if s.def.Web != "" { // a page being looked at is not in the library: nothing to mark up
+		return
+	}
 	var note *Note
 	for again := true; again; {
 		again = false

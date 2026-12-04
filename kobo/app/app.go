@@ -89,6 +89,8 @@ type App struct {
 	// document, without reading it (FEED-10); ReturnLabel is the footer's
 	// way back while peeking ("" when not), and OnReturn takes it.
 	OnPeek      func(l docLink)
+	// OnLink looks at the page a hyperlink in the text goes to (web.go).
+	OnLink func(url, from string)
 	ReturnLabel func() string
 	Touches     chan Touch
 	Keys        chan KeyEvent // physical button press/release events

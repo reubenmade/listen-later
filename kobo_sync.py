@@ -224,7 +224,9 @@ _LINK_MARK = re.compile('\ue000(\\d+)\ue001(.*?)\ue002', re.S)
 # Print page breaks (a book's "page 50 starts here"), carried through the walk
 # like the anchors above and taken out as each block is emitted.
 _PAGE_MARK = re.compile('\ue005(\\d+)\ue006')
-_ANY_MARK = re.compile('\ue000\\d+\ue001|\ue002|\ue003\\d+\ue004|\ue005\\d+\ue006')
+_ANY_MARK = re.compile('\ue000\\d+\ue001|\ue002|\ue003\\d+\ue004|\ue005\\d+\ue006|\ue007\\d+\ue008|\ue009')
+# A hyperlink's text: \ue007<n>\ue008 ... \ue009, n indexing the link list.
+_HREF_MARK = re.compile('\ue007(\\d+)\ue008|\ue009')
 # The id publishers give a page break: page12, page_xiv, pg-7. Not "p12",
 # which is as often a paragraph's id.
 _PAGE_ID = re.compile(r'(?:^|[_-])(?:page|pg)[_-]?(\d+|[ivxlcdm]+)$', re.I)
@@ -303,6 +305,20 @@ def html_to_blocks(html, title='', base_url=None, pages=None):
                 else:
                     el.insert(0, mark)
 
+    # Hyperlinks (http/https, not a note's number): marked round their text the
+    # same way, and resolved to block.links = [{s, n, u}] (characters of the
+    # block's text, and the absolute address) as each block is emitted.
+    hrefs = []
+    for a in soup.find_all('a', href=True):
+        if a.has_attr('data-ref') or a['href'].strip().startswith('#'):
+            continue
+        u = urljoin(base_url, a['href'].strip()) if base_url else a['href'].strip()
+        if not u.lower().startswith(('http://', 'https://')) or len(u) > 2000:
+            continue
+        a.insert(0, '\ue007%d\ue008' % len(hrefs))
+        a.append('\ue009')
+        hrefs.append(u)
+
     page_labels, pending = [], []
     if pages is not None:
         seen = set()
@@ -338,14 +354,50 @@ def html_to_blocks(html, title='', base_url=None, pages=None):
             out, pos = [], 0
             for m in _LINK_MARK.finditer(text):
                 out.append(text[pos:m.start()])
-                start = sum(map(len, out))
+                start = len(_HREF_MARK.sub('', ''.join(out)))
                 out.append(m.group(2))
                 here.append((int(m.group(1)), start, len(m.group(2).strip()), m.group(2).strip()))
                 pos = m.end()
             out.append(text[pos:])
             text = ''.join(out)
+        found_links = []
+        if hrefs and '\ue007' in text:
+            out, pos, open_at = [], 0, []
+            for m in _HREF_MARK.finditer(text):
+                out.append(text[pos:m.start()])
+                at = len(''.join(out))
+                pos = m.end()
+                if m.group(1) is not None:
+                    open_at.append((at, int(m.group(1))))
+                elif open_at:
+                    start, k = open_at.pop()
+                    found_links.append([start, at, hrefs[k]])
+            out.append(text[pos:])
+            text = ''.join(out)
+            # a mark can split a run of spaces: close it up, keeping the offsets
+            keep, new = [], []
+            for i, ch in enumerate(text):
+                keep.append(len(new))
+                if not (ch == ' ' and new and new[-1] == ' '):
+                    new.append(ch)
+            keep.append(len(new))
+            found_links = [[keep[a], keep[b], u] for a, b, u in found_links]
+            text = ''.join(new)
+            lead = len(text) - len(text.lstrip())
+            body = text.strip()
+            fixed = []
+            for start, end, u in found_links:
+                seg = text[start:end]
+                start += len(seg) - len(seg.lstrip())
+                end = start + len(seg.strip())
+                start, end = max(0, start - lead), min(len(body), end - lead)
+                if end > start:
+                    fixed.append({'s': start, 'n': end - start, 'u': u})
+            found_links = sorted(fixed, key=lambda x: x['s'])
         text = text.strip()
         if text:
+            if found_links:
+                extra = dict(extra, links=found_links)
             for link, start, length, num in here:
                 placed.append((len(blocks), start, length, num, link))
             for idx, w in pending:
@@ -487,6 +539,8 @@ def _doc(row, need_blocks=False):
     meta = json.loads(hit['meta']) if hit and hit['fp'] == fp else None
     if meta is not None and row.get('kind') == 'book' and 'pages' not in meta:
         meta = None  # cached before books carried their print pages
+    if meta is not None and meta.get('lv') != 1:
+        meta = None  # cached before blocks carried their hyperlinks
     if meta is not None:
         conn.close()
         if not need_blocks:
@@ -517,6 +571,7 @@ def _doc(row, need_blocks=False):
         'mins': max(1, round(words / 230)),
         'dek': dek,
         'images': len(images),
+        'lv': 1,  # parsed with hyperlinks kept (block.links)
         # chapter starts, for navigation in long documents
         'toc': [{'block': i, 'title': b['text'][:80]} for i, b in enumerate(blocks)
                 if b['t'] == 'h' and b.get('level', 3) <= 2][:200],
@@ -806,6 +861,47 @@ def article_image(article_id, n):
     resp = Response(out.getvalue(), mimetype='image/jpeg')
     resp.headers['Cache-Control'] = 'private, max-age=604800'
     return resp
+
+
+@bp.route('/api/kobo/peek', methods=['GET'])
+@require_device
+def peek_url():
+    """A look at a page a document links to (nothing is stored): its title and
+    readable blocks, hyperlinks kept, no figures. `kind` is "page" or "other"
+    (a PDF, a book file…, which can only be saved)."""
+    from pkm import ingest
+    url = (request.args.get('url') or '').strip()
+    if not url.startswith(('http://', 'https://')) or len(url) > 2000:
+        return jsonify({'error': 'not a web address'}), 400
+    try:
+        final, ctype, data = ingest.safe_get(url)
+    except Exception as e:
+        return jsonify({'error': 'could not fetch it: %s' % str(e)[:120]}), 502
+    host = urlparse(final).netloc.replace('www.', '')
+    if ingest.guess_kind(final, ctype, data) != 'html':
+        return jsonify({'kind': 'other', 'title': final.rsplit('/', 1)[-1] or host, 'source': host,
+                        'source_url': final, 'blocks': []})
+    title, html = ingest.extract_page(data, final)
+    blocks, _ = html_to_blocks(html, title, final)
+    blocks = [b for b in blocks if b['t'] != 'img'][:600]
+    return jsonify({'kind': 'page', 'title': title or host, 'source': host, 'source_url': final, 'blocks': blocks})
+
+
+@bp.route('/api/kobo/save-url', methods=['POST'])
+@require_device
+def save_url():
+    """Save a linked page to the reading queue (the owner's, like any save)."""
+    from pkm import documents, principals
+    from pkm.store import PkmError
+    url = ((request.get_json(silent=True) or {}).get('url') or '').strip()
+    try:
+        out = documents.add(principals.owner('device'), url=url)
+    except PkmError as e:
+        return jsonify({'error': str(e)}), 400
+    except Exception as e:
+        logger.exception('kobo: save-url failed')
+        return jsonify({'error': 'could not save it: %s' % str(e)[:120]}), 502
+    return jsonify(out)
 
 
 @bp.route('/api/kobo/ink', methods=['GET'])

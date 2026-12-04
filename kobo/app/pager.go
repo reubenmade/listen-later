@@ -246,6 +246,7 @@ func (p *Pager) attach(a *App) {
 	a.OnGotoNote = func(block int) { p.goToNote(a, block) }
 	a.OnReturn = func() { p.goBack(a) }
 	a.OnPeek = func(l docLink) { p.peek(a, l) }
+	a.OnLink = func(u, from string) { p.peekWeb(a, u, from) }
 	a.ReturnLabel = func() string {
 		if t := p.top(); t.Kind == LvlArticle && t.Peek {
 			return "back to " + p.peekFrom()
@@ -418,6 +419,9 @@ func (p *Pager) peek(a *App, l docLink) {
 // peekFrom names where a peek goes back to: the brief that quoted the
 // passage, or Today, where a card about a note opened it (AGENT-04).
 func (p *Pager) peekFrom() string {
+	if t := p.top(); t.Kind == LvlArticle && t.Art.def.Web != "" {
+		return "the text"
+	}
 	if n := len(p.levels); n >= 2 && p.levels[n-2].Kind == LvlArticle {
 		return "the brief"
 	}
@@ -562,6 +566,12 @@ func (p *Pager) docMenu(a *App) {
 			setPaperMode(a.Store, def.ID, true)
 			p.openPaper(a, def)
 		}})
+	}
+	if def.Web != "" {
+		items = append([]sheetItem{{Label: "Save to queue", Sub: shortURL(def.Web), OnTap: func() { p.saveWeb(a, def.Web) }}}, items...)
+	}
+	if it, ok := p.sourceItem(a, def); ok {
+		items = append(items, it)
 	}
 	if n := len(threadsFor(def.ID)); n > 0 {
 		items = append(items, sheetItem{Label: "Notes from agents", Sub: plural(n, "note"), OnTap: func() { p.notesMenu(a, t.Art) }})
