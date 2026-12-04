@@ -59,7 +59,7 @@ func (r SyncResult) String() string {
 
 // libFormat names what this build reads from a document body beyond its
 // text; raising it makes the next sync fetch every body again.
-const libFormat = "4"
+const libFormat = "5" // 5: footnotes set as a bare number before the note (2026-12-04)
 
 var syncClient = &http.Client{Timeout: 30 * time.Second}
 

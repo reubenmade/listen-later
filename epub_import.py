@@ -137,6 +137,7 @@ def epub_to_html(data):
                 img.replace_with(new)
             else:
                 img.decompose()
+        keep_notes(body)
         keep_links(body, path, lambda href: resolve(path, href))
         label = labels.get(path)
         if label and not body.find(['h1', 'h2', 'h3']):
@@ -152,6 +153,24 @@ def epub_to_html(data):
     html = '<html><head><meta charset="utf-8"><title>%s</title></head><body>%s</body></html>' % (
         title.replace('<', '&lt;'), '\n'.join(parts))
     return title, author, html
+
+
+_NOTE_TYPES = re.compile(r'\b(foot|end|rear)?notes?\b|\bdoc-(foot|end)notes?\b', re.I)
+
+
+def keep_notes(body):
+    """EPUB 3 puts a note in an <aside epub:type="footnote"> (or role
+    doc-footnote), which readers hide until its number is tapped. Readers of
+    articles drop every <aside> as page furniture, so the note would be lost:
+    make each one an ordinary block at the end of its chapter, where the
+    note's number still links to it."""
+    notes = [el for el in body.find_all('aside')
+             if _NOTE_TYPES.search(' '.join([el.get('epub:type') or '', el.get('role') or '',
+                                             ' '.join(el.get('class') or [])]))]
+    for el in notes:
+        el.extract()
+        el.name = 'div'
+        body.append(el)
 
 
 def keep_links(body, path, resolve=None):

@@ -81,3 +81,54 @@ def test_a_books_own_links_become_refs():
     assert 'refs' not in blocks[3] and 'refs' not in blocks[4]      # a note's link back into the text is not a reference
     plain, _ = kobo_sync.html_to_blocks(html.replace('data-ref', 'x-ref').replace('data-anchor', 'x-anchor'), title)
     assert [b['text'] for b in plain] == [b['text'] for b in blocks] and not any('refs' in b for b in plain)
+
+
+def _print_book():
+    """As a conversion from print leaves footnotes: no "Notes" heading; each
+    note's number alone on its line and the note after it, gathered in the
+    text after the chapters that refer to them; numbering that runs across
+    chapters and starts again for the next cluster."""
+    p = lambda t: {'t': 'p', 'text': t}
+    return [{'t': 'h', 'text': 'Cuts', 'level': 2},
+            p('It may spill some light on what “normal” is.1 Even on a “normal” film2—is not so much.'),  # 1
+            p('A list: 1) emotion; 2) story; 3) rhythm, and the year 1995.'),                             # 2
+            {'t': 'h', 'text': 'Why Do Cuts Work?', 'level': 2},
+            p('Every film (except Rope3), the “cut” in American terminology 4—actually works.'),         # 4
+            p('1'), p('And I had come on relatively late in the process.'),                               # 5, 6
+            p('2'), p('By comparison, an average feature might cut eight a day.'),
+            p('3'), p('A film of only ten shots, each ten minutes long.'),
+            p('4'), p('1 was aware, talking to an Australian audience, of the bias.'),                    # 11, 12: OCR'd "I"
+            {'t': 'h', 'text': 'Team Work', 'level': 2},
+            p('Scenes were cut and recut by the same person.1 Stored digitally.2'),                       # 14
+            p('1'), p('Two frames of Teresa (a caption beside a picture, after a page number).'),         # 15: not a note
+            p('Further on, still more prose without notes.'),
+            p('1'), p('The editors of Godfather, Part II.'),                                              # 18
+            p('2'), p('For a more complete survey, see the Afterword.'),                                  # 20
+            {'t': 'h', 'text': 'Afterword', 'level': 2},
+            p('Nothing here refers back: 1) operation; 2) storage.')]
+
+
+def test_footnotes_gathered_in_the_text_are_paired():
+    b = _print_book()
+    refs = footnotes.find(b)
+    got = {bi: [(b[bi]['text'].split()[w][s:s + n], t) for w, s, n, t in r] for bi, r in refs.items()}
+    assert got == {1: [('1', 5), ('2', 7)], 4: [('3', 9), ('4', 11)], 14: [('1', 18), ('2', 20)]}
+
+
+def test_a_lone_number_is_not_a_cluster():
+    p = lambda t: {'t': 'p', 'text': t}
+    b = [p('A claim.1 And a page.'), p('1'), p('A caption under a figure here.'), p('More text.2')]
+    assert footnotes.find(b) == {}
+
+
+def test_epub3_footnote_asides_are_kept():
+    """EPUB 3 notes in <aside epub:type="footnote"> were dropped with every
+    other <aside>; they are kept, at the end of the chapter, and linked."""
+    import epub_import
+    import kobo_sync
+    one = ('<h1>One</h1><p>A claim.<a epub:type="noteref" href="#fn1">1</a> Then more.</p>'
+           '<aside epub:type="footnote" id="fn1"><p>1. Where it came from.</p></aside><p>The chapter goes on.</p>')
+    title, _, html = epub_import.epub_to_html(_epub([('one.html', one)]))
+    blocks, _ = kobo_sync.html_to_blocks(html, title)
+    assert [x['text'] for x in blocks] == ['One', 'A claim.1 Then more.', 'The chapter goes on.', '1. Where it came from.']
+    assert blocks[1]['refs'][0][3] == 3

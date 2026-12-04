@@ -23,26 +23,17 @@ type FootSheet struct {
 
 var noteLead = regexp.MustCompile(`^\s*\d{1,3}[.\)\]:]?\s+`)
 
+// a note's number alone on its line, the note in the paragraph after it (as
+// books converted from print leave their footnotes)
+var bareNumber = regexp.MustCompile(`^\s*\d{1,3}[.\)\]:]?\s*$`)
+
 func showFootnote(a *App, s *Article, w *pageWord) {
 	r := []rune(w.S)
 	num := string(r[w.RefAt : w.RefAt+w.RefLen])
 	if w.RefTo < 0 || w.RefTo >= len(s.def.Paras) {
 		return
 	}
-	// the note, and what belongs to it: the paragraphs after, up to the next numbered one
-	parts := []string{noteLead.ReplaceAllString(s.def.Paras[w.RefTo], "")}
-	for i := w.RefTo + 1; i < len(s.def.Paras) && len(parts) < 4; i++ {
-		t := strings.TrimSpace(s.def.Paras[i])
-		kind := "p"
-		if i < len(s.def.Kinds) {
-			kind = s.def.Kinds[i]
-		}
-		if t == "" || kind == "h" || noteLead.MatchString(t) {
-			break
-		}
-		parts = append(parts, t)
-	}
-	fs := &FootSheet{title: "Note " + num, text: strings.Join(parts, "\n"), to: w.RefTo}
+	fs := &FootSheet{title: "Note " + num, text: noteText(&s.def, w.RefTo), to: w.RefTo}
 	h := a.H * 42 / 100
 	// away from the word, so the sentence it belongs to stays readable
 	if (w.R.Min.Y+w.R.Max.Y)/2 > a.H/2 {
@@ -107,4 +98,34 @@ func (f *FootSheet) Touch(a *App, t Touch) {
 		return
 	}
 	hitButtons(a, t, f.btns)
+}
+
+// noteText is the note that starts at paragraph to, and what belongs to it:
+// the paragraphs after, up to the next numbered one. A number alone on its
+// line is followed by its note, whatever that note begins with.
+func noteText(def *ArticleDef, to int) string {
+	kindOf := func(i int) string {
+		if i < len(def.Kinds) {
+			return def.Kinds[i]
+		}
+		return "p"
+	}
+	var parts []string
+	i := to + 1
+	if bareNumber.MatchString(def.Paras[to]) {
+		if i < len(def.Paras) && kindOf(i) != "h" && strings.TrimSpace(def.Paras[i]) != "" {
+			parts = append(parts, strings.TrimSpace(def.Paras[i]))
+			i++
+		}
+	} else {
+		parts = append(parts, noteLead.ReplaceAllString(def.Paras[to], ""))
+	}
+	for ; i < len(def.Paras) && len(parts) < 4; i++ {
+		t := strings.TrimSpace(def.Paras[i])
+		if t == "" || kindOf(i) == "h" || noteLead.MatchString(t) || bareNumber.MatchString(t) {
+			break
+		}
+		parts = append(parts, t)
+	}
+	return strings.Join(parts, "\n")
 }

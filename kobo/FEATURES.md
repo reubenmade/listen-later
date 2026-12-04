@@ -958,7 +958,17 @@ loses nothing. Pairing (server, `pkm/footnotes.py`): a heading "Notes",
 "Endnotes", "Footnotes" or "References" opens the notes; numbered blocks
 after it form runs that restart at 1; each section of the text before it that
 has references takes the next run, and its references are the longest rising
-sequence of candidate numbers that are notes in that run.
+sequence of candidate numbers that are notes in that run. Books converted from
+print often have no such heading: the footnotes sit in the text itself, each
+number alone on its line with the note in the block after it, gathered after
+the chapters that cite them. Two or more such notes in a row (1, 2, 3 …,
+within a few blocks of each other and no heading between) form a cluster; the
+text since the previous cluster takes its run, which may span chapters. A
+note's target is then the number's block, and a client shows the block after
+it as the note. A number with an em dash straight after it ("film2—is",
+OCR's "terminology 4—actually") is a candidate too. EPUB 3 notes in
+`<aside epub:type="footnote">` are kept at the end of their chapter (they
+were dropped with every other aside).
 
 **Applies to.** Every client.
 
