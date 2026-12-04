@@ -385,6 +385,15 @@ mark.hl.noted::after { content: "*"; display: inline-block; width: 0; line-heigh
 .ncol .sq.on { outline: 3px solid var(--ink); outline-offset: 2px; }
 .ncol .rm { margin-left: auto; min-height: 40px; font-size: 15px; color: var(--accent); white-space: nowrap; }
 @media (max-width: 480px) { .ncol { gap: 9px; } .ncol .sq { width: 32px; height: 32px; } }
+/* with the on-screen keyboard up the sheet takes the whole visible height and the
+   furniture shrinks to one row, so the note gets the room */
+.sheet.note.kb { padding-top: 4px; padding-bottom: 6px; }
+.sheet.note.kb .nq { padding: 4px 0; }
+.sheet.note.kb .nq .q { -webkit-line-clamp: 1; }
+.sheet.note.kb .ncol { flex-wrap: nowrap; overflow-x: auto; gap: 8px; padding: 0 0 6px; }
+.sheet.note.kb .ncol .sq { width: 28px; height: 28px; }
+.sheet.note.kb .ncol .lk, .sheet.note.kb .ncol .rm { white-space: nowrap; min-height: 32px; }
+.sheet.note.kb .nbody { padding: 8px 0 24px; }
 .nbody { position: relative; flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 14px 0 45%; font-size: 18px; line-height: 1.5; }
 .nbody .ntext { white-space: pre-wrap; overflow-wrap: break-word; margin: 0 0 .7em; color: var(--ink); }
 .nbody svg.ink { display: block; width: 100%; height: auto; color: var(--ink); margin: 2px 0 12px; overflow: visible; }
@@ -3428,7 +3437,8 @@ function fitKeyboard() {                 // keep the note above the on-screen ke
   if (box.hidden) return;
   box.style.bottom = kb + 'px';
   if (NV) NV.kb = kb > 0;
-  box.style.height = kb ? Math.max(220, vv.height * 0.92) + 'px' : '';
+  box.classList.toggle('kb', kb > 0);
+  box.style.height = kb ? Math.max(220, vv.height - 8) + 'px' : '';
 }
 if (window.visualViewport) { visualViewport.addEventListener('resize', fitKeyboard); visualViewport.addEventListener('scroll', fitKeyboard); }
 
@@ -3622,6 +3632,15 @@ function openMenu() {
   else if (R.ret) box.append(menuRow(retLabel(true), 'where you left the text for the notes', goBack));
   box.append(menuRow('Back to the queue', '', () => { closeSheets(); goUp(); }));
   box.append(menuRow('Reading layout', 'font · size · spacing · margins', () => { closeSheets(); $('btnAa').click(); }));
+  const src = d.source_url || R.meta.source_url;
+  if (/^https?:\/\//i.test(src || '')) {
+    box.append(menuRow('Copy original link', d.source || R.meta.source || '', () => {
+      closeSheets();
+      const ok = () => toast('Link copied');
+      try { navigator.clipboard.writeText(src).then(ok, () => toast(src)); } catch (e) { toast(src); }
+    }));
+    box.append(menuRow('Open original', 'in the browser', () => { closeSheets(); window.open(src, '_blank', 'noopener'); }));
+  }
   if (R.doc.toc.length) box.append(menuRow('Contents', plural(R.doc.toc.length, 'section'), () => { closeSheets(); $('btnToc').click(); }));
   if (R.meta.pages && R.meta.pages.length) box.append(menuRow('Read on paper', 'beside your copy · opens this way from now on', () => openPaper(true)));
   const notes = agentThreads();
