@@ -3,7 +3,11 @@
 package main
 
 import (
+	"bytes"
+	"encoding/base64"
 	"fmt"
+	"image"
+	"image/png"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -126,7 +130,7 @@ func TestBrowsingToABookAndAddingIt(t *testing.T) {
 		t.Fatalf("back label: %q", got)
 	}
 	menu := p.webMenu(a, top.Art.def)
-	if menu[0].Label != "Book files on this page" || menu[1].Label != "Search gutenberg.org" || menu[2].Label != "Go to an address" {
+	if menu[0].Label != "Book files on this page" || menu[1].Label != "Search gutenberg.org" || menu[2].Label != "Open in the browser" || menu[3].Label != "Go to an address" {
 		t.Fatalf("menu: %+v", menu)
 	}
 
@@ -170,5 +174,98 @@ func TestWebPageMenuHasNoFinishOrArchive(t *testing.T) {
 		if it.Label == "Archive" || it.Label == "Mark as finished" {
 			t.Fatalf("menu has %q", it.Label)
 		}
+	}
+}
+
+// LINK-03: the browser shows the server's picture, sends taps in page
+// coordinates, opens the keyboard on a field and offers a download.
+func TestBrowserTapTypeAndOffer(t *testing.T) {
+	InitFonts()
+	dir := t.TempDir()
+	a := NewApp(NewSimDisplay(filepath.Join(dir, "out"), 1264, 1680), OpenStore(filepath.Join(dir, "data")))
+	a.stack = append(a.stack, NewPager())
+	oldS, oldC, oldA := Sync, browseCall, browseAdd
+	defer func() { Sync, browseCall, browseAdd = oldS, oldC, oldA }()
+	Sync.Server, Sync.Token = "https://x", "t"
+
+	var img bytes.Buffer
+	png.Encode(&img, image.NewGray(image.Rect(0, 0, 1264, 1528)))
+	pic := base64.StdEncoding.EncodeToString(img.Bytes())
+	var calls []string
+	var bodies []map[string]any
+	browseCall = func(action string, body map[string]any) (browserState, error) {
+		calls = append(calls, action)
+		bodies = append(bodies, body)
+		st := browserState{URL: "https://books.example/", Title: "Books", PNG: pic}
+		switch action {
+		case "tap":
+			if len(calls) == 2 {
+				st.Focus = &struct {
+					Value string `json:"value"`
+					Type  string `json:"type"`
+					Label string `json:"label"`
+				}{Label: "Search"}
+			} else {
+				st.Offer = &struct {
+					URL      string `json:"url"`
+					Filename string `json:"filename"`
+					Format   string `json:"format"`
+					Readable bool   `json:"readable"`
+					Why      string `json:"why"`
+				}{URL: "https://books.example/emma.epub", Filename: "emma.epub", Format: "epub", Readable: true}
+			}
+		}
+		return st, nil
+	}
+	added := 0
+	browseAdd = func() (webSaved, error) {
+		added++
+		return webSaved{Title: "Emma", Kind: "book", Status: "working"}, nil
+	}
+	settle := func() {
+		for i := 0; i < 50; i++ {
+			time.Sleep(5 * time.Millisecond)
+			a.DrainAsync()
+		}
+	}
+
+	openBrowser(a, "https://books.example/")
+	settle()
+	b, ok := a.top().(*Browser)
+	if !ok || b.img == nil || calls[0] != "open" {
+		t.Fatalf("browser not open: %v %v", ok, calls)
+	}
+	v := b.view(a)
+	if bodies[0]["w"] != v.Dx() || bodies[0]["h"] != v.Dy() {
+		t.Fatalf("size sent: %v", bodies[0])
+	}
+	tap := func(x, y int) {
+		b.Touch(a, Touch{Kind: TouchDown, X: x, Y: y})
+		b.Touch(a, Touch{Kind: TouchUp, X: x, Y: y})
+		settle()
+	}
+	tap(300, v.Min.Y+50)
+	if calls[1] != "tap" || bodies[1]["x"] != 300 || bodies[1]["y"] != 50 {
+		t.Fatalf("tap: %v %v", calls, bodies[1])
+	}
+	k, ok := a.modal.(*Keyboard)
+	if !ok {
+		t.Fatalf("expected the keyboard, got %T", a.modal)
+	}
+	k.Text = "emma"
+	k.finish(a, true)
+	settle()
+	if calls[2] != "type" || bodies[2]["text"] != "emma" || bodies[2]["submit"] != true {
+		t.Fatalf("type: %v %v", calls, bodies[2])
+	}
+	tap(300, v.Min.Y+50)
+	sh, ok := a.modal.(*ListSheet)
+	if !ok || sh.items[0].Label != "Add to library" {
+		t.Fatalf("expected the offer, got %T", a.modal)
+	}
+	sh.items[0].OnTap()
+	settle()
+	if added != 1 {
+		t.Fatalf("not added")
 	}
 }

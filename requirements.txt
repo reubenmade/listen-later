@@ -17,3 +17,4 @@ mobi>=0.3.3
 mammoth>=1.6.0
 striprtf>=0.0.26
 cryptography>=42
+playwright>=1.48

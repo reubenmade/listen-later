@@ -2805,6 +2805,38 @@ once, behind one interface) can sit on the same peek/save calls.
 shows its search box, and offers a file with **Add to library** / **Download**.
 The Add sheet has **Look at it first**, which opens any address in that sheet.
 
+### LINK-03 A real web browser (2026-12-04)
+
+The page is rendered by a real Chromium on the server (`browser_daemon.py`,
+started on first use by `browser.py`, one process for every gunicorn worker)
+and sent to the Kobo as a picture in the 16 greys the panel shows, so a site's
+search box, forms and scripts work as on a phone. The **Web** door, "Go to an
+address" and a looked-at page's **Open in the browser** open it.
+
+- A bar under the status bar: **‹ back** (the page's history; on the first
+  page it closes), the page's title and site (a tap types another address),
+  **Add book** while a download is offered, **close**. A thin rule along the
+  bar's foot shows how far down the page you are.
+- A tap on the page is a click there. A tap that puts the focus in a field
+  opens the keyboard with the field's text; DONE fills it and presses Enter.
+- The page buttons and a vertical swipe scroll a screen at a time (a full
+  flash after each, for the ghosts); held, a page button goes back.
+- A download (EPUB, PDF, Kindle…) is not saved: it is offered (**Add to
+  library**, or why it can't be read). Adding hands the browser's own copy of
+  the file to the library (so links that need the site's cookies work), and it
+  arrives as a book at the sync.
+- The browser keeps cookies (a profile in the data directory), refuses
+  requests to non-public addresses, closes its page after 10 idle minutes and
+  exits after 30.
+
+Calls: `POST /api/kobo/browse/<open|tap|type|scroll|back|forward|reload|state|drop>`
+with the picture's size (`w`, `h`, device pixels) answer `{url, title,
+can_back, focus, offer, scroll, png}`; `POST /api/kobo/browse-add` adds the
+offered file. The server image carries Chromium's headless shell.
+
+**Web today.** *Not needed*: the phone has its own browser; a book link pasted
+into **Add** is added as a book.
+
 ## 15. Screens
 
 All from the simulator (`-tags sim`), with its sample articles and sample

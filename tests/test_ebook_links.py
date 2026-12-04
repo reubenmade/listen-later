@@ -24,7 +24,7 @@ def make_epub(title='A Small Book', author='Ann Author'):
                    '<spine><itemref idref="c1"/></spine></package>')
         z.writestr('OEBPS/c1.xhtml', '<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><head>'
                    '<title>One</title></head><body><h1>Chapter One</h1>'
-                   + '<p>It was a quiet morning and the words went on. </p>' * 30 + '</body></html>')
+                   + f'<p>{title}: it was a quiet morning and the words went on. </p>' * 30 + '</body></html>')
     return buf.getvalue()
 
 

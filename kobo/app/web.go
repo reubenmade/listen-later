@@ -475,13 +475,17 @@ func (p *Pager) webMenu(a *App, def ArticleDef) []sheetItem {
 		}})
 		break // one box is enough; a second is nearly always the same search
 	}
-	items = append(items, sheetItem{Label: "Go to an address", Sub: "another site", OnTap: func() { p.webStart(a) }})
+	items = append(items, sheetItem{Label: "Open in the browser", Sub: "the page as it looks: its search, forms and downloads work", OnTap: func() {
+		a.modal = nil
+		openBrowser(a, def.Web)
+	}})
+	items = append(items, sheetItem{Label: "Go to an address", Sub: "another site, in the browser", OnTap: func() { p.webStart(a) }})
 	return items
 }
 
 // webStart: the "Web" door. Type an address, or go back to one typed before.
 func (p *Pager) webStart(a *App) {
-	items := []sheetItem{{Label: "Type an address", Sub: "a site with books to read: gutenberg.org, standardebooks.org…", OnTap: func() {
+	items := []sheetItem{{Label: "Type an address", Sub: "opens in the browser: gutenberg.org, standardebooks.org…", OnTap: func() {
 		a.ShowModal(NewKeyboard(a, "Web address", func(s string) {
 			if s == "" {
 				a.Render(RefreshAuto)
@@ -493,7 +497,7 @@ func (p *Pager) webStart(a *App) {
 				return
 			}
 			rememberAddress(u)
-			p.peekWeb(a, u, "")
+			openBrowser(a, u)
 		}))
 	}}}
 	for _, u := range Dev.WebRecent {
@@ -501,7 +505,7 @@ func (p *Pager) webStart(a *App) {
 		items = append(items, sheetItem{Label: shortURL(u), Sub: "typed before", OnTap: func() {
 			a.modal = nil
 			rememberAddress(u)
-			p.peekWeb(a, u, "")
+			openBrowser(a, u)
 		}})
 	}
 	a.ShowModal(NewListSheet(a, "Web", items))

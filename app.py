@@ -117,6 +117,11 @@ limiter.exempt(builder.bp)
 import pkm
 pkm.init_app(app, db, limiter)
 
+# The Kobo's web browser (LINK-03): Chromium on the server, the page sent as a picture.
+import browser
+browser.init_app(app, kobo_sync.require_device)
+limiter.exempt(browser.bp)
+
 # Web reader (/read): the phone/tablet client of the same API.
 import reader_web
 app.register_blueprint(reader_web.bp)

@@ -923,26 +923,33 @@ def save_url():
     converted and added as a book. A big file can take longer than the device
     waits: then the answer is {"status": "working"} and it arrives at a later
     sync (or the failure is logged)."""
-    import threading
     from pkm import documents, principals
-    from pkm.store import PkmError
     url = ((request.get_json(silent=True) or {}).get('url') or '').strip()
     who = principals.owner('device')
+    return add_waiting(lambda: documents.add(who, url=url), url)
+
+
+def add_waiting(add, what):
+    """Run add() (a pkm.documents.add) and answer with its result, or with
+    {"status": "working"} once SAVE_WAIT has passed: it carries on, and the
+    document arrives at a later sync (or the failure is logged)."""
+    import threading
+    from pkm.store import PkmError
     box = {}
 
     def run():
         try:
-            box['out'] = documents.add(who, url=url)
+            box['out'] = add()
         except PkmError as e:
             box['bad'] = str(e)
         except Exception as e:
-            logger.exception('kobo: save-url failed: %s', url)
+            logger.exception('kobo: adding %s failed', what)
             box['err'] = str(e)
     t = threading.Thread(target=run, daemon=True, name='save-url')
     t.start()
     t.join(SAVE_WAIT)
     if t.is_alive():
-        logger.info('kobo: save-url still working after %ss: %s', SAVE_WAIT, url)
+        logger.info('kobo: still adding after %ss: %s', SAVE_WAIT, what)
         return jsonify({'status': 'working', 'duplicate_of': None,
                         'note': 'still fetching it; it arrives in the library at a later sync'})
     if 'bad' in box:

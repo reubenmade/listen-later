@@ -25,6 +25,12 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir -r requirements.txt pytest
 
+# The Kobo's web browser (browser_daemon.py, LINK-03): Chromium's headless
+# shell and the libraries it needs, somewhere every user can read it.
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright
+RUN python -m playwright install --with-deps --only-shell chromium \
+    && rm -rf /var/lib/apt/lists/*
+
 # The builder (builder_runner.py, docs/BUILDER.md) runs Claude Code as this
 # unprivileged user, which cannot read the database or retained PDFs.
 RUN useradd --create-home --shell /bin/bash builder
