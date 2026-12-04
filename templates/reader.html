@@ -456,6 +456,15 @@ mark.hl.noted::after { content: "*"; display: inline-block; width: 0; line-heigh
 .sheet.web .wbody blockquote { margin: 0 0 .8em; padding-left: 12px; border-left: 3px solid var(--line); color: var(--ink2); }
 .sheet.web .wbody .lnk { text-decoration: underline; cursor: pointer; }
 .sheet.web .wmsg { color: var(--ink3); font: 15px/1.4 var(--ui); padding: 12px 0; }
+/* LINK-02 books from the web: a page's book files, its search box, a file offered */
+.sheet.web .wfiles { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 8px 0 10px; margin: 0 0 10px; font: 15px/1.4 var(--ui); }
+.sheet.web .wfiles b { display: block; font: 600 12.5px var(--ui); letter-spacing: .04em; text-transform: uppercase; color: var(--ink3); margin: 2px 0 6px; }
+.sheet.web .wfile { display: flex; align-items: baseline; gap: 10px; width: 100%; text-align: left; padding: 8px 0; border: 0; border-bottom: 1px dotted var(--line); background: none; color: var(--ink); font: 15px var(--ui); cursor: pointer; }
+.sheet.web .wfile:last-child { border-bottom: 0; }
+.sheet.web .wfile span { flex: 1; } .sheet.web .wfile i { font-style: normal; color: var(--ink3); font-size: 13px; }
+.sheet.web .wfile em { font-style: normal; font-weight: 600; color: var(--accent); white-space: nowrap; }
+.sheet.web .wbook { padding: 18px 0; font: 16px/1.45 var(--ui); }
+.sheet.web .wbook .fmt { font: 600 13px var(--ui); letter-spacing: .05em; color: var(--ink3); text-transform: uppercase; }
 @media (min-width: 700px) { .sheet.web { left: 50%; right: auto; bottom: 0; transform: translateX(-50%); width: min(760px, 94vw); height: 78%; border-radius: 18px 18px 0 0; } }
 .flow sup.fn { font: 600 .62em/0 var(--ui); vertical-align: super; color: var(--accent); cursor: pointer; padding: 0 .06em; }
 .rfoot .rback { flex: none; min-height: 26px; padding: 0 10px; border-radius: 6px; background: var(--ink); color: var(--bg); font: 600 12.5px var(--ui); white-space: nowrap; }
@@ -3486,16 +3495,43 @@ function drawWeb() {
   if (wv.back) head.append(h('button', { text: 'back', onclick: () => openLinkPeek(wv.back.url, wv.back.back) }));
   head.append(h('button', { text: 'close', onclick: closeSheets }));
   box.append(head);
-  box.append(h('div', { class: 'wact' },
-    h('button', { text: 'Save to reading list', onclick: () => saveLink(url) }),
-    h('a', { text: 'Open full page', href: url, target: '_blank', rel: 'noopener' })));
+  const file = pg && pg.kind === 'other' && pg.format;
+  const canAdd = !file || pg.readable !== false;
+  const act = h('div', { class: 'wact' });
+  if (canAdd) act.append(h('button', { text: file ? 'Add to library' : 'Save to reading list', onclick: () => saveLink(url, !!file) }));
+  act.append(h('a', { text: file ? 'Download' : 'Open full page', href: url, target: '_blank', rel: 'noopener' }));
+  box.append(act);
+  const srch = pg && pg.searches && pg.searches[0];       // LINK-02: the site's own search box
+  if (srch) {
+    const inp = h('input', { type: 'search', placeholder: srch.label || ('Search ' + pg.source), 'aria-label': 'Search ' + pg.source, autocapitalize: 'off' });
+    const go = () => {
+      const q = inp.value.trim(); if (!q) return inp.focus();
+      const u = new URL(srch.action); for (const [k, v] of Object.entries(srch.hidden || {})) u.searchParams.set(k, v);
+      u.searchParams.set(srch.field, q); u.hash = '';
+      openLinkPeek(u.toString(), { url: wv.url, back: wv.back });
+    };
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+    box.append(h('div', { class: 'addrow' }, inp, h('button', { class: 'btn', text: 'Search', onclick: go })));
+  }
   const body = h('div', { class: 'wbody' });
   body.style.fontFamily = FONTS[S.font];
   if (wv.err) body.append(h('div', { class: 'wmsg', text: 'Couldn’t fetch that page here (' + wv.err + '). You can still save it or open it in full.' }));
   else if (!pg) body.append(h('div', { class: 'wmsg', text: 'Fetching ' + shortUrl(wv.url) + '…' }));
+  else if (file) {
+    const bits = [fmtName(pg.format), sizeText(pg.size), pg.source].filter(Boolean).join(' · ');
+    body.append(h('div', { class: 'wbook' }, h('div', { class: 'fmt', text: bits }),
+      h('p', { text: pg.readable === false ? (pg.why || 'The library can’t read this kind of file.')
+        : 'A book file. “Add to library” fetches it on the server, converts it, and it appears in your reading list as a book, on the Kobo too.' })));
+  }
   else if (pg.kind === 'other' || !pg.blocks.length) body.append(h('div', { class: 'wmsg', text: 'This is a file rather than a page, so there is nothing to show here. Save it to read it.' }));
   else {
     body.append(h('div', { class: 'wmsg', text: pg.source }));
+    if (pg.files && pg.files.length) {                    // LINK-02: every book file the page links to
+      const fl = h('div', { class: 'wfiles' }, h('b', { text: 'Book files on this page' }));
+      for (const f of pg.files) fl.append(h('button', { class: 'wfile', onclick: () => saveLink(f.u, true) },
+        h('span', { text: f.text }), h('i', { text: fmtName(f.f) }), h('em', { text: 'Add' })));
+      body.append(fl);
+    }
     for (const b of pg.blocks) {
       const el = h(b.t === 'h' ? 'h3' : b.t === 'quote' ? 'blockquote' : 'p');
       let pos = 0; const cps = Array.from(b.text), unit = cp => cps.slice(0, cp).join('').length;
@@ -3516,10 +3552,17 @@ function drawWeb() {
   }
   box.append(body);
 }
-async function saveLink(url) {
+function fmtName(f) { return f === 'mobi' || f === 'azw3' ? 'Kindle (' + f.toUpperCase() + ')' : String(f || 'file').toUpperCase(); }
+function sizeText(n) { return !n ? '' : n < 1048576 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1048576).toFixed(1) + ' MB'; }
+async function saveLink(url, book) {
+  if (book) toast('Adding it to your library…', null, null, 30000);
   try {
     const out = await api('/api/kobo/save-url', { method: 'POST', headers: JSON_H, body: JSON.stringify({ url }) });
-    toast(out.duplicate_of ? 'Already in your reading list' : 'Saved to your reading list');
+    const name = out.title ? '“' + out.title + '”' : 'it', where = (book || out.kind === 'book') ? 'your library' : 'your reading list';
+    toast(out.duplicate_of ? 'Already in ' + where + ': ' + name
+      : out.status === 'working' ? 'Still fetching it; it appears in ' + where + ' shortly.'
+      : out.status === 'pending' ? 'Added ' + name + '; converting, it appears shortly.'
+      : 'Added ' + name + ' to ' + where, null, null, 6000);
     if (!out.duplicate_of && typeof loadLibrary === 'function') loadLibrary().catch(() => {});
   } catch (e) { toast('Couldn’t save it: ' + (e.message || 'no connection')); }
 }
@@ -4818,6 +4861,11 @@ function openAdd() {
   };
   goBtn.onclick = send; inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); send(); } });
   box.append(h('div', { class: 'addrow' }, inp, goBtn),
+    h('button', { class: 'btn addfile', text: 'Look at it first (find a book file on a site)', onclick: () => {
+      let url = inp.value.trim(); if (!url) return inp.focus();
+      if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+      closeSheets(); openLinkPeek(url);
+    } }),
     h('button', { class: 'btn addfile', text: 'Choose a file (EPUB, PDF, Kindle, Word…)', onclick: () => $('fileAdd').click() }),
     h('div', { class: 'note', text: 'Articles go to your reading list. Video and podcast links go to Listen Later as audio.' }));
   openSheet(box);

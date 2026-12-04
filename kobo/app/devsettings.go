@@ -29,6 +29,9 @@ type DeviceSettings struct {
 	// ClaudeAskOff: refuse the builder's requests for context (DEV-14)
 	// instead of answering them. Off by default: answering is the point.
 	ClaudeAskOff bool `json:"claude_ask_off"`
+	// WebRecent: the web addresses typed last (the "Web" door, LINK-02),
+	// newest first, so a site is not typed twice.
+	WebRecent []string `json:"web_recent,omitempty"`
 }
 
 var (

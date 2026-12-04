@@ -88,9 +88,10 @@ type App struct {
 	// OnPeek opens the place a quoted passage comes from, in its own
 	// document, without reading it (FEED-10); ReturnLabel is the footer's
 	// way back while peeking ("" when not), and OnReturn takes it.
-	OnPeek      func(l docLink)
+	OnPeek func(l docLink)
 	// OnLink looks at the page a hyperlink in the text goes to (web.go).
-	OnLink func(url, from string)
+	// l carries the address (and F, a book file's format); text is the link's words.
+	OnLink      func(l libLink, text string)
 	ReturnLabel func() string
 	Touches     chan Touch
 	Keys        chan KeyEvent // physical button press/release events

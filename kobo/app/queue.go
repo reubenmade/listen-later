@@ -480,6 +480,7 @@ func RenderQueueCover(a *App, p *Pager, r image.Rectangle) []coverHit {
 		p.last["index"] = 0
 		p.push(a, Level{Kind: LvlIndex})
 	}})
+	doors = append(doors, door{"Web", func() { p.webStart(a) }}) // LINK-02: books from any site
 	if len(prune) > 0 {
 		doors = append(doors, door{fmt.Sprintf("Drop? %d", len(prune)), func() { p.push(a, Level{Kind: LvlPrune}) }})
 	}

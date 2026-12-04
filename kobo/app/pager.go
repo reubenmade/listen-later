@@ -246,7 +246,7 @@ func (p *Pager) attach(a *App) {
 	a.OnGotoNote = func(block int) { p.goToNote(a, block) }
 	a.OnReturn = func() { p.goBack(a) }
 	a.OnPeek = func(l docLink) { p.peek(a, l) }
-	a.OnLink = func(u, from string) { p.peekWeb(a, u, from) }
+	a.OnLink = func(l libLink, text string) { p.openLink(a, l, text) }
 	a.ReturnLabel = func() string {
 		if t := p.top(); t.Kind == LvlArticle && t.Peek {
 			return "back to " + p.peekFrom()
@@ -420,7 +420,14 @@ func (p *Pager) peek(a *App, l docLink) {
 // passage, or Today, where a card about a note opened it (AGENT-04).
 func (p *Pager) peekFrom() string {
 	if t := p.top(); t.Kind == LvlArticle && t.Art.def.Web != "" {
-		return "the text"
+		n := len(p.levels)
+		switch {
+		case n >= 2 && p.levels[n-2].Kind == LvlArticle && p.levels[n-2].Art.def.Web != "":
+			return "the last page"
+		case n >= 2 && p.levels[n-2].Kind == LvlArticle:
+			return "the text"
+		}
+		return "where you were"
 	}
 	if n := len(p.levels); n >= 2 && p.levels[n-2].Kind == LvlArticle {
 		return "the brief"
@@ -568,7 +575,8 @@ func (p *Pager) docMenu(a *App) {
 		}})
 	}
 	if def.Web != "" {
-		items = append([]sheetItem{{Label: "Save to queue", Sub: shortURL(def.Web), OnTap: func() { p.saveWeb(a, def.Web) }}}, items...)
+		web := append([]sheetItem{{Label: "Save to queue", Sub: shortURL(def.Web), OnTap: func() { p.saveWeb(a, def.Web) }}}, p.webMenu(a, def)...)
+		items = append(web, items...)
 	}
 	if it, ok := p.sourceItem(a, def); ok {
 		items = append(items, it)
@@ -589,6 +597,10 @@ func (p *Pager) docMenu(a *App) {
 			a.Render(RefreshAuto)
 			Toast(a, "Kept — it won't expire")
 		}})
+	}
+	if def.Web != "" { // a page looked at is not in the library: nothing to finish or archive
+		a.ShowModal(NewListSheet(a, def.Title, items))
+		return
 	}
 	if pr := a.Store.Progress[def.ID]; pr == nil || !pr.Finished {
 		items = append(items, sheetItem{Label: "Mark as finished", OnTap: func() {

@@ -2773,6 +2773,38 @@ tap. The Kobo has no browser; the peek is the page's text.
 
 **Web today.** *Has.* A link in the text is underlined; a tap opens a sheet with the page's text, **Save to reading list** and **Open full page** (a new tab). The menu has **Copy original link** and **Open original**.
 
+### LINK-02 Books from any site (2026-12-04)
+
+The looking of LINK-01 becomes a way to fetch books from any website, with no
+knowledge of any one site. The reading desk has a **Web** door: type an address
+(`gutenberg.org`), or pick one typed before (the last 8, on this device). A page
+looked at this way, or through a link, has in its menu:
+
+- **Book files on this page**: every link on the page (sidebars included) whose
+  address names a book file: `.epub`, `.pdf`, `.mobi`, `.azw3`, `.fb2`, and
+  Project Gutenberg's `1342.epub3.images` shape. A file offered several ways
+  ("send to Dropbox") is listed once. A tap adds it.
+- **Search <site>**: the page's own search box (a GET form with one text
+  field), typed on the keyboard; the results are looked at like any page.
+- **Go to an address**.
+
+A tap on a link to a book file offers **Add to library** at once (format, size,
+site). A link that does not look like one is looked at; when the server finds a
+file there (`GET /api/kobo/peek` reads only its first 256 KB to tell: `kind:
+"other"` with `format`, `size`, `readable`, `why`), the same offer appears, or
+the reason it cannot be read (DjVu, KFX…). Adding is `POST /api/kobo/save-url`:
+the server fetches the whole file (30 MB cap), converts it like an upload, and
+it arrives as a book at the sync. A file that takes longer than 22 s answers
+`status: "working"` and arrives at a later sync. A page looked at has no
+"Mark as finished" or "Archive": it is not in the library.
+
+Later: per-source adapters (a site's search and download endpoints learned
+once, behind one interface) can sit on the same peek/save calls.
+
+**Web today.** *Has.* The link sheet lists a page's book files with **Add**,
+shows its search box, and offers a file with **Add to library** / **Download**.
+The Add sheet has **Look at it first**, which opens any address in that sheet.
+
 ## 15. Screens
 
 All from the simulator (`-tags sim`), with its sample articles and sample

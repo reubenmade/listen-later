@@ -2,7 +2,13 @@
 
 package main
 
-import "testing"
+import (
+	"fmt"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
 
 // A link's words are the words its character range touches.
 func TestHrefOfFindsTheLinkedWords(t *testing.T) {
@@ -35,5 +41,134 @@ func TestWebDefKeepsLinksAndDropsFigures(t *testing.T) {
 	}
 	if webID(d.Web) == webID("https://other") {
 		t.Fatalf("ids should differ")
+	}
+}
+
+// LINK-02: book files are known by their address, generically.
+func TestBookFormatFromTheAddress(t *testing.T) {
+	cases := map[string]string{
+		"https://www.gutenberg.org/ebooks/1342.epub3.images":                  "epub",
+		"https://www.gutenberg.org/ebooks/1342.kf8.images":                    "azw3",
+		"https://www.gutenberg.org/ebooks/1342.kindle.images":                 "mobi",
+		"https://standardebooks.org/a/downloads/b.kepub.epub?source=download": "epub",
+		"https://archive.org/download/x/x.pdf":                                "pdf",
+		"https://example.org/books.html":                                      "",
+		"https://example.org/epub":                                            "",
+	}
+	for u, want := range cases {
+		if got := bookFormat(u); got != want {
+			t.Errorf("%s: got %q, want %q", u, got, want)
+		}
+	}
+}
+
+func TestSearchBoxAndTypedAddresses(t *testing.T) {
+	s := webSearch{Action: "https://www.gutenberg.org/ebooks/search/", Field: "query", Hidden: map[string]string{"lang": "en"}}
+	if got := s.searchURL("jane austen"); got != "https://www.gutenberg.org/ebooks/search/?lang=en&query=jane+austen" {
+		t.Fatalf("search url: %s", got)
+	}
+	for in, want := range map[string]string{
+		"gutenberg.org":              "https://gutenberg.org",
+		" http://a.org/x ":           "http://a.org/x",
+		"jane austen":                "",
+		"localhost":                  "",
+		"https://standardebooks.org": "https://standardebooks.org",
+	} {
+		if got := typedAddress(in); got != want {
+			t.Errorf("%q: got %q, want %q", in, got, want)
+		}
+	}
+	Dev.WebRecent = nil
+	for _, u := range []string{"https://a.org", "https://b.org", "https://a.org"} {
+		rememberAddress(u)
+	}
+	if len(Dev.WebRecent) != 2 || Dev.WebRecent[0] != "https://a.org" {
+		t.Fatalf("recent: %v", Dev.WebRecent)
+	}
+}
+
+func TestSavedText(t *testing.T) {
+	if got := savedText(webSaved{Title: "Pride and Prejudice", Kind: "book", Status: "ready"}, nil, true); got != "Added “Pride and Prejudice” to your library" {
+		t.Fatal(got)
+	}
+	if got := savedText(webSaved{Status: "working"}, nil, true); !strings.Contains(got, "later sync") {
+		t.Fatal(got)
+	}
+	err := fmt.Errorf(`POST /api/kobo/save-url: HTTP 400: {"error": "DjVu files are scanned pictures"}`)
+	if got := savedText(webSaved{}, err, true); got != "Couldn't add it: DjVu files are scanned pictures" {
+		t.Fatal(got)
+	}
+}
+
+// From the desk: a page looked at carries its book files and search box into
+// its menu; a tap on a book link offers it; adding it goes to the server.
+func TestBrowsingToABookAndAddingIt(t *testing.T) {
+	InitFonts()
+	dir := t.TempDir()
+	d := NewSimDisplay(filepath.Join(dir, "out"), 1264, 1680)
+	store := OpenStore(filepath.Join(dir, "data"))
+	a := NewApp(d, store)
+	p := NewPager()
+	a.stack = append(a.stack, p)
+	a.Render(RefreshFull)
+
+	pg := webPage{Kind: "page", Title: "Pride and Prejudice", Source: "gutenberg.org", SourceURL: "https://www.gutenberg.org/ebooks/1342",
+		Blocks:   []libBlock{{T: "p", Text: "Download EPUB3 here", Links: []libLink{{S: 9, N: 5, U: "https://www.gutenberg.org/ebooks/1342.epub3.images", F: "epub"}}}},
+		Files:    []webFile{{U: "https://www.gutenberg.org/ebooks/1342.epub3.images", F: "epub", Text: "EPUB3"}},
+		Searches: []webSearch{{Action: "https://www.gutenberg.org/ebooks/search/", Field: "query"}}}
+	depth := len(p.levels)
+	p.showWeb(a, pg, pg.SourceURL, "")
+	top := p.top()
+	if len(p.levels) != depth+1 || top.Kind != LvlArticle || !top.Peek || len(top.Art.def.WebFiles) != 1 {
+		t.Fatalf("the page should be looked at from the desk: %+v", top)
+	}
+	if got := p.peekFrom(); got != "where you were" {
+		t.Fatalf("back label: %q", got)
+	}
+	menu := p.webMenu(a, top.Art.def)
+	if menu[0].Label != "Book files on this page" || menu[1].Label != "Search gutenberg.org" || menu[2].Label != "Go to an address" {
+		t.Fatalf("menu: %+v", menu)
+	}
+
+	// tap the link: offered at once, nothing fetched
+	peeked := false
+	oldPeek, oldSave := webPeek, webSave
+	defer func() { webPeek, webSave = oldPeek, oldSave }()
+	webPeek = func(u string) (webPage, error) { peeked = true; return webPage{}, nil }
+	var saved []string
+	webSave = func(u string) (webSaved, error) {
+		saved = append(saved, u)
+		return webSaved{Title: "Pride and Prejudice", Kind: "book", Status: "working"}, nil
+	}
+	a.OnLink(pg.Blocks[0].Links[0], "EPUB3")
+	sh, ok := a.modal.(*ListSheet)
+	if peeked || !ok || sh.items[0].Label != "Add to library" || !strings.HasPrefix(sh.items[0].Sub, "EPUB") {
+		t.Fatalf("expected the offer, got %+v (peeked %v)", a.modal, peeked)
+	}
+	sh.items[0].OnTap()
+	for i := 0; i < 100 && len(saved) == 0; i++ {
+		time.Sleep(10 * time.Millisecond)
+	}
+	time.Sleep(20 * time.Millisecond)
+	a.DrainAsync()
+	if len(saved) != 1 || saved[0] != pg.Files[0].U || a.modal != nil {
+		t.Fatalf("saved %v, modal %v", saved, a.modal)
+	}
+}
+
+// A page looked at offers nothing that would only make sense in the library.
+func TestWebPageMenuHasNoFinishOrArchive(t *testing.T) {
+	InitFonts()
+	dir := t.TempDir()
+	a := NewApp(NewSimDisplay(filepath.Join(dir, "out"), 1264, 1680), OpenStore(filepath.Join(dir, "data")))
+	p := NewPager()
+	a.stack = append(a.stack, p)
+	a.Render(RefreshFull)
+	p.showWeb(a, webPage{Kind: "page", Title: "T", SourceURL: "https://a.org/p", Blocks: []libBlock{{T: "p", Text: "words"}}}, "https://a.org/p", "")
+	p.docMenu(a)
+	for _, it := range a.modal.(*ListSheet).items {
+		if it.Label == "Archive" || it.Label == "Mark as finished" {
+			t.Fatalf("menu has %q", it.Label)
+		}
 	}
 }

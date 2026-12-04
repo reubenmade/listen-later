@@ -866,42 +866,90 @@ def article_image(article_id, n):
 @bp.route('/api/kobo/peek', methods=['GET'])
 @require_device
 def peek_url():
-    """A look at a page a document links to (nothing is stored): its title and
-    readable blocks, hyperlinks kept, no figures. `kind` is "page" or "other"
-    (a PDF, a book file…, which can only be saved)."""
+    """A look at a web address (nothing is stored). A page: its title and
+    readable blocks, hyperlinks kept (a link straight to a book file carries
+    `f`, its format), no figures; with `files`, every book file the page links
+    to, and `searches`, its search boxes (see ingest.page_searches). Anything
+    else is `kind: "other"`, read only far enough to say what it is: `format`
+    ("epub", "pdf", "mobi", …), `size` in bytes when known, and `readable`
+    (false with `why` for a kind the library cannot read). It can be saved."""
     from pkm import ingest
     url = (request.args.get('url') or '').strip()
     if not url.startswith(('http://', 'https://')) or len(url) > 2000:
         return jsonify({'error': 'not a web address'}), 400
     try:
-        final, ctype, data = ingest.safe_get(url)
+        got = ingest.probe(url)
     except Exception as e:
         return jsonify({'error': 'could not fetch it: %s' % str(e)[:120]}), 502
+    final, ctype, data = got['url'], got['ctype'], got['data']
     host = urlparse(final).netloc.replace('www.', '')
-    if ingest.guess_kind(final, ctype, data) != 'html':
-        return jsonify({'kind': 'other', 'title': final.rsplit('/', 1)[-1] or host, 'source': host,
-                        'source_url': final, 'blocks': []})
+    fmt = None
+    if not got['whole'] or ingest.guess_kind(final, ctype, data) != 'html':
+        fmt = ingest.file_format(final, ctype, data, got['filename'])
+    if fmt and fmt != 'html':
+        name = got['filename'] or final.split('?')[0].rsplit('/', 1)[-1] or host
+        why = ingest.unreadable_reason(fmt)
+        return jsonify({'kind': 'other', 'title': name, 'source': host, 'source_url': final, 'blocks': [],
+                        'format': fmt, 'size': got['size'], 'readable': why is None and fmt in _BOOK_KINDS,
+                        **({'why': why} if why else {})})
+    from bs4 import BeautifulSoup
+    soup = BeautifulSoup(data, 'lxml')
+    files, searches = ingest.page_files(soup, final), ingest.page_searches(soup, final)
     title, html = ingest.extract_page(data, final)
     blocks, _ = html_to_blocks(html, title, final)
     blocks = [b for b in blocks if b['t'] != 'img'][:600]
-    return jsonify({'kind': 'page', 'title': title or host, 'source': host, 'source_url': final, 'blocks': blocks})
+    for b in blocks:
+        for l in b.get('links', ()):
+            f = ingest.ebook_format(l['u'])
+            if f:
+                l['f'] = f
+    return jsonify({'kind': 'page', 'title': title or host, 'source': host, 'source_url': final, 'blocks': blocks,
+                    'files': files, 'searches': searches})
+
+
+# What the library reads from a file (pkm.documents.add, formats.to_html).
+_BOOK_KINDS = ('epub', 'pdf', 'mobi', 'fb2', 'docx', 'odt', 'rtf', 'txt', 'md')
+
+# How long save-url waits for a big file before answering "still working":
+# under the device's 30 s request timeout.
+SAVE_WAIT = 22
 
 
 @bp.route('/api/kobo/save-url', methods=['POST'])
 @require_device
 def save_url():
-    """Save a linked page to the reading queue (the owner's, like any save)."""
+    """Save a web address to the library (the owner's, like any save): a page
+    goes to the reading queue, a book file (EPUB, PDF, Kindle…) is fetched,
+    converted and added as a book. A big file can take longer than the device
+    waits: then the answer is {"status": "working"} and it arrives at a later
+    sync (or the failure is logged)."""
+    import threading
     from pkm import documents, principals
     from pkm.store import PkmError
     url = ((request.get_json(silent=True) or {}).get('url') or '').strip()
-    try:
-        out = documents.add(principals.owner('device'), url=url)
-    except PkmError as e:
-        return jsonify({'error': str(e)}), 400
-    except Exception as e:
-        logger.exception('kobo: save-url failed')
-        return jsonify({'error': 'could not save it: %s' % str(e)[:120]}), 502
-    return jsonify(out)
+    who = principals.owner('device')
+    box = {}
+
+    def run():
+        try:
+            box['out'] = documents.add(who, url=url)
+        except PkmError as e:
+            box['bad'] = str(e)
+        except Exception as e:
+            logger.exception('kobo: save-url failed: %s', url)
+            box['err'] = str(e)
+    t = threading.Thread(target=run, daemon=True, name='save-url')
+    t.start()
+    t.join(SAVE_WAIT)
+    if t.is_alive():
+        logger.info('kobo: save-url still working after %ss: %s', SAVE_WAIT, url)
+        return jsonify({'status': 'working', 'duplicate_of': None,
+                        'note': 'still fetching it; it arrives in the library at a later sync'})
+    if 'bad' in box:
+        return jsonify({'error': box['bad']}), 400
+    if 'err' in box:
+        return jsonify({'error': 'could not save it: %s' % box['err'][:120]}), 502
+    return jsonify(box['out'])
 
 
 @bp.route('/api/kobo/ink', methods=['GET'])

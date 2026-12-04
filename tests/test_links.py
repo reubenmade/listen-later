@@ -35,6 +35,7 @@ PAGE = b'<html><head><title>Elsewhere</title></head><body><article><p>' + b'Word
 def test_peek_shows_a_linked_page_and_save_adds_it(app_module, client, device_headers, monkeypatch):
     from pkm import ingest
     monkeypatch.setattr(ingest, 'safe_get', lambda url, **k: ('https://other.example/post', 'text/html', PAGE))
+    monkeypatch.setattr(ingest, 'probe', lambda url, **k: {'url': 'https://other.example/post', 'ctype': 'text/html', 'data': PAGE, 'size': None, 'filename': '', 'whole': True})
     r = client.get('/api/kobo/peek?url=https://other.example/post', headers=device_headers)
     j = r.get_json()
     assert r.status_code == 200 and j['kind'] == 'page' and j['title'] == 'Elsewhere' and j['source'] == 'other.example'

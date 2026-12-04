@@ -91,6 +91,10 @@ type libLink struct {
 	S int    `json:"s"`
 	N int    `json:"n"`
 	U string `json:"u"`
+	// F: the format of a book file the link goes straight to ("epub",
+	// "pdf", "mobi", "azw3", "fb2"), as the server reads the address. Sent
+	// only for a looked-at web page (LINK-02).
+	F string `json:"f,omitempty"`
 }
 
 // docLink is a place in another document: its block, and the words of the

@@ -1665,7 +1665,8 @@ func (s *Article) Touch(a *App, t Touch) {
 			}
 			if w.Href > 0 && a.OnLink != nil { // a hyperlink: look at the page
 				if ls := s.def.Hrefs[w.Para]; w.Href <= len(ls) {
-					a.OnLink(ls[w.Href-1].U, s.def.Title)
+					l := ls[w.Href-1]
+					a.OnLink(l, runeSlice(s.def.Paras[w.Para], l.S, l.S+l.N))
 					return
 				}
 			}

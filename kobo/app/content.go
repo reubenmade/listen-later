@@ -63,6 +63,10 @@ type ArticleDef struct {
 	// SourceURL is where the document was saved from; Web is set on a page
 	// being peeked at, not in the library: it is only looked at, or saved.
 	SourceURL, Web string
+	// WebFiles: the book files a looked-at page links to, and WebSearches its
+	// search boxes (LINK-02). Only on a page being looked at.
+	WebFiles    []webFile
+	WebSearches []webSearch
 	// Links: per paragraph, the place in another document a quoted passage
 	// comes from (a daily brief's highlights, FEED-10). Tapping it peeks.
 	Links map[int]docLink
