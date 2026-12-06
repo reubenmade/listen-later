@@ -189,9 +189,18 @@ func (cc *ControlCenter) Render(a *App) {
 	y := 632
 	HLine(c, ccM, a.W-ccM, y, 2, 140)
 	y += 22
+	// The battery icon, its charge filled in, and a chevron at the far end:
+	// the whole row opens the Battery page (battery.go).
+	bi := image.Rect(ccM, y+14, ccM+64, y+46)
+	drawBatteryIcon(c, bi, in.BattPct, 0)
 	pct := fmt.Sprintf("%d%%", in.BattPct)
-	DrawStringTop(c, H1, pct, ccM, y, 0)
-	x := ccM + Measure(H1, "100%") + 36
+	DrawStringTop(c, H1, pct, bi.Max.X+22, y, 0)
+	x := bi.Max.X + 22 + Measure(H1, "100%") + 30
+	Line(c, a.W-ccM-22, y+14, a.W-ccM-6, y+30, 4, 0)
+	Line(c, a.W-ccM-6, y+30, a.W-ccM-22, y+46, 4, 0)
+	cc.btns = append(cc.btns, &Button{R: image.Rect(ccM-16, y-14, a.W-ccM+16, y+84), OnTap: func() {
+		a.ShowModal(NewBatteryPage(a))
+	}})
 	state := "on battery"
 	if in.Charging {
 		state = "charging"
@@ -496,6 +505,14 @@ func drawBTIcon(c *image.RGBA, cx, cy, size int, g uint8, on bool) {
 	if !on {
 		Line(c, cx-size*3/4, cy-size*3/4, cx+size*3/4, cy+size*3/4, w, g)
 	}
+}
+
+// drawBatteryIcon: an outline with its nub, filled to pct.
+func drawBatteryIcon(c *image.RGBA, r image.Rectangle, pct int, g uint8) {
+	StrokeRect(c, r, 3, g)
+	FillRect(c, image.Rect(r.Max.X, r.Min.Y+r.Dy()/4, r.Max.X+6, r.Max.Y-r.Dy()/4), g)
+	in := r.Inset(6)
+	FillRect(c, image.Rect(in.Min.X, in.Min.Y, in.Min.X+in.Dx()*clamp(pct, 0, 100)/100, in.Max.Y), g)
 }
 
 func drawMoonIcon(c *image.RGBA, cx, cy, r int, g uint8) {

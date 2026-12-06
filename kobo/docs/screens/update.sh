@@ -68,6 +68,8 @@ note-lookup-control:note-lookup
 reflect:reader-reflect
 builder:builder-threads
 builder-thread:builder-thread
+battery:battery
+battery-landscape:battery-landscape
 "
 
 missing=0

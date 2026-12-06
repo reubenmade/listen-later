@@ -212,6 +212,7 @@ func (a *App) Pop() {
 
 // Render redraws the top screen (and modal, if any) and refreshes the display.
 func (a *App) Render(mode RefreshMode) {
+	defer a.noteActivity()
 	FillRect(a.D.Canvas(), a.D.Bounds(), 255)
 	if s := a.top(); s != nil {
 		s.Render(a)
@@ -242,6 +243,7 @@ func (a *App) CloseModal() {
 // DispatchKey routes one physical-button event. Shared by the device event
 // loop and the simulator (which injects events directly).
 func (a *App) DispatchKey(e KeyEvent) {
+	defer a.noteActivity()
 	// Power button and sleep cover never get here on device: the kit runtime
 	// owns them (they suspend). Ignore the cover's other edge too.
 	if e.Code == 116 || e.Code == 35 || e.Code == 59 {
@@ -337,6 +339,7 @@ func (a *App) edgeSwipe(t Touch) bool {
 }
 
 func (a *App) Dispatch(t Touch) {
+	defer a.noteActivity()
 	if t.Cancel { // the touch in progress was a resting hand: drop it, act on nothing
 		a.touching = false
 		a.edge.armed, a.edge.active, a.edge.near = false, false, false

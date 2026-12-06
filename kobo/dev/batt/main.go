@@ -42,7 +42,9 @@ const capacityMAh = 1890.0 // Libra Colour charge_full_design
 func main() {
 	hours := flag.Float64("hours", 0, "only the last N hours (0 = everything)")
 	flag.Parse()
-	recs, err := csv.NewReader(os.Stdin).ReadAll()
+	rd := csv.NewReader(os.Stdin)
+	rd.FieldsPerRecord = -1 // rows gained an activity column in December 2026
+	recs, err := rd.ReadAll()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "batt:", err)
 		os.Exit(1)

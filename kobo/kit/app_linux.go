@@ -446,6 +446,7 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 			showSleep() // it may have something new to say (the morning's brief)
 			aw.AlarmDone()
 			log.Printf("alarm wake: done, back to sleep")
+			battery.Event("suspend", "after alarm") // the ledger: asleep again from here
 		}
 		// Light first: it answers in milliseconds, the panel takes most of a
 		// second. With the light off there is nothing to restore, so it comes

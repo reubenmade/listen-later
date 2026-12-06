@@ -29,6 +29,10 @@ func main() {
 		renderNoteFile(os.Args[2:])
 		return
 	}
+	if out == "battery" { // ll-sim battery OUTDIR: just the Battery page, its states
+		batterySim(os.Args[2])
+		return
+	}
 	if out == "inkbench" { // ll-sim inkbench TRACE OUT.png: see inkbench_sim.go
 		inkBench(os.Args[2:])
 		return
@@ -876,6 +880,29 @@ func main() {
 	// restart, close by tapping below the panel
 	tap(600, 20)
 	d.Snap("control-center")
+	// the battery row opens the Battery page; its windows; back to the centre
+	tap(600, 700)
+	if bp, ok := a.modal.(*BatteryPage); !ok {
+		log.Printf("sim: FAIL the battery row did not open the Battery page (%T)", a.modal)
+	} else {
+		d.Snap("battery")
+		for i, name := range []string{"battery-day", "battery-week"} {
+			tap(mid(bp.hits[i+1].R))
+			d.Snap(name)
+		}
+		tap(mid(bp.hits[0].R))
+		a.SetTurn(1)
+		d.Snap("battery-landscape")
+		a.SetTurn(0)
+		simBatteryOverride = []byte("unix,event\n")
+		a.ShowModal(NewBatteryPage(a))
+		d.Snap("battery-empty")
+		simBatteryOverride = nil
+		tap(mid(queueBack))
+		if _, ok := a.modal.(*ControlCenter); !ok {
+			log.Printf("sim: FAIL back from the Battery page did not return to the control centre (%T)", a.modal)
+		}
+	}
 	drag(200, 440, 1000, 440, 6)
 	d.Snap("control-brightness")
 	tap(790, 1008) // Restart -> "tap again to confirm"
