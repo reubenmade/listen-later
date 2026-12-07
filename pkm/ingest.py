@@ -346,10 +346,16 @@ _DROP = ('script', 'style', 'nav', 'header', 'footer', 'aside', 'form', 'noscrip
 
 
 def extract_page(raw, url):
-    """(title, html) of a web page's main text. Deliberately simple: the
-    largest of <article>, <main>, [role=main] or <body>, minus page furniture."""
+    """(title, html) of a web page's main text, without the site around it.
+
+    Trafilatura finds the article (its boilerplate removal is what keeps a
+    blog's sidebar, subscribe nudges, share bars and cookie banner out). When
+    it finds nothing, or much less than the page's own <article>/<main>, the
+    simple fallback takes the largest of those (or <body>) minus page
+    furniture."""
     from bs4 import BeautifulSoup
     from pdf_converter import sanitize_article_html
+    from newsletter_cta import strip_ctas
     soup = BeautifulSoup(raw, 'lxml')
     title = ''
     og = soup.find('meta', attrs={'property': 'og:title'})
@@ -359,11 +365,59 @@ def extract_page(raw, url):
         title = soup.title.string.strip()
     for tag in soup(_DROP):
         tag.decompose()
-    candidates = soup.find_all(['article', 'main']) + soup.select('[role=main]') + ([soup.body] if soup.body else [])
+    marked = soup.find_all(['article', 'main']) + soup.select('[role=main]')
+    candidates = marked + ([soup.body] if soup.body else [])
     best = max(candidates, key=lambda n: len(n.get_text(' ', strip=True)), default=soup)
-    from newsletter_cta import strip_ctas
-    html = strip_ctas(sanitize_article_html(f'<html><body>{best}</body></html>'))
+    body = str(best)
+    main = _main_text(raw, url)
+    if main:
+        words = len(BeautifulSoup(main, 'lxml').get_text(' ', strip=True).split())
+        marked_words = len(best.get_text(' ', strip=True).split()) if best in marked else 0
+        if words >= 0.3 * marked_words:
+            body = main
+    html = strip_ctas(sanitize_article_html(f'<html><body>{body}</body></html>'))
     return title[:300], html
+
+
+# trafilatura's HTML output keeps its own XML names for some elements
+_TRAF_TAGS = {'graphic': 'img', 'row': 'tr'}
+
+
+def _main_text(raw, url):
+    """The article's body as HTML according to trafilatura, or None."""
+    try:
+        import trafilatura
+        out = trafilatura.extract(raw, url=url, output_format='html', include_images=True, include_links=True,
+                                  include_tables=True, include_comments=False, include_formatting=True)
+    except Exception:
+        logger.exception('trafilatura failed on %s', url)
+        return None
+    if not out:
+        return None
+    from bs4 import BeautifulSoup
+    from urllib.parse import urljoin
+    doc = BeautifulSoup(out, 'lxml')
+    for el in doc.find_all(list(_TRAF_TAGS) + ['cell']):
+        if el.name == 'cell':
+            el.name = 'th' if el.get('role') == 'head' else 'td'
+            el.attrs.pop('role', None)
+        else:
+            el.name = _TRAF_TAGS[el.name]
+    for t in doc.find_all('table'):
+        for tr in t.find_all('tr'):
+            tr.attrs = {}
+    for pre in doc.find_all('pre'):
+        if pre.parent and pre.parent.name in ('p', 'li', 'td', 'th', 'em', 'strong', 'a'):
+            pre.name = 'code'                            # inline code comes out as <pre>
+    for img in doc.find_all('img'):
+        src = img.get('src') or img.get('data-src') or ''
+        if not src or src.startswith('data:'):
+            if not src:
+                img.decompose()
+            continue
+        img['src'] = urljoin(url, src) if url else src
+    body = doc.body
+    return ''.join(str(c) for c in body.contents) if body else None
 
 
 def looks_like_media(raw, html):

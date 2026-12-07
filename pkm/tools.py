@@ -190,7 +190,11 @@ TOOLS = [
     Tool('document_add', 'documents:write', 'Send the owner something to read. Give exactly one of: url (a web page, '
          'PDF or EPUB link), markdown, text (plain paragraphs separated by blank lines), or file_base64 + filename '
          '(a book or document file: EPUB, PDF, Kindle MOBI/AZW3, FB2, Word .docx, OpenDocument .odt, RTF, HTML, '
-         'Markdown or plain text; a copy-protected file is refused with the reason). PDFs convert in the background (status "pending", then "ready"). If it is already in the '
+         'Markdown or plain text; a copy-protected file is refused with the reason). For anything on the web, pass the url '
+         'rather than its text: the server fetches the page itself and keeps only the article (no menus, sidebars, '
+         'subscribe prompts or cookie banners), with its headings, lists and images, and records where it came from. '
+         'Send text or markdown only for what you wrote yourself or what has no public URL. '
+         'PDFs convert in the background (status "pending", then "ready"). If it is already in the '
          'library nothing is added and duplicate_of names the existing id. `note` is shown with it: say why you are '
          'sending it. Add ttl or expires_at only for things that go stale: it is archived at expiry unless the '
          'owner engages with it first.',

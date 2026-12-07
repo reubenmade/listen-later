@@ -42,3 +42,27 @@ def test_exactly_one_source(app_module, agent):
         documents.add(p, text='a', markdown='b')
     with pytest.raises(Invalid):
         documents.add(p, file_base64='AAECAwQ=', filename='x.bin')     # not a kind of document anything reads
+
+
+def test_page_furniture_without_an_article_tag_is_left_out():
+    """A WordPress blog with no <article> wrapper: the old extractor fell back
+    to <body> and kept the sidebar, subscribe nudge, cookie banner and share bar
+    (Seth Godin, sent by GrokBot, 2026-12-07)."""
+    import os
+    import kobo_sync
+    raw = open(os.path.join(os.path.dirname(__file__), 'pages', 'blog_with_sidebar.html'), 'rb').read()
+    title, html = ingest.extract_page(raw, 'https://seths.blog/2011/03/reject-the-tyranny-of-being-picked-pick-yourself/')
+    assert title == 'Reject the tyranny of being picked: pick yourself'
+    blocks, _ = kobo_sync.html_to_blocks(html, title, None)
+    text = ' '.join(b.get('text', '') for b in blocks)
+    assert text.startswith('Amanda Hocking') and text.endswith('Pick yourself.')
+    for junk in ('unread updates', 'Udemy', 'Welcome back', 'Cookie', 'Mastodon', 'Random'):
+        assert junk not in text
+
+
+def test_images_survive_with_absolute_sources():
+    body = '<p>' + 'A sentence about the harbour and its boats. ' * 30 + '</p>'
+    raw = (f'<html><body><nav>Home</nav><article><h1>Harbour</h1>{body}<figure><img src="/i/boats.jpg" alt="Boats">'
+           f'</figure>{body}</article></body></html>').encode()
+    _, html = ingest.extract_page(raw, 'https://harbour.example/post')
+    assert '<img' in html and 'https://harbour.example/i/boats.jpg' in html and 'graphic' not in html

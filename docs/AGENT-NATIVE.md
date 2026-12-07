@@ -128,7 +128,7 @@ Adding (`document_add`) takes exactly one of:
 |---|---|
 | `markdown` | headings, paragraphs, lists, quotes, code fences → block HTML (inline emphasis dropped: the device keeps block structure only). Title defaults to the first `#` heading |
 | `text` | paragraphs separated by blank lines |
-| `url` | PDF → background conversion with the existing `pdf_converter` pipeline (status `pending` → `ready`); EPUB → `epub_import`; a web page → its main text (`<article>`/`<main>`/body minus nav, scripts…). Private/loopback addresses refused |
+| `url` | PDF → background conversion with the existing `pdf_converter` pipeline (status `pending` → `ready`); EPUB → `epub_import`; a web page → its article only, found by trafilatura's boilerplate removal (`pkm/ingest.extract_page`; falls back to the largest `<article>`/`<main>`/body minus nav, scripts… when trafilatura finds nothing or far less than the page's `<article>`). Agents are told to prefer `url` over pasting a page's text. Private/loopback addresses refused |
 | `file_base64` + `filename` | a PDF (background) or EPUB |
 
 Plus `title` (≤ 300), `author` (≤ 200), `kind` (`article`|`book`), `note`,
