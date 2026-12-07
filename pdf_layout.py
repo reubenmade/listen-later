@@ -47,7 +47,8 @@ except ImportError:  # pragma: no cover
     PIL_AVAILABLE = False
 
 
-MIN_GAP_X = 10.0          # pt of clear vertical whitespace that counts as a gutter
+MIN_GAP_X = 6.0           # pt of clear vertical whitespace that counts as a gutter
+                          # (Policy Quarterly sets three columns 8pt apart)
 
 # Word and Symbol-font bullets land in the Unicode private use area, where they
 # render as tofu and read as nothing. Normalise them to a real bullet so list
@@ -58,6 +59,8 @@ BULLET_CHARS = BULLET + "\u25cf\u25aa\u25e6\u2023\u2043\u00b7"
 MAX_IMAGE_WIDTH = 1400    # px; larger images are downscaled before embedding
 MAX_IMAGE_BYTES = 400_000 # re-encode anything bigger than this
 MAX_TOTAL_IMAGE_BYTES = 8_000_000
+DISPLAY_SIZE = 1.5        # x body size: titles, pull quotes (an abstract at 1.3x is body)
+TITLE_SIZE = 3.0          # x body size: a title, never mistaken for a pull quote
 MIN_IMAGE_AREA = 10_000   # px^2; below this it is a logo, rule or bullet
 
 
@@ -166,6 +169,57 @@ def _images_of(doc, page, pageno, budget):
     return out
 
 
+_CAPTION = re.compile(r"\s*(Figure|Fig\.|Table|Chart|Source|Note)s?\b")
+
+
+def _figures_of(page, pageno, budget):
+    """Charts drawn as vector paths, rendered to a picture.
+
+    A chart's axis labels and legend are text, and read as text they are a
+    column of stray words ("-60", "Retail Trade", "and fishing"). Clusters of
+    many drawn paths covering a fair area are taken to be figures: the
+    region is rasterised and the text inside it is left to the picture.
+    Returns (image items, rectangles whose text belongs to a figure)."""
+    try:
+        paths = page.get_drawings()
+    except Exception:
+        return [], []
+    clusters = []                                    # [rect, path count]
+    for d in paths:
+        r = fitz.Rect(d["rect"])
+        if r.is_empty and r.width < 1 and r.height < 1:
+            continue
+        grown = fitz.Rect(r.x0 - 8, r.y0 - 8, r.x1 + 8, r.y1 + 8)
+        hit = [c for c in clusters if c[0].intersects(grown)]
+        for c in hit:
+            clusters.remove(c)
+            r |= c[0]
+        clusters.append([r, 1 + sum(c[1] for c in hit)])
+    page_area = page.rect.width * page.rect.height
+    out, rects = [], []
+    for r, n in clusters:
+        if n < 12 or r.width < 80 or r.height < 60 or r.width * r.height > page_area * 0.6:
+            continue
+        try:
+            pix = page.get_pixmap(clip=r, dpi=200)
+            data = pix.tobytes("png")
+        except Exception:
+            continue
+        data, ext = _shrink(data, "png")
+        if data is None or len(data) > budget[0]:
+            continue
+        budget[0] -= len(data)
+        mime = "image/jpeg" if ext in ("jpg", "jpeg") else f"image/{ext}"
+        out.append({
+            "kind": "image", "t": "", "runs": [], "pg": pageno,
+            "x0": r.x0, "x1": r.x1, "y": r.y0, "y1": r.y1,
+            "sz": 0, "bold": False, "ital": False,
+            "src": f"data:{mime};base64,{base64.b64encode(data).decode('ascii')}",
+        })
+        rects.append(fitz.Rect(r.x0 - 2, r.y0 - 2, r.x1 + 2, r.y1 + 2))
+    return out, rects
+
+
 def _shrink(data, ext):
     """Downscale/re-encode oversized images so the document stays servable."""
     if len(data) <= MAX_IMAGE_BYTES and ext in ("jpg", "jpeg", "png", "gif", "webp"):
@@ -240,6 +294,166 @@ def xy_cut(items, min_gap_y, depth=0):
     return [sorted(items, key=lambda l: (l["y"], l["x0"]))]
 
 
+def _shingles(text):
+    """Overlapping word triples, for asking whether one passage repeats
+    another across line breaks, hyphenation and an editor's [brackets]."""
+    words = re.findall(r"[a-z0-9]+", re.sub(r"-\s+", "", text.lower()))
+    return {tuple(words[i:i + 3]) for i in range(len(words) - 2)}
+
+
+_NOTE_MARK = re.compile(r"\s*(\d{1,3}|[*\u2020\u2021\u00a7])[\s.)]")
+
+
+def _footnotes(small, body):
+    """Footnotes are the small lines at the foot of a column, under all of its
+    body text, and they start with a marker ("1 ", "* "). Small text that has
+    body text below it is a small heading or a caption; a run at the foot that
+    starts without a marker (an author's bio, a "Notes" or "References"
+    section) is body text. Lines of one note are joined into one entry.
+    Returns (notes, lines that are body after all)."""
+    cands, back = [], []
+    for l in small:
+        below = any(b["y"] > l["y"] and b["x0"] < l["x1"] and b["x1"] > l["x0"] for b in body)
+        (back if below else cands).append(l)
+    runs = []
+    for l in sorted(cands, key=lambda l: l["y"]):
+        run = next((r for r in runs if any(m["x0"] < l["x1"] and m["x1"] > l["x0"] for m in r)), None)
+        if run is None:
+            runs.append([l])
+        else:
+            run.append(l)
+    notes = []
+    for run in sorted(runs, key=lambda r: r[0]["x0"]):
+        if not _NOTE_MARK.match(run[0]["t"]):
+            if notes and run[0]["t"].strip()[:1].islower():
+                for l in run:                        # a note carried over from the column before
+                    t = l["t"].strip()
+                    prev = notes[-1][0]
+                    notes[-1][0] = prev[:-1] + t if prev.endswith("-") and t[:1].islower() else prev + " " + t
+            elif len(run[0]["t"].split()) <= 3 or len(run) > 4:
+                back.extend(run)                     # "Notes", "References", a reference list: text
+            else:                                    # an author's bio, a credit: one note
+                text = ""
+                for l in run:
+                    t = l["t"].strip()
+                    text = text[:-1] + t if text.endswith("-") and t[:1].islower() else (text + " " + t).strip()
+                notes.append([text, None])
+            continue
+        for l in run:
+            t = l["t"].strip()
+            if notes and not _NOTE_MARK.match(l["t"]) and notes[-1][1] is run and run is not None:
+                prev = notes[-1][0]
+                notes[-1][0] = prev[:-1] + t if prev.endswith("-") and t[:1].islower() else prev + " " + t
+            else:
+                notes.append([t, run])
+    return [n[0] for n in notes], back
+
+
+def _join_drop_caps(lines, body_size):
+    """A drop cap is a one-letter line several lines tall, with the opening
+    lines of the paragraph set beside it. Put the letter back on the first of
+    them, and move those lines out to the column edge so they read as the
+    paragraph's first lines rather than as indented ones."""
+    out = list(lines)
+    for cap in [l for l in lines if len(l["t"].strip()) == 1 and l["t"].strip().isalpha()
+                and l["sz"] >= body_size * 2.5]:
+        beside = sorted((m for m in out if m is not cap and cap["y"] - 2 <= m["y"] <= cap["y1"]
+                         and 0 <= m["x0"] - cap["x1"] < 12), key=lambda m: m["y"])
+        if not beside:
+            continue
+        first = beside[0]
+        letter = cap["t"].strip()
+        first["t"] = letter + first["t"]
+        if first["runs"]:
+            text, bold, ital = first["runs"][0]
+            first["runs"][0] = (letter + text, bold, ital)
+        under = [m for m in out if m is not cap and m not in beside and m["y"] > beside[-1]["y"]
+                 and m["x0"] < beside[-1]["x1"] and m["x1"] > beside[-1]["x0"]]
+        edge = min(under, key=lambda m: m["y"])["x0"] if under else cap["x0"]
+        for m in beside:
+            m["x0"] = edge
+        out.remove(cap)
+    return out
+
+
+def _lift_display(lines, body_size):
+    """Take display type that straddles a column gutter out of the page.
+
+    Magazines set titles and pull quotes across two or three columns while the
+    body text flows around them. Such a line blocks every vertical cut (and the
+    columns beside it block every horizontal one), so XY-cut gives up and reads
+    the page across the gutters, line by line. Gutters are found from the body
+    text alone; a line well above body size that crosses one is lifted out, and
+    the rest of the page is cut as usual. Returns (kept, lifted blocks)."""
+    body = [(l["x0"], l["x1"]) for l in lines if abs(l["sz"] - body_size) <= 1.5]
+    gutters = [(a, b) for a, b in _gaps(body, MIN_GAP_X)]
+    if not gutters:
+        return lines, []
+    kept, lifted = [], []
+    for l in lines:
+        big = l["sz"] >= body_size * DISPLAY_SIZE
+        if big and any(l["x0"] < a and l["x1"] > b for a, b in gutters):
+            lifted.append(l)
+        else:
+            kept.append(l)
+    if not lifted:
+        return lines, []
+    # the short last line of a pull quote crosses no gutter: take the lines of
+    # the same size that continue a lifted one with it
+    grew = True
+    while grew:
+        grew = False
+        for l in list(kept):
+            if any((abs(l["sz"] - m["sz"]) < 0.5 or min(l["sz"], m["sz"]) >= body_size * TITLE_SIZE)
+                   and -m["sz"] * 1.2 < max(l["y"] - m["y1"], m["y"] - l["y1"]) < m["sz"] * 1.2
+                   and l["x0"] < m["x1"] and l["x1"] > m["x0"] for m in lifted):
+                kept.remove(l)
+                lifted.append(l)
+                grew = True
+    blocks = []
+    for l in sorted(lifted, key=lambda l: l["y"]):
+        last = blocks[-1][-1] if blocks else None
+        if last and l["y"] - last["y1"] < last["sz"] * 1.2 and l["x0"] < last["x1"] and l["x1"] > last["x0"]:
+            blocks[-1].append(l)
+        else:
+            blocks.append([l])
+    for blk in blocks:                               # text resumes under a pull quote mid-paragraph
+        bottom = max(l["y1"] for l in blk)
+        under = [k for k in kept if k["y"] >= bottom - 1 and k["x0"] < max(l["x1"] for l in blk)
+                 and k["x1"] > min(l["x0"] for l in blk)]
+        for col_x in {round(k["x0"] / 12) for k in under}:
+            first = min((k for k in under if round(k["x0"] / 12) == col_x), key=lambda k: k["y"])
+            first["after_lift"] = True
+    for blk in blocks:                               # a title set in mixed sizes is one heading
+        top = max(l["sz"] for l in blk)
+        for l in blk:
+            l["sz"] = top
+            l["display"] = True
+    return kept, blocks
+
+
+def _place_display(groups, blocks, body_text, body_size):
+    """Put lifted display blocks back in reading order. A pull quote, which
+    repeats words from the body text, is dropped: read in sequence it is the
+    same passage twice. Anything else (a title) goes before the first group
+    that starts below it."""
+    for blk in blocks:
+        quote = _shingles(" ".join(l["t"] for l in blk))
+        if (blk[0]["sz"] < body_size * TITLE_SIZE and len(quote) >= 8
+                and len(quote & body_text) >= len(quote) * 0.5):
+            continue
+        blk = sorted(blk, key=lambda l: l["y"])
+        one = dict(blk[0])                           # its lines are one heading, however far apart
+        one["t"] = " ".join(l["t"].strip() for l in blk)
+        one["runs"] = [(" ".join(l["t"].strip() for l in blk), one["bold"], one["ital"])]
+        one["x0"], one["x1"] = min(l["x0"] for l in blk), max(l["x1"] for l in blk)
+        one["y1"] = max(l["y1"] for l in blk)
+        top = one["y"]
+        at = next((k for k, g in enumerate(groups) if min(l["y"] for l in g) >= top), len(groups))
+        groups.insert(at, [one])
+    return groups
+
+
 # ------------------------------------------------------------------ reflow
 
 def _otsu(values):
@@ -282,7 +496,14 @@ def reflow(items):
         x0s = sorted(x["x0"] for x in ls)
         x1s = sorted(x["x1"] for x in ls)
         edges[c] = x0s[max(0, len(x0s) // 20)]
-        shortcut[c] = _otsu([x["x1"] for x in ls])
+        # right margins of the column's own text size only: an abstract or a
+        # pull quote set wider at the same left edge would move the threshold
+        # past every ordinary line and make each one look like a paragraph end
+        mid = statistics.median(x["sz"] for x in ls)
+        rights = [x["x1"] for x in ls if abs(x["sz"] - mid) <= 1]
+        # a few lines of justified text all end within a point or two; Otsu on
+        # those splits hairs and calls half of them short
+        shortcut[c] = _otsu(rights) if rights and max(rights) - min(rights) > 10 else min(rights or [0]) - 1
 
     def indent(l):
         return l["x0"] - edges.get(l.get("col", 0), l["x0"])
@@ -309,15 +530,22 @@ def reflow(items):
     # would otherwise be read as a hanging indent and split off its own item.
     bullet_regions = {r for r, ls in by_region.items()
                       if any(l["t"].lstrip()[:1] in BULLET_CHARS for l in ls)}
-    col_mode = {c: classify(ls) for c, ls in by_col.items()}
+    # a handful of lines (a block quote set off at its own indent) says
+    # nothing reliable about how paragraphs are marked: read the gaps instead
+    col_mode = {c: (classify(ls) if len(ls) >= 20 else "gap") for c, ls in by_col.items()}
     region_mode = {r: (classify(ls) if len(ls) >= 8 else None)
                    for r, ls in by_region.items()}
 
-    def starts_paragraph(l):
+    def starts_paragraph(l, last=None):
         if l.get("region", 0) in bullet_regions:
             return False
         m = region_mode.get(l.get("region", 0)) or col_mode.get(l.get("col", 0), "gap")
         if m == "leading":
+            if (last is not None and 2 < indent(l) < 30 and abs(last["x0"] - l["x0"]) < 1.5
+                    and indent(last) > 2 and last.get("region") == l.get("region")
+                    and 0 < l["y"] - last["y"] <= med_gap * 1.4
+                    and last["x1"] >= shortcut.get(last.get("col", 0), last["x1"]) - 30):
+                return False     # a block quote is indented on every line, not just the first
             return 2 < indent(l) < 30
         if m == "hanging":
             return indent(l) <= 2
@@ -327,16 +555,20 @@ def reflow(items):
     med_gap = statistics.median(gaps) if gaps else 12
 
     out = []
+    last = None
     for l in items:
         if l["kind"] != "text":
             out.append(dict(l))
+            last = None
             continue
+        before, last = last, l
         join = False
         prev = out[-1] if out else None
         if prev is not None and prev["kind"] == "text":
             gap = l["y"] - prev["y"]
             style = abs(prev["sz"] - l["sz"]) > 0.6 or prev["bold"] != l["bold"]
-            jump = gap < -5 or prev.get("col") != l.get("col") or prev["pg"] != l["pg"]
+            jump = (gap < -5 or prev.get("col") != l.get("col") or prev["pg"] != l["pg"]
+                    or l.get("after_lift"))
             if jump:
                 # Across a column or page break there is no vertical gap to read,
                 # so the only evidence is the text itself. A finished sentence
@@ -352,7 +584,9 @@ def reflow(items):
             if l["t"].lstrip()[:1] in BULLET_CHARS:
                 out.append(dict(l))      # a bullet always begins a new item
                 continue
-            starts = starts_paragraph(l)
+            starts = starts_paragraph(l, before)
+            if jump and starts and re.search(r"[a-z,;\-\[(]$", prev["t"].rstrip()):
+                starts = False   # mid-sentence over a column break: the indent is the block's, not a new paragraph's
             if starts is None:
                 join = (not style
                         and (hyphen or (not short and (jump or gap <= med_gap * 1.4))))
@@ -435,12 +669,15 @@ def extract_document(pdf_path):
                 if l["y"] < h * 0.06 or l["y"] > h * 0.94:
                     band[re.sub(r"\d+", "#", l["t"]).strip()] += 1
         furniture = {t for t, c in band.items() if c >= max(2, len(doc) * 0.3)}
+        body_text = _shingles(" ".join(l["t"] for page_no, page in enumerate(doc) for l in lines_of(page, page_no)
+                                       if l["sz"] < body_size * DISPLAY_SIZE
+                                       and re.sub(r"\d+", "#", l["t"]).strip() not in furniture))
 
         budget = [MAX_TOTAL_IMAGE_BYTES]
         blocks, footnotes, columns = [], [], []
         for i, page in enumerate(doc):
             h = page.rect.height
-            keep = []
+            keep, small = [], []
             for l in lines_of(page, i):
                 t = l["t"]
                 if re.sub(r"\d+", "#", t).strip() in furniture:
@@ -448,21 +685,33 @@ def extract_document(pdf_path):
                 if re.fullmatch(r"\s*[\divxlcdm]{1,5}\s*", t.strip(), re.I):
                     continue
                 if l["sz"] < body_size - 0.7 and l["y"] > h * 0.6:
-                    footnotes.append(t.strip())
+                    small.append(l)
                     continue
                 keep.append(l)
-            keep += _images_of(doc, page, i, budget)
-            if not keep:
+            notes, body = _footnotes(small, keep)
+            footnotes.extend(notes)
+            keep += body
+            keep = _join_drop_caps(keep, body_size)
+            keep, lifted = _lift_display(keep, body_size)
+            figures, figure_rects = _figures_of(page, i, budget)
+            if figure_rects:
+                keep = [l for l in keep if _CAPTION.match(l["t"]) or not any(
+                    r.contains(fitz.Point((l["x0"] + l["x1"]) / 2, (l["y"] + l["y1"]) / 2)) for r in figure_rects)]
+            keep += _images_of(doc, page, i, budget) + figures
+            if not keep and not lifted:
                 continue
-            groups = xy_cut(keep, min_gap_y)
+            groups = _place_display(xy_cut(keep, min_gap_y) if keep else [], lifted, body_text, body_size)
             seen_cols = set()
             for gi, g in enumerate(groups):
                 # Column identity comes from the LEFT edge only. A group's right
                 # edge is ragged in unjustified text, so keying on the full extent
                 # would make the column appear to change at every paragraph and
                 # defeat the discontinuity test in reflow().
-                key = round(min(l["x0"] for l in g) / 12)
-                seen_cols.add(key)
+                if g[0].get("display"):
+                    key = ("display", i, gi)     # a title's margins say nothing about a column's
+                else:
+                    key = round(min(l["x0"] for l in g) / 12)
+                    seen_cols.add(key)
                 for l in g:
                     # "col" pools margin statistics across pages for the same
                     # column; "region" identifies this one block of layout, so a

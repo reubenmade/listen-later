@@ -134,6 +134,23 @@ commit or push yourself.
     reference lists use a hanging indent (the inverse). See `reflow()`.
 - **Measured**: journal article 40 -> 100, thesis 28 -> 88 (`pdf_quality.score_html`).
 
+### Magazine layouts: interleaved columns despite the layout extractor
+- **Cause**: Policy Quarterly (and magazines like it) set three columns only
+  8pt apart, under `MIN_GAP_X` (was 10pt), and lay titles and pull quotes
+  across two columns while the body flows around them. Either one leaves
+  XY-cut with no vertical cut and no horizontal one, so it read the page
+  across the gutters (scored 35; Calibre's fallback was no better).
+- **Fix** (`pdf_layout.py`): `MIN_GAP_X` is 6pt. `_lift_display` takes
+  display type (>= 1.5x body size) that straddles a gutter found from the
+  body text out of the page before the cut; `_place_display` drops it when it
+  repeats the body (a pull quote, by word-triple overlap) and otherwise puts
+  it back as one heading. `_join_drop_caps` puts a drop cap back on its word.
+  `_figures_of` renders vector charts to an image and drops their axis-label
+  text. `_footnotes` takes as notes only a small-text run at the foot of a
+  column that starts with a marker, and joins each note's lines; an unmarked
+  short run (an author bio) is one note; "References"/"Notes" stay body.
+- **Measured**: Commerce Act 1986 article 35 -> 88, columns in order.
+
 ### Paragraph's last line orphaned into its own block ("hanging lines")
 - **Cause**: a line's font size was the plain median of its span sizes. A line
   ending in a superscript footnote marker — `safeguard'.13` — has spans at 12pt
