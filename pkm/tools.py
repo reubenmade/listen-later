@@ -174,7 +174,9 @@ TOOLS = [
          _search, read_only=True, title='Search the library'),
     Tool('document_get', 'read', 'Everything known about one document: metadata, table of contents (block numbers '
          'of headings), catalogue summary and topics, engagement (progress, finished, opens, active reading '
-         'seconds, the owner\'s annotations), who added it and why, its expiry, its collections, and `reflection`: what the owner left on '
+         'seconds, the owner\'s annotations, and where they are: current_block of total_blocks, the chapter '
+         'they are in and next_chapter, as toc entries -- use next_chapter.block for a card that starts the '
+         'next chapter), who added it and why, its expiry, its collections, and `reflection`: what the owner left on '
          'finishing it (a rating from "not for me" to "one to keep", their answer to a question about the '
          'piece, the threads and the note on what it connects to), or null.',
          _obj({'id': DOC_ID}, ['id']), lambda p, a: documents.get(p, a['id']), read_only=True, title='Get a document'),
@@ -206,7 +208,7 @@ TOOLS = [
                'clear_expiry': B}, ['id']), _update, title='Update a document'),
     Tool('annotations_list', 'read', 'The owner\'s highlights, notes and ink, and agents\' notes, newest first. '
          'Filter by document, by author ("user" for the owner, or an agent id) or by time (since, ISO 8601). Each '
-         'has text (the passage), note, block and start/end word indices, author and parent_id (for replies), and '
+         'has text (the passage), note, block (the paragraph it starts in; last_block when it runs on) and start/end word indices, author and parent_id (for replies), and '
          '`context`: the source text around it ({heading, before, passage, after}; "short" = the rest of its '
          'paragraph, "page" = about a page, "none" to leave it out). Handwriting is read for you: an ink entry '
          '(kind "margin", all the pen strokes on one stretch of text) has `marks` (what the strokes are on) and '

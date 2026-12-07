@@ -68,6 +68,14 @@ def _dress(entries, units, notes, stored, size):
         if note is not None:                   # a highlight whose note has handwriting in it
             d['note_ink'] = True
             d['note_reading'], d['note_reading_status'] = ink.reading_view(stored.get('note:' + d['id']), ink.note_hash(note))
+        if b and d.get('block') is None and d.get('start') is not None:
+            # a highlight made on the device carries word indices only: say
+            # which block (paragraph) it is in, as notes and ink do
+            span = context.blocks_of_words(b, d['start'], d.get('end'))
+            if span:
+                d['block'] = span[0]
+                if span[1] != span[0]:
+                    d['last_block'] = span[1]
         if size != 'none' and b:
             if d.get('start') is not None and d.get('end') is not None:
                 d['context'] = context.around(b, start=d['start'], end=d['end'], size=size)

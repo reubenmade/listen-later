@@ -35,6 +35,23 @@ def _heading(blocks, bi):
     return None
 
 
+def blocks_of_words(blocks, start, end):
+    """The first and last block holding words start..end (global indices,
+    inclusive), or None when they are not in the document."""
+    if not blocks or start is None or end is None:
+        return None
+    idx, total = _index(blocks)
+    try:
+        start, end = int(start), int(end)
+    except (TypeError, ValueError):
+        return None
+    if not 0 <= start <= end < total:
+        return None
+    b0 = max(i for i, (g, ws) in enumerate(idx) if g <= start and ws)
+    b1 = max(i for i, (g, ws) in enumerate(idx) if g <= end and ws)
+    return b0, b1
+
+
 def around(blocks, start=None, end=None, block=None, last_block=None, size='short'):
     """Context for words start..end (global indices, inclusive) or for whole
     block(s) block..last_block. None when it cannot be placed."""

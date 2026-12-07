@@ -215,6 +215,23 @@ def get(principal, article_id):
                             (article_id,)).fetchone()[0]
         from . import device
         reflection = device.reflections(cur, article_id).get(article_id)
+        pos = cur.execute('SELECT block FROM kobo_progress WHERE article_id = ?', (article_id,)).fetchone()
+    # where the owner is, in block numbers (what the toc, document_text and
+    # cards address), so an agent need not estimate it from progress
+    toc = meta.get('toc') or []
+    try:
+        total = len(blocks_of(article_id))
+    except Exception:
+        total = None
+    cb = pos['block'] if pos and pos['block'] is not None else None
+    if cb is not None and total:
+        cb = max(0, min(int(cb), total - 1))
+    facts['current_block'] = cb
+    facts['total_blocks'] = total
+    here = [t for t in toc if cb is not None and t['block'] <= cb]
+    ahead = [t for t in toc if t['block'] > (cb if cb is not None else -1)]
+    facts['chapter'] = here[-1] if here else None
+    facts['next_chapter'] = ahead[0] if ahead else None
     return {
         # what the owner left on finishing it: rating, an answer, what it connects to
         'reflection': reflection,

@@ -141,9 +141,16 @@ Result: `{id, status, title, kind, words, blocks, added_by, expires_at, duplicat
 `document_get` → `{id, title, author, kind, source_url, saved_at, status,
 archived, words, minutes, toc:[{block,title}], catalogue:{summary, topics,
 doc_type, difficulty, garbled}, engagement:{progress, finished,
-active_seconds, opens, kept_by_owner, owner_annotations}, added_by,
+active_seconds, opens, kept_by_owner, owner_annotations, current_block,
+total_blocks, chapter:{block,title}, next_chapter:{block,title}}, added_by,
 added_note, meta, expires_at, kept_at, expired_at, collections:[id],
 annotations}`.
+
+`current_block` is the owner's place from the device (null before they open
+it); `chapter` is the toc entry they are in and `next_chapter` the one after,
+so a "start the next chapter" card can use `next_chapter.block`. Highlights
+from `annotations_list` carry `block` (and `last_block` when they run on),
+worked out from their word indices.
 
 `document_text` → numbered blocks `"[12] text"` (`#` headings, `-` list items,
 `>` quotes, `(figure: alt)`), paged with `from_block`/`next_block`.
