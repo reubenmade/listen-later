@@ -94,6 +94,11 @@ type Article struct {
 	btnAt   image.Point
 	// a finger down on a word and not yet moved: when, and where (see Tick)
 	holdAt time.Time
+	// linkHeld: a finger held on a hyperlink. It is not a selection yet: let
+	// go there and it is a tap (the link opens); slide onto another word and
+	// the highlight starts from the link's word (see Tick, Touch).
+	linkHeld bool
+	linkWord int
 	holdPt image.Point
 	retBtn   image.Rectangle // "back to p. N", when away at a note
 	backRefs map[int][2]int  // note paragraph -> (paragraph, word) that refers to it
@@ -1432,6 +1437,10 @@ func (s *Article) Tick(a *App) {
 	if w == nil || s.btnMode != btnNone {
 		return
 	}
+	if s.hrefOf(a, w) != nil { // a link: wait to see whether the finger moves
+		s.linkHeld, s.linkWord = true, w.Idx
+		return
+	}
 	s.inkCur, s.dragging = nil, false
 	s.btnMode, s.btnAt = btnHighlight, s.holdPt
 	s.fingerSel, s.selMoved = true, false
@@ -1443,6 +1452,7 @@ func (s *Article) Tick(a *App) {
 // taken back.
 func (s *Article) TouchCancel(a *App) {
 	s.holdAt = time.Time{}
+	s.linkHeld = false
 	if s.btnMode == btnHighlight && s.fingerSel && s.selAnchor >= 0 {
 		before := s.bands(s.pages[s.cur], s.shownHighlights(a))
 		s.selAnchor = -1
@@ -1575,6 +1585,18 @@ func (s *Article) Touch(a *App, t Touch) {
 		}
 
 	case TouchMove:
+		if s.linkHeld { // held on a link, now sliding: that is a highlight after all
+			if w := s.wordAt(pt); w != nil && w.Idx != s.linkWord {
+				s.linkHeld = false
+				s.inkCur, s.dragging = nil, false
+				s.btnMode, s.btnAt = btnHighlight, s.holdPt
+				s.fingerSel = true
+				s.selBegin(a, s.linkWord)
+				s.selMoved = true
+				s.selMove(a, w.Idx)
+			}
+			return
+		}
 		if !s.holdAt.IsZero() && abs(pt.X-s.holdPt.X)+abs(pt.Y-s.holdPt.Y) > 28 {
 			s.holdAt = time.Time{} // it is travelling: a swipe, not a hold
 		}
@@ -1603,6 +1625,7 @@ func (s *Article) Touch(a *App, t Touch) {
 
 	case TouchUp:
 		s.holdAt = time.Time{}
+		s.linkHeld = false // a hold on a link let go where it began: a tap
 		stroke := s.inkCur
 		s.inkCur = nil
 		// A real stroke travels; anything smaller was a tap with the pen —
@@ -1699,12 +1722,9 @@ func (s *Article) Touch(a *App, t Touch) {
 				showAgentNote(a, n)
 				return
 			}
-			if w.Href > 0 && a.OnLink != nil { // a hyperlink: look at the page
-				if ls := s.def.Hrefs[w.Para]; w.Href <= len(ls) {
-					l := ls[w.Href-1]
-					a.OnLink(l, runeSlice(s.def.Paras[w.Para], l.S, l.S+l.N))
-					return
-				}
+			if l := s.hrefOf(a, w); l != nil { // a hyperlink: look at the page
+				a.OnLink(*l, runeSlice(s.def.Paras[w.Para], l.S, l.S+l.N))
+				return
 			}
 			// a passage quoted from another document (a brief's highlights):
 			// to that place, to look, not to read on
@@ -1715,6 +1735,17 @@ func (s *Article) Touch(a *App, t Touch) {
 		}
 		// no edge-tap page turns: paging belongs to the physical buttons
 	}
+}
+
+// hrefOf is the hyperlink a word is part of, when there is one to follow.
+func (s *Article) hrefOf(a *App, w *pageWord) *libLink {
+	if w == nil || w.Href <= 0 || a.OnLink == nil {
+		return nil
+	}
+	if ls := s.def.Hrefs[w.Para]; w.Href <= len(ls) {
+		return &ls[w.Href-1]
+	}
+	return nil
 }
 
 // imageSize reads a figure's pixel size without decoding it.

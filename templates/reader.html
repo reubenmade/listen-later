@@ -3047,9 +3047,18 @@ function penEnd(e) {
   if (ink) { const s = ink; ink = null; if (s.svg) s.svg.remove(); inkEnd(s, e); return; }
   if (!pen) return;
   const p = pen; pen = null;
-  if (!p.moved) return;                                  // a tap: the click handler opens a highlight or turns
+  if (!p.moved) { penTapLink(p.x, p.y); return; }       // a tap: the click handler opens a highlight or turns
   window.getSelection().removeAllRanges(); lastSel = Date.now();
   createHighlight(Math.min(p.a, p.z), Math.max(p.a, p.z));
+}
+/* LINK-01 a Pencil tap on a link opens it, rather than trusting a click to
+   follow (the stylus's touchstart is cancelled, which can cost the click). A
+   highlight over the link still wins: that is the click handler's. */
+function penTapLink(x, y) {
+  const el = document.elementFromPoint(x, y);
+  if (!el || !el.closest || el.closest('[data-hl]')) return false;
+  const l = el.closest('.lnk'); if (!l) return false;
+  suppressClick(); openLinkPeek(l.dataset.u); return true;
 }
 function inkEnd(s, e) {
   const L = G.font * LINE[S.line - 1], koboPx = L / KOBO_L;
@@ -3060,7 +3069,7 @@ function inkEnd(s, e) {
     if (!s.moved && !s.erased) { const m = document.elementFromPoint(s.client0[0], s.client0[1]); const hl = m && m.closest && m.closest('[data-hl]'); if (hl) { suppressClick(); removeHighlight(hl.dataset.hl); } }
     return;
   }
-  if (Math.max(w, hgt) < 40 * koboPx) return;           // a tap, not ink: the click that follows does the tap's work
+  if (Math.max(w, hgt) < 40 * koboPx) { penTapLink(s.client0[0], s.client0[1]); return; }   // a tap, not ink: the click that follows does the tap's work
   suppressClick();
   if (s.tool === 'highlight') { pushMargin(s, w, hgt); return; }
   const got = inkToWords(s.pts, s.client0);

@@ -2820,7 +2820,9 @@ text, shown as a peek (nothing there is reading, no highlights). That page's
 menu has **Save to queue** (`POST /api/kobo/save-url`) and its own links can
 be followed in turn. Every document's menu names its **Source** (the
 publication, and the whole address on a tap). A highlight over a link wins the
-tap. The Kobo has no browser; the peek is the page's text.
+tap. A finger resting on a link is still a tap when it lifts there (the link
+opens, where on other words a hold looks the word up); slid onto the next
+words, it highlights from the link's word, as anywhere else. The Kobo has no browser; the peek is the page's text.
 
 **Web today.** *Has.* A link in the text is underlined; a tap opens a sheet with the page's text, **Save to reading list** and **Open full page** (a new tab). The menu has **Copy original link** and **Open original**.
 
