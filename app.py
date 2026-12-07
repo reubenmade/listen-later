@@ -832,6 +832,8 @@ def reprocess_article(article_id):
                 download_pdf(article['source_url'], pdf_path)
                 with open(pdf_path, 'rb') as fh:
                     pdf_bytes = fh.read()
+            elif (article.get('source_url') or '').startswith(('http://', 'https://')):
+                return _reprocess_web_page(article, previous, previous_method)
             else:
                 return jsonify({
                     'success': False,
@@ -857,6 +859,43 @@ def reprocess_article(article_id):
         'needs_agent': meta['score'] < Config.PDF_QUALITY_THRESHOLD,
         'issues': meta['issues'],
     })
+
+
+def _reprocess_web_page(article, previous, previous_method):
+    """Fetch a saved web page again and keep only the article, with the
+    current extractor (pkm.ingest.extract_page). Refused once the owner has
+    marked the document: their highlights address its paragraphs."""
+    from pkm import ingest
+    import kobo_sync
+    article_id = article['id']
+    conn = db.get_connection()
+    try:
+        marks = conn.execute('SELECT COUNT(*) FROM kobo_annotations WHERE article_id = ? AND deleted = 0',
+                             (article_id,)).fetchone()[0]
+    except Exception:
+        marks = 0
+    finally:
+        conn.close()
+    if marks:
+        return jsonify({'success': False, 'error': f'It has {marks} highlight(s) or note(s) on it; re-extracting '
+                                                   'would move the paragraphs they point at.'}), 409
+    try:
+        final, ctype, data = ingest.safe_get(article['source_url'])
+        if ingest.guess_kind(final, ctype, data) != 'html':
+            return jsonify({'success': False, 'error': 'The source is not a web page.'}), 400
+        _, html = ingest.extract_page(data, final)
+        blocks, _ = kobo_sync.html_to_blocks(html, article['title'], final)
+        if not any(b['t'] != 'img' for b in blocks):
+            return jsonify({'success': False, 'error': 'No readable text on the page now.'}), 422
+    except Exception as e:
+        logger.error(f"Reprocess failed for {article_id}: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+    db.update_article(article_id, html=html, conversion_method='web')
+    words = sum(len(b['text'].split()) for b in blocks if b['t'] != 'img')
+    logger.info(f"Re-extracted web article {article_id} ({article['title']!r}): {len(blocks)} blocks, {words} words")
+    return jsonify({'success': True, 'score': previous, 'previous_score': previous, 'method': 'web',
+                    'previous_method': previous_method, 'needs_agent': False, 'issues': [],
+                    'blocks': len(blocks), 'words': words})
 
 
 @app.route('/articles-admin')

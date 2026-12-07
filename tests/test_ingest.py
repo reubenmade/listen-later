@@ -66,3 +66,21 @@ def test_images_survive_with_absolute_sources():
            f'</figure>{body}</article></body></html>').encode()
     _, html = ingest.extract_page(raw, 'https://harbour.example/post')
     assert '<img' in html and 'https://harbour.example/i/boats.jpg' in html and 'graphic' not in html
+
+
+def test_reprocess_re_extracts_a_saved_web_page(app_module, agent, client, monkeypatch):
+    """A page added before the extractor improved is brought forward in place,
+    unless the owner has marked it."""
+    import os
+    from conftest import login
+    _, p = agent
+    old = b'<html><head><title>Old</title></head><body><div>Menu Search Subscribe</div><p>' + b'Body text here. ' * 40 + b'</p></body></html>'
+    monkeypatch.setattr(ingest, 'safe_get', lambda url, **k: (url, 'text/html', old))
+    d = documents.add(p, url='https://seths.blog/2011/03/reject-the-tyranny-of-being-picked-pick-yourself/')
+    raw = open(os.path.join(os.path.dirname(__file__), 'pages', 'blog_with_sidebar.html'), 'rb').read()
+    monkeypatch.setattr(ingest, 'safe_get', lambda url, **k: (url, 'text/html', raw))
+    login(client)
+    r = client.post(f"/api/articles/{d['id']}/reprocess").get_json()
+    assert r['success'] and r['method'] == 'web'
+    text = documents.text(p, d['id'])['text']
+    assert 'Amanda Hocking' in text[:200] and 'Udemy' not in text and 'Menu Search' not in text

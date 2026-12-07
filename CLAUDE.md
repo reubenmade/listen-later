@@ -217,7 +217,8 @@ agent with OCR should pick up.
 
 ## Reprocessing existing articles
 
-Every article with a retained source PDF, or a `source_url` pointing at one,
+Every article with a retained source PDF, or a `source_url` (a PDF, or a web page: re-fetched and
+re-extracted with `pkm.ingest.extract_page`, refused once it has highlights),
 shows a **Reprocess** button on the Read page
 (`POST /api/articles/<id>/reprocess`, admin session required). It re-runs
 conversion with the current extractor and reports the score change.

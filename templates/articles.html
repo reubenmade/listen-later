@@ -162,7 +162,7 @@
                 <div class="item-actions">
                     ${pub  ? `<button class="btn btn-ghost btn-sm" onclick="togglePreview('${a.id}')">Preview</button>` : ''}
                     ${!pub ? `<button class="btn btn-success btn-sm" onclick="republish('${a.id}')">Republish 14 days</button>` : ''}
-                    ${a.can_reprocess ? `<button class="btn btn-ghost btn-sm" id="reprocess-${a.id}" onclick="reprocessArticle('${a.id}')" title="Re-run PDF conversion with the current extractor">Reprocess</button>` : ''}
+                    ${a.can_reprocess ? `<button class="btn btn-ghost btn-sm" id="reprocess-${a.id}" onclick="reprocessArticle('${a.id}')" title="Re-run conversion (PDF) or re-extract the web page with the current extractor">Reprocess</button>` : ''}
                     ${a.needs_agent && a.brief_url ? `<button class="btn btn-primary btn-sm" onclick="copyBrief('${escapeHtml(a.brief_url)}')" title="Copy a link to a work order an agent can follow to re-convert this PDF">Copy agent brief</button>` : ''}
                     <button class="btn btn-ghost btn-sm" onclick="archiveArticle('${a.id}')">Archive</button>
                 </div>
@@ -208,7 +208,9 @@
             const d = await r.json();
             if (d.success) {
                 const before = d.previous_score == null ? 'unscored' : d.previous_score;
-                showMessage(`Reprocessed — quality ${before} → ${d.score}/100 (${escapeHtml(d.method)})`, 'success');
+                showMessage(d.method === 'web'
+                    ? `Re-extracted from the web page — ${d.words} words`
+                    : `Reprocessed — quality ${before} → ${d.score}/100 (${escapeHtml(d.method)})`, 'success');
                 loadArticles();
             } else {
                 showMessage('Reprocess failed: ' + escapeHtml(d.error), 'error');
