@@ -60,3 +60,53 @@ func HandleStatusBarTap(a *App, t Touch) bool {
 	a.ShowModal(NewControlCenter(a))
 	return true
 }
+
+// barPage is a full-screen modal that draws the status bar itself (the
+// Battery page).
+type barPage interface{ drawsStatusBar() bool }
+
+// leaver is a modal with something to keep before the control centre
+// replaces it (a note's unsaved words).
+type leaver interface{ leave(a *App) }
+
+// barUnderModal: the status bar is on screen while this modal is open, so a
+// tap on it must work as it does everywhere else. That is a page that draws
+// the bar itself, or one laid out just under it (the scratchpad, Claude)
+// over a screen that is showing it.
+func (a *App) barUnderModal() bool {
+	switch m := a.modal.(type) {
+	case nil, *ControlCenter:
+		return false
+	case barPage:
+		return m.drawsStatusBar()
+	case sizedModal:
+		return m.Rect().Min.Y == StatusBarH && !a.immersive()
+	}
+	return false
+}
+
+// modalBarTouch opens the control centre from a tap on the status bar while
+// a modal page is open. Only a touch that comes down on the bar itself counts
+// (no slop below it: that is the page's own header), so a stroke or a drag
+// that wanders up onto it is still the page's. Returns true if the touch was
+// the bar's.
+func (a *App) modalBarTouch(t Touch) bool {
+	switch t.Kind {
+	case TouchDown:
+		a.barDown = a.modal != nil && t.Y < StatusBarH && a.barUnderModal()
+		return a.barDown
+	case TouchUp:
+		if !a.barDown {
+			return false
+		}
+		a.barDown = false
+		if t.Y < StatusBarH+statusTapSlop && a.modal != nil {
+			if l, ok := a.modal.(leaver); ok {
+				l.leave(a)
+			}
+			a.ShowModal(NewControlCenter(a))
+		}
+		return true
+	}
+	return a.barDown
+}

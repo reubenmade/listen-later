@@ -239,7 +239,9 @@ document, READ-04) shows the day and time at the left ("Tue 1 Dec  17:15"),
 and at the right the Bluetooth and Wi-Fi icons (struck through when off), the
 battery percentage ("+" in front while charging) and a battery icon; while
 Wi-Fi is kept on, the words "wifi kept on". A tap on the bar (or up to 30
-pixels below it) opens the **control centre**: tiles "Rotate", "Auto", "Wi-Fi",
+pixels below it) opens the **control centre**, from the pages opened from it
+too (the Battery page, the scratchpad, Claude), where the tap must come down
+on the bar itself and a note is saved on the way: tiles "Rotate", "Auto", "Wi-Fi",
 "Bluetooth", "Sleep", "Note" (the scratchpad, DEV-10), "Claude" (briefing
 Claude Code, DEV-13), "Kobo" (switch to the stock Kobo software); sliders
 "Brightness" and "Warmth"; battery detail (a battery icon, the percentage
