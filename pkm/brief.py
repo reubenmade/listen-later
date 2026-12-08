@@ -133,6 +133,9 @@ on {day}; their highlights and notes are the strongest signal of what mattered t
 ## Earlier highlights and notes, from before yesterday (H number | document | passage | their note)
 {earlier}
 
+## Referring to documents and highlights
+Name a document by its title, as given above, and right after the title put its code in square brackets: [R2] for something they read yesterday, [D5] for a library document, [H3] for an earlier highlight. For example: "Moral Mazes [D4] makes the same point." The codes are turned into links and taken out of the text, so a code never stands in for words: "as you marked before [H3]" reads as "as you marked before". Never write a code without brackets, and never in parentheses.
+
 ## What to write
 Find the themes that actually run through these highlights and notes, across documents \
 where they do; one document can be a theme of its own. Write in plain, direct prose, second \
@@ -397,7 +400,7 @@ def suggestions(facts, out):
             dd = cand['docs'][d - 1]
             item.update(title=dd['title'], article_id=dd['id'])
         elif kind in ('research', 'think') and _clip(n.get('what'), 160):
-            item['title'] = _clip(n.get('what'), 160)
+            item['title'] = _clip(resolve(n.get('what'), facts)[0], 160)
         else:
             continue                                 # a number it was never given, or nothing named
         res.append(item)
@@ -427,7 +430,7 @@ def _prompt(facts):
         elif d['pct']:
             bits.append(f'now {round(d["pct"] * 100)}% through')
         bits.append(f'{len(d["marks"])} highlights/notes')
-        lines.append('- ' + ', '.join(bits))
+        lines.append(f'- [R{len(lines) + 1}] ' + ', '.join(bits))
     marks = []
     for d in facts['documents']:
         for m in d['marks']:
@@ -506,6 +509,60 @@ def _md_inline(s):
     return str(s or '').replace('\n', ' ').strip()
 
 
+CODE_RX = re.compile(r'\s*[\[(]\s*((?:[RDH]\d{1,3})(?:\s*[,;/&]\s*(?:and\s+)?[RDH]?\d{1,3})*)\s*[\])]'
+                     r'|(?<![\w-])([RDH]\d{1,3})(?![\w-])')
+
+
+def _refs(facts):
+    """code -> what it names: ('doc', title, article id) or ('hl', title, quote, target)."""
+    cand = facts.get('candidates') or {'docs': [], 'highlights': []}
+    out = {}
+    read = [d for d in facts['documents']]
+    for i, d in enumerate(read, 1):
+        out[f'R{i}'] = ('doc', d['title'], d['id'])
+    for i, c in enumerate(cand['docs'], 1):
+        out[f'D{i}'] = ('doc', c['title'], c['id'])
+    for i, h in enumerate(cand['highlights'], 1):
+        out[f'H{i}'] = ('hl', h['title'], h['text'], h.get('target'))
+    return out
+
+
+def resolve(text, facts):
+    """-> (text without codes, [refs named in it, in order]). Codes the model
+    was asked to put after a title ("Moral Mazes [D4]") become links; any it
+    wrote otherwise ("(H28)", a bare "D4") are taken out too. A document named
+    by its full title without a code is linked as well."""
+    refs = _refs(facts)
+    found = []
+
+    def take(code):
+        r = refs.get(code)
+        if r and r not in found:
+            found.append(r)
+
+    def sub(m):
+        if m.group(1):
+            prev = None
+            for c in re.findall(r'([RDH]?)(\d{1,3})', m.group(1)):
+                prefix = c[0] or prev
+                prev = prefix
+                if prefix:
+                    take(prefix + c[1])
+            return ''
+        if m.group(2) in refs:
+            take(m.group(2))
+            return ''
+        return m.group(0)
+    text = CODE_RX.sub(sub, str(text or ''))
+    text = re.sub(r'\s+([,.;:!?)])', r'\1', re.sub(r'\s{2,}', ' ', text)).strip()
+    low = text.lower()
+    for r in refs.values():
+        t = (r[1] or '').strip()
+        if r[0] == 'doc' and len(t) >= 8 and t.lower() in low and r not in found:
+            found.append(r)
+    return text, found
+
+
 def render(facts, out=None, links=None):
     """-> (title, markdown). `out` is the model's answer, or None. Each
     quoted passage is appended to `links` as (its text, its place in its own
@@ -515,6 +572,32 @@ def render(facts, out=None, links=None):
     def quote(text, target):
         links.append((text, target))
         return [f'> {text}', '']
+
+    def to_doc(text, aid):
+        """A line that opens a document at its reading position, to read it."""
+        links.append((text, {'article': aid, 'block': -1, 'open': True} if aid else None))
+
+    def refs_after(found):
+        """Each document or earlier highlight a paragraph named, as a link under it."""
+        md = []
+        for r in found:
+            if r[0] == 'doc':
+                to_doc(f'› {_md_inline(r[1])}', r[2])
+                md += [f'› {_md_inline(r[1])}', '']
+            else:
+                md += quote(_md_inline(_clip(r[2], 300)), r[3])
+        return md
+
+    def para(text):
+        t, found = resolve(text, facts)
+        return [_md_inline(t), ''] + refs_after(found)
+
+    def items(texts):
+        md = []
+        for x in texts:
+            t, found = resolve(x, facts)
+            md += [f'- {_md_inline(t)}', ''] + refs_after(found)
+        return md
 
     d0 = date.fromisoformat(facts['day'])
     title = f'Reading brief: {d0.strftime("%A %-d %B")}'
@@ -529,31 +612,32 @@ def render(facts, out=None, links=None):
         summary.append(f'{facts["marks"]} passage' + ('s' if facts['marks'] != 1 else '') + ' marked')
     md += [', '.join(summary) + '.', '']
     if out and out.get('headline'):
-        md += [_md_inline(out['headline']), '']
+        md += [_md_inline(resolve(out['headline'], facts)[0]), '']
 
     if out:
         if out.get('themes'):
             md += ['## Themes', '']
             for t in out['themes']:
-                md += [f'### {_md_inline(t.get("name"))}', '', _md_inline(t.get('body')), '']
+                md += [f'### {_md_inline(resolve(t.get("name"), facts)[0])}', ''] + para(t.get('body'))
         if out.get('insights'):
-            md += ['## Worth keeping', '']
-            md += [f'- {_md_inline(i)}' for i in out['insights']] + ['']
+            md += ['## Worth keeping', ''] + items(out['insights'])
         if out.get('questions'):
-            md += ['## Questions to sit with', '']
-            md += [f'- {_md_inline(q)}' for q in out['questions']] + ['']
+            md += ['## Questions to sit with', ''] + items(out['questions'])
         nxt = suggestions(facts, out)
         if nxt:
             md += ['## Next', '']
             for n in nxt:
+                line = f'{n["label"]}: {_md_inline(n["title"])}'
+                if n.get('article_id') and not n.get('quote'):
+                    to_doc(line, n['article_id'])
                 md += [f'**{n["label"]}:** {_md_inline(n["title"])}', '']
                 if n.get('quote'):
                     md += quote(_md_inline(n['quote']), n.get('target'))
                 if n.get('why'):
-                    md += [_md_inline(n['why']), '']
+                    t, _ = resolve(n['why'], facts)
+                    md += [_md_inline(t), '']
         if out.get('connections'):
-            md += ['## Connections', '']
-            md += [f'- {_md_inline(c)}' for c in out['connections']] + ['']
+            md += ['## Connections', ''] + items(out['connections'])
 
     md += ['## What you read', '']
     for d in facts['documents']:
@@ -568,6 +652,7 @@ def render(facts, out=None, links=None):
             bits.append(f'{round(d["pct"] * 100)}% through')
         if d['reflection'] and d['reflection'].get('rating_label'):
             bits.append(f'you rated it "{d["reflection"]["rating_label"]}"')
+        to_doc(_md_inline(d['title']), d['id'])
         md.append(f'- **{_md_inline(d["title"])}**' + (f', {_md_inline(d["author"])}' if d['author'] else '')
                   + ': ' + ', '.join(bits))
     md.append('')
@@ -578,6 +663,7 @@ def render(facts, out=None, links=None):
         for d in facts['documents']:
             if not d['marks']:
                 continue
+            to_doc(_md_inline(d['title']), d['id'])
             md += [f'### {_md_inline(d["title"])}', '']
             for m in d['marks']:
                 if m['kind'] == 'ink':
@@ -721,7 +807,7 @@ def make(day, force=False, now=None, ask=None):
 
 
 def _card_reason(facts, out):
-    head = _clip(out.get('headline'), 140) if out and out.get('headline') else None
+    head = _clip(resolve(out.get('headline'), facts)[0], 140) if out and out.get('headline') else None
     bits = [_minutes(facts['seconds'])]
     if facts['marks']:
         bits.append(f'{facts["marks"]} highlight' + ('s' if facts['marks'] != 1 else ''))
@@ -755,20 +841,28 @@ def _words(s):
 
 
 def save_links(article_id, links):
-    """Pair the brief's quote blocks, in order, with the targets render()
-    recorded for them ((quote text, target) pairs). A block whose text does not start as the quote did is
-    left unlinked rather than linked to the wrong passage."""
+    """Pair the brief's blocks, in order, with the (text, target) pairs
+    render() recorded: each is matched to the next block that starts with the
+    same words. One that matches nothing is left out rather than linked to
+    the wrong block. A target with `open` opens the document to read it; any
+    other is a peek (FEATURES.md FEED-10)."""
     from . import documents
     blocks = documents.blocks_of(article_id)
-    quotes = [(i, b) for i, b in enumerate(blocks) if b.get('t') == 'quote']
-    rows = []
-    for (bi, b), (text, target) in zip(quotes, links):
-        if not target or _words(b.get('text'))[:6] != _words(text)[:6]:
+    rows, at = [], 0
+    for text, target in links:
+        want = _words(text)[:6]
+        if not want:
             continue
-        rows.append((article_id, bi, target['article'], target['block'], target.get('start'), target.get('end'),
-                     target.get('annotation')))
+        for bi in range(at, len(blocks)):
+            if _words(blocks[bi].get('text'))[:len(want)] == want:
+                at = bi + 1
+                if target:
+                    rows.append((article_id, bi, target['article'], target['block'], target.get('start'),
+                                 target.get('end'), target.get('annotation'), 'open' if target.get('open') else None))
+                break
     with store.tx() as cur:
-        cur.executemany('INSERT OR REPLACE INTO doc_links VALUES (?, ?, ?, ?, ?, ?, ?)', rows)
+        cur.executemany('''INSERT OR REPLACE INTO doc_links (article_id, block, target, target_block, word_lo,
+                           word_hi, annotation_id, mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?)''', rows)
     return len(rows)
 
 
@@ -784,6 +878,9 @@ def links_of(article_id):
             link['word'], link['end'] = r['word_lo'], r['word_hi']
         if r['annotation_id']:
             link['annotation'] = r['annotation_id']
+        if 'mode' in r.keys() and r['mode'] == 'open':
+            link['open'] = True            # read it: open normally, at its reading position
+            del link['block']
         out[r['block']] = link
     return out
 

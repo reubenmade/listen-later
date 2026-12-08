@@ -2011,6 +2011,18 @@ highlighted" (per document: each passage as a quote with the owner's typed
 note, the handwriting in a note as the vision model read it, and margin ink
 as "In the margin: <transcript>"), and "What you wrote on the last brief".
 
+**Every document it names is a link.** The model cites what it mentions
+with codes the server gives it ([R2] yesterday's reading, [D5] a library
+document, [H3] an earlier highlight); the server takes every code out of
+the text (also one written as "(H28)" or bare) and puts, under the
+paragraph or list item that named them, a line "›  <title>" for each
+document and the quoted passage for each earlier highlight. A document
+named by its full title without a code is linked the same way. The titles
+in "What you read", the headings over each document's highlights, and
+"Read: <title>" under "Next" are links too. A document link opens it to
+read (an ordinary open at its reading position, the brief one level below,
+so going back up returns to the brief); a passage link peeks (below).
+
 **Peeking at a quoted passage.** Every passage the brief quotes (a
 highlight, ink, or an earlier highlight under "Next") is a way to its place
 in its own document: a tap opens that document at the page holding it, to
@@ -2053,7 +2065,8 @@ as a backstop). The document's `meta` is `{"kind": "daily-brief", "day":
 "YYYY-MM-DD"}`; `added_by` is `curator`. `GET /api/kobo/brief` lists the
 briefs made; `POST /api/kobo/brief/run?day=YYYY-MM-DD[&force=1]` makes one
 now (device auth). On the brief's download (`GET /api/kobo/articles/<id>`) a
-quoted block carries `link: {article, block, word?, end?, annotation?}`
+linked block carries `link: {article, block, word?, end?, annotation?}`, or
+`{article, open: true}` for a document to read
 (block and global word numbers in the target; stored server-side in
 `doc_links`). Clients that ignore it lose nothing.
 

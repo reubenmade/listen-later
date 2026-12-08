@@ -105,6 +105,9 @@ type docLink struct {
 	Word       *int   `json:"word,omitempty"`
 	End        *int   `json:"end,omitempty"`
 	Annotation string `json:"annotation,omitempty"`
+	// Open: a document the brief names, to read: it opens as from the
+	// queue, at its reading position, and it is reading (FEED-10).
+	Open bool `json:"open,omitempty"`
 }
 
 type libArticle struct {

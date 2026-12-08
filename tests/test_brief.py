@@ -92,9 +92,12 @@ def test_a_day_of_reading_becomes_a_document_and_a_card(app_module, client, devi
     assert '20 min' not in text          # the day before is not counted
     # each quoted highlight is a link to its place in its own document
     got = client.get(f"/api/kobo/articles/{res['article_id']}", headers=device_headers).get_json()
-    linked = [b for b in got['blocks'] if b.get('link')]
-    assert len(linked) == 1 and linked[0]['t'] == 'quote' and linked[0]['text'].startswith('Rivers carve')
-    assert linked[0]['link'] == {'article': a, 'block': 0, 'word': 0, 'end': 4, 'annotation': f'b-hl-{a}-{day}'}
+    peeks = [b for b in got['blocks'] if b.get('link') and not b['link'].get('open')]
+    assert len(peeks) == 1 and peeks[0]['t'] == 'quote' and peeks[0]['text'].startswith('Rivers carve')
+    assert peeks[0]['link'] == {'article': a, 'block': 0, 'word': 0, 'end': 4, 'annotation': f'b-hl-{a}-{day}'}
+    # every document it names opens to be read: the list of what was read, the headings over the highlights
+    opens = [b for b in got['blocks'] if b.get('link', {}).get('open')]
+    assert {b['link']['article'] for b in opens} == {a, b} and all('block' not in b['link'] for b in opens)
     plain = client.get(f'/api/kobo/articles/{a}', headers=device_headers).get_json()
     assert not any(b.get('link') for b in plain['blocks'])
     card = next(c for c in cards.feed() if c['key'] == brief.CARD_KEY)
@@ -219,7 +222,8 @@ def test_it_suggests_one_or_two_things_from_the_library_and_earlier_highlights(a
     assert 'Read: Watersheds unread' in nxt and 'It takes the valley idea further.' in nxt
     assert 'Revisit: Floodplains' in nxt and 'The sea waits' in nxt
     links = brief.links_of(res['article_id'])
-    assert {l['article'] for l in links.values()} == {old, read}        # the revisited highlight and yesterday's
+    assert {l['article'] for l in links.values() if not l.get('open')} == {old, read}   # the revisited highlight and yesterday's
+    assert unread in {l['article'] for l in links.values() if l.get('open')}           # "Read: Watersheds unread" opens it
     assert 'a third one' not in nxt
     card = next(c for c in cards.feed() if c['key'] == brief.CARD_KEY)
     assert 'Next: read Watersheds unread' in card['body']['reason']
@@ -228,3 +232,33 @@ def test_it_suggests_one_or_two_things_from_the_library_and_earlier_highlights(a
     # numbers it was never given are dropped, not trusted
     bad = dict(FAKE, next=[{'kind': 'read', 'doc': 9999, 'highlight': 0, 'what': '', 'why': 'x'}])
     assert brief.suggestions({'candidates': {'docs': [], 'highlights': []}}, bad) == []
+
+
+def test_codes_become_links_and_never_show(app_module, client, device_headers):
+    import re
+    owner = principals.owner()
+    day = '2001-06-07'
+    read = _reading(owner, 'Meanders')
+    unread = _reading(owner, 'Oxbow lakes')
+    old = _reading(owner, 'Levees')
+    _read(client, device_headers, old, '2001-05-01', highlight='The sea waits', note='emoting and acting')
+    _read(client, device_headers, read, day, highlight='Rivers carve their valleys')
+
+    def ask(p):
+        dn = re.search(r'^D(\d+) \| Oxbow lakes', p, re.M).group(1)
+        hn = re.search(r'^H(\d+) \| Levees', p, re.M).group(1)
+        rn = re.search(r'^- \[(R\d+)\] "Meanders', p, re.M).group(1)
+        return dict(FAKE, themes=[{'name': 'Slow water', 'body': f'Meanders [{rn}] slows down; you said as much about '
+                                                                  f'emoting and acting (H{hn}). Oxbow lakes [D{dn}] goes on.'}],
+                    insights=[f'Patience is a force H{hn}.'], connections=[f'See [D{dn}, H{hn}].']), 'm'
+    res = brief.make(day, force=True, ask=ask)
+    text = documents.text(owner, res['article_id'])['text']
+    assert not re.search(r'\b[RDH]\d+\b', text), text
+    assert 'emoting and acting.' in text and 'Patience is a force.' in text
+    got = client.get(f"/api/kobo/articles/{res['article_id']}", headers=device_headers).get_json()
+    theme = next(i for i, b in enumerate(got['blocks']) if b['text'].startswith('Meanders'))
+    after = got['blocks'][theme + 1:theme + 4]
+    assert [b.get('link', {}).get('article') for b in after] == [read, old, unread]
+    assert after[0]['text'].startswith('›') and after[0]['link'].get('open')
+    assert after[1]['t'] == 'quote' and not after[1]['link'].get('open')       # an earlier highlight: a peek
+    assert brief.resolve('see (D9, H9)', {'documents': [], 'candidates': {'docs': [], 'highlights': []}}) == ('see', [])

@@ -2063,6 +2063,7 @@ let PEEK = null;                      // {id, block, word, back: {id, block}} fo
 function peekAt(link) {
   if (!link || !link.article || !R) return false;
   if (!DOCS.some(x => x.id === link.article)) { toast("That document isn't in your library any more."); return true; }
+  if (link.open) { go('#/read/' + encodeURIComponent(link.article)); return true; }   // a document to read: an ordinary open
   PEEK = { id: link.article, block: link.block | 0, word: Number.isInteger(link.word) ? link.word : null,
            back: { id: R.id, block: R.block } };
   go('#/read/' + encodeURIComponent(link.article));

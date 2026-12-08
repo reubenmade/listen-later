@@ -109,6 +109,15 @@ func TestPeekFromABriefRecordsNothing(t *testing.T) {
 	if a.ReturnLabel() != "" {
 		t.Fatalf("no way back once back")
 	}
+	// a link to read a document opens it as reading, and back is up to the brief
+	a.OnPeek(docLink{Article: "book", Block: -1, Open: true})
+	if top := p.top(); top.Peek || top.Art.def.ID != "book" || p.sess == nil || a.ReturnLabel() != "" {
+		t.Fatalf("an open link should open the book to read, top %+v", top)
+	}
+	p.ascend(a)
+	if top := p.top(); top.Art == nil || top.Art.def.ID != "brief" || p.sess == nil || p.sess.art.def.ID != "brief" {
+		t.Fatalf("up from a read link lands on the brief")
+	}
 	// opening the book for real afterwards starts where its own position is
 	p.ascend(a)
 	p.open(a, articles[1])

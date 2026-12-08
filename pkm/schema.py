@@ -145,6 +145,7 @@ COLUMNS = [
     ('kobo_annotations', 'parent_id TEXT'),
     ('cards', 'byline TEXT'),                 # the assistant that wrote it, when one connection speaks for several
     ('agent_suggestions', 'principal TEXT'),  # whose set this row belongs to
+    ('doc_links', 'mode TEXT'),              # 'open': a link to read the document, not to peek (FEED-10)
 ]
 
 

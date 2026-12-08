@@ -397,6 +397,12 @@ func (p *Pager) peek(a *App, l docLink) {
 		Toast(a, "That document isn't on this device yet — sync first")
 		return
 	}
+	if l.Open { // to read it: an ordinary open, one level up from the brief
+		p.endSession(a)
+		p.chrome = false
+		p.open(a, *def)
+		return
+	}
 	v, ok := p.arts[def.ID]
 	if !ok {
 		v = NewArticle(a, *def)
@@ -861,9 +867,9 @@ func (p *Pager) ascend(a *App) {
 	if nt := p.top(); nt.Kind == LvlIndex {
 		nt.Idx = clamp(nt.Idx, 0, len(indexPages)-1)
 	}
-	if nt := p.top(); t.Peek && nt.Kind == LvlArticle && !nt.Peek {
+	if nt := p.top(); t.Kind == LvlArticle && nt.Kind == LvlArticle && !nt.Peek {
 		nt.Art.cur = nt.Idx
-		p.startSession(nt.Art, nt.Idx) // back from a peek: reading the brief again
+		p.startSession(nt.Art, nt.Idx) // back from a document the brief opened: reading the brief again
 	}
 	log.Printf("pager: ascend -> %s [%d]", ident(p.top()), p.top().Idx)
 	a.Render(RefreshFull)
