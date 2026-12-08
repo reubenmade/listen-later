@@ -269,6 +269,13 @@ func (n *NoteView) save(a *App) {
 	n.orig = n.encode()
 }
 
+// leave: the control centre is taking the screen (a tap on the status bar);
+// keep what is written, as closing would, without going anywhere.
+func (n *NoteView) leave(a *App) {
+	n.mic.end()
+	n.save(a)
+}
+
 func (n *NoteView) close(a *App) {
 	n.mic.end()
 	n.save(a)

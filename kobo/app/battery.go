@@ -585,6 +585,8 @@ func NewBatteryPage(a *App) *BatteryPage {
 
 func (p *BatteryPage) Rect() image.Rectangle { return p.rect }
 
+func (p *BatteryPage) drawsStatusBar() bool { return true }
+
 // Reshape: rotation lays the page out again for the new shape, same window.
 func (p *BatteryPage) Reshape(a *App) Modal {
 	p.rect = image.Rect(0, 0, a.W, a.H)

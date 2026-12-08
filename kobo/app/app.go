@@ -109,6 +109,9 @@ type App struct {
 		y0, x0, level0 int
 		down           Touch
 	}
+	// barDown: a touch came down on the status bar over a modal page (see
+	// modalBarTouch); the rest of that touch belongs to the bar.
+	barDown bool
 	// Sync state (see sync.go).
 	syncing     bool
 	LastSync    time.Time
@@ -343,6 +346,7 @@ func (a *App) Dispatch(t Touch) {
 	if t.Cancel { // the touch in progress was a resting hand: drop it, act on nothing
 		a.touching = false
 		a.edge.armed, a.edge.active, a.edge.near = false, false, false
+		a.barDown = false
 		var target any = a.top()
 		if a.modal != nil {
 			target = a.modal
@@ -416,6 +420,9 @@ func (a *App) dispatch(t Touch) {
 		}
 	}
 	if a.modal == nil && t.Kind == TouchUp && HandleStatusBarTap(a, t) {
+		return
+	}
+	if a.modalBarTouch(t) {
 		return
 	}
 	if a.modal != nil {
