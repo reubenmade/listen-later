@@ -164,6 +164,19 @@ device and agent tokens.
   with EVIOCGKEY. Untested on hardware: the wake filter, the cover logic, the
   RTC alarm. A hard reset with a page button held triggered a factory restore
   — do not use button-holds at boot until the combination is known.
+- **Sleep goes deep after 30 min, 2026-12-08 (untested on the device):**
+  with the gauge read right (`unstaleWakes`), a whole night in the
+  state-extended `0` sleep drew 13-14 mA every night since 2 Dec (~16% a
+  day); the 5.3 mA "baseline" was the gauge not counting in sleep. A sleep
+  now starts shallow (page buttons, tilt and touch still armed) and, once it
+  has lasted `kit.DeepSleepAfter` (control centre → Wakes to sync → change:
+  10 min / 30 min / 2 h / never), the RTC wakes it for a moment and it goes
+  down with state-extended `1`: power button, cover and the alarm only. The
+  2 Dec deaf-radio night on `1` is believed to be the CONSYS core left
+  powered (fixed 3 Dec); if a radio comes back deaf after a deep sleep, the
+  app turns deep sleep off by itself and says why in that sheet. To check:
+  the log's "going deep" line, Wi-Fi after the 01:00 sync, and the Battery
+  page's Asleep mA after a night.
 - **Wake from sleep** repaints before reviving Wi-Fi (now in a goroutine).
 - **Light sleep** (`cfg.LightSleepSec`, 4 s under reubenOS; `light_sleep_sec
   = 0` in config.cfg turns it off): after 4 s without input on any screen

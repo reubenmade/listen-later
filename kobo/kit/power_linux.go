@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"sync/atomic"
 	"time"
 )
 
@@ -113,7 +114,24 @@ func pretendSleep(beat func(), keys <-chan int, touches <-chan Touch, coverKnown
 
 const rtcAlarm = "/sys/class/rtc/rtc0/wakealarm"
 
-func suspendRitual(cfg Config, beat func(), abort func() bool, alarm time.Time) (w woke) {
+// Deep sleep. state-extended 0 keeps every wake source armed (page buttons,
+// the screen, the tilt sensor) and so keeps them powered: measured on the
+// Libra Colour in December 2026, a whole night asleep that way drew 13-14 mA,
+// about 16% of the charge a day. state-extended 1 (what Nickel and KOReader
+// use for sleep) puts those subsystems down; only the power button, the
+// cover and the clock wake it. So a sleep starts shallow, where a tap on a
+// page button still wakes it, and once it has lasted DeepSleepAfter the
+// clock wakes it for a moment and it goes down again deep.
+var (
+	// DeepSleepAfter: seconds asleep before going deep; 0 = never.
+	DeepSleepAfter atomic.Int64
+	// LastDeepWake: wall-clock unix seconds of the last wake from a deep
+	// suspend (0 = none yet), so the radio's bring-up can tell whether it
+	// follows one.
+	LastDeepWake atomic.Int64
+)
+
+func suspendRitual(cfg Config, mode string, beat func(), abort func() bool, alarm time.Time) (w woke) {
 	drain := func() { abort() }
 	wifiWasUp := wifiIsUp()
 	log.Printf("suspend: wifi up=%v charging=%v usbOnline=%v", wifiWasUp, isCharging(), usbOnline())
@@ -137,8 +155,8 @@ func suspendRitual(cfg Config, beat func(), abort func() bool, alarm time.Time) 
 		wifiDown()
 		beat()
 	}
-	if cfg.StateExtended != "skip" {
-		writeSysfs("/sys/power/state-extended", cfg.StateExtended)
+	if mode != "skip" {
+		writeSysfs("/sys/power/state-extended", mode)
 	}
 	beat()
 	time.Sleep(2 * time.Second) // KOReader settles exactly this long; PM hooks need it
@@ -225,7 +243,7 @@ func suspendRitual(cfg Config, beat func(), abort func() bool, alarm time.Time) 
 	}
 
 	log.Printf("suspend: waking")
-	if cfg.StateExtended != "skip" {
+	if mode != "skip" {
 		writeSysfs("/sys/power/state-extended", "0")
 	}
 	if autosleep0 != "" && autosleep0 != "off" {

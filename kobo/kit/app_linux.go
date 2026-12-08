@@ -368,6 +368,7 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 		aw, _ := h.(AlarmWaker)
 		var first *woke // how things stood when the user put it to sleep
 		respun := 0
+		sleptAt, deep := wallNow(), false // DeepSleepAfter (power_linux.go)
 		for {
 			var alarm time.Time
 			if aw != nil {
@@ -379,7 +380,32 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 				w, unplugged = pretendSleep(beat, keys, touches, coverKnown, coverClosed, byCover, alarm, 0)
 			} else {
 				radioSettle(h, beat)
-				w = suspendRitual(cfg, beat, abort, alarm)
+				mode, wake := cfg.StateExtended, alarm
+				var deepAt time.Time
+				if after := DeepSleepAfter.Load(); after > 0 && mode == "0" {
+					if deep {
+						mode = "1"
+					} else {
+						deepAt = sleptAt.Add(time.Duration(after) * time.Second)
+						if !deepAt.After(wallNow().Add(30 * time.Second)) {
+							deepAt = wallNow().Add(31 * time.Second) // the ritual arms nothing closer than 30 s
+						}
+						if wake.IsZero() || deepAt.Before(wake) {
+							wake = deepAt
+						}
+					}
+				}
+				w = suspendRitual(cfg, mode, beat, abort, wake)
+				if mode == "1" && w.slept {
+					LastDeepWake.Store(wallNow().Unix())
+				}
+				if w.byAlarm && !deepAt.IsZero() && wake.Equal(deepAt) && !abort() {
+					// Asleep long enough for nobody to be about to tap a
+					// page button: down again, deep, behind the same screen.
+					deep = true
+					log.Printf("suspend: asleep %s — going deep (state-extended 1)", wallNow().Sub(sleptAt).Round(time.Minute))
+					continue
+				}
 				if w.refused && !w.byAlarm && byCover && coverKnown() && coverClosed() && !abort() {
 					// The cover is still shut: nobody wants the app awake.
 					var hw woke

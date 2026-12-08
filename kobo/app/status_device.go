@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -150,6 +151,24 @@ func waitNetReady(d time.Duration) bool {
 			shOutTimeout("pidof dhcpcd >/dev/null && dhcpcd -n "+wlan, 5*time.Second)
 		}
 		time.Sleep(200 * time.Millisecond)
+	}
+}
+
+func setDeepSleepAfter(d time.Duration) { kit.DeepSleepAfter.Store(int64(d / time.Second)) }
+
+// wifiGoodAt: when the radio last joined a network (unix seconds). A deaf
+// radio with a deep sleep since then (kit.LastDeepWake) is what deep sleep
+// did to it on 2 Dec 2026, before the chip core was powered down with the
+// radio: deepSleepBroke tells the policy to stop going deep.
+var (
+	wifiGoodAt     atomic.Int64
+	deepSleepBroke atomic.Bool
+)
+
+func deafAfterDeepSleep() {
+	if d := kit.LastDeepWake.Load(); d > 0 && d >= wifiGoodAt.Load() {
+		log.Printf("wifi: deaf, and a deep sleep came since it last joined — deep sleep goes off")
+		deepSleepBroke.Store(true)
 	}
 }
 
@@ -318,6 +337,7 @@ func wifiWarmUp() {
 		ensureDHCP()
 	}
 	done := func(how string) {
+		wifiGoodAt.Store(time.Now().Unix())
 		log.Printf("wifi: up (%s) after %s", how, time.Since(t0).Round(100*time.Millisecond))
 		go shOutTimeout("ntpd -n -q -p pool.ntp.org >/dev/null 2>&1 && hwclock -w -u", 25*time.Second) // nobody else sets the clock
 	}
@@ -371,6 +391,7 @@ func wifiWarmUp() {
 	// Hearing not one network, not even a neighbour's, after the chip core
 	// was powered off and on and the daemons started afresh: the last thing
 	// left short of a restart is the driver itself.
+	deafAfterDeepSleep()
 	if !wifiReload("deaf after a full power-cycle") {
 		return
 	}

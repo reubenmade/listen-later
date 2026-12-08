@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 )
 
@@ -29,6 +30,14 @@ type DeviceSettings struct {
 	// ClaudeAskOff: refuse the builder's requests for context (DEV-14)
 	// instead of answering them. Off by default: answering is the point.
 	ClaudeAskOff bool `json:"claude_ask_off"`
+	// DeepAfter: how long a sleep lasts before it goes deep ("30" minutes,
+	// "off"; "" = deepDefault). Shallow sleep keeps the page buttons and the
+	// screen able to wake it and draws ~13 mA; deep sleep only wakes on the
+	// power button, the cover and the clock (kit.DeepSleepAfter).
+	DeepAfter string `json:"deep_after,omitempty"`
+	// DeepOffWhy: deep sleep was turned off by the device itself, and why
+	// (the radio came back deaf after one). Cleared by choosing it again.
+	DeepOffWhy string `json:"deep_off_why,omitempty"`
 	// WebRecent: the web addresses typed last (the "Web" door, LINK-02),
 	// newest first, so a site is not typed twice.
 	WebRecent []string `json:"web_recent,omitempty"`
@@ -44,6 +53,7 @@ func LoadDeviceSettings(dataDir string) {
 	if data, err := os.ReadFile(devPath); err == nil {
 		json.Unmarshal(data, &Dev)
 	}
+	applyDeepSleep()
 }
 
 func saveDeviceSettings() {
@@ -61,6 +71,41 @@ var wakeTimes = []string{"", "05:00", "05:30", "06:00", "06:10", "06:30", "07:00
 
 // nightDefault is the night sync's time, and the one "on" turns it back to.
 const nightDefault = "01:00"
+
+// deepDefault: minutes asleep before a sleep goes deep. A tap on a page
+// button wakes it until then; the power button and the cover always do.
+const deepDefault = "30"
+
+// deepChoices are offered in the control centre's sleep sheet.
+var deepChoices = []string{"10", "30", "120", "off"}
+
+// deepAfter is how long a sleep stays shallow; 0 = never deep.
+func deepAfter() time.Duration {
+	v := Dev.DeepAfter
+	if v == "" {
+		v = deepDefault
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n <= 0 {
+		return 0
+	}
+	return time.Duration(n) * time.Minute
+}
+
+// applyDeepSleep hands the setting to the sleep code (setDeepSleepAfter:
+// the kit on the device, nothing in the simulator).
+func applyDeepSleep() { setDeepSleepAfter(deepAfter()) }
+
+// deepLabel names a choice for the control centre.
+func deepLabel(v string) string {
+	switch v {
+	case "off":
+		return "never"
+	case "120":
+		return "after 2 h"
+	}
+	return "after " + v + " min"
+}
 
 // nextWake is the next moment the device should wake itself after now: the
 // sooner of the night sync and the morning sync (zero when both are off).

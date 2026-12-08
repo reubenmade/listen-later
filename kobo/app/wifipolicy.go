@@ -129,6 +129,11 @@ func wifiSet(a *App, on bool, then func()) {
 // radio once nothing needs it.
 func wifiPolicyTick(a *App) {
 	wifiWatchdog()
+	if deepSleepBroke.CompareAndSwap(true, false) && deepAfter() > 0 {
+		Dev.DeepAfter, Dev.DeepOffWhy = "off", "Wi-Fi came back deaf after a deep sleep ("+wallNow().Format("2 Jan 15:04")+")"
+		saveDeviceSettings()
+		applyDeepSleep()
+	}
 	// "On" here is the chip having power, not being joined: a radio raised
 	// where no known network is must be dropped too, or it stays on for good
 	// (and sleep over a powered radio breaks it: kit.WifiPowered).

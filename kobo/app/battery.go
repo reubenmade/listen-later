@@ -33,7 +33,9 @@ import (
 // untouched" for long runs with nothing drawn.
 
 // Baselines measured on this device on 2026-12-03 (kobo-battery notes):
-// overnight sleep 5.3 mA, awake with the radio off ~96 mA, radio on ~170.
+// overnight sleep 5.3 mA (read low: the gauge does not count in sleep, see
+// unstaleWakes; shallow sleep really draws ~13), awake with the radio off
+// ~96 mA, radio on ~170.
 const (
 	battCapacityMAh = 1890.0 // Libra Colour charge_full_design
 	battUsualSleep  = 5.3    // mA

@@ -178,6 +178,13 @@ func batterySim(out string) {
 		log.Printf("sim: FAIL back from the Battery page did not return to the control centre (%T)", a.modal)
 	}
 	d.Snap("battery-back")
+	// the sleep sheet: wake-to-sync times, then how long a sleep stays shallow
+	sh := sleepSheet(a).(*ListSheet)
+	a.ShowModal(sh)
+	d.Snap("sleep-sheet")
+	sh.page = 1
+	a.Render(RefreshFull)
+	d.Snap("sleep-sheet-2")
 }
 
 // simBadBatteryCSV: the usual days, but sleep drawing 24 mA.

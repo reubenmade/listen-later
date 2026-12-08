@@ -305,37 +305,7 @@ func (cc *ControlCenter) Render(a *App) {
 	cw := Measure(Small, chg)
 	DrawStringTop(c, Small, chg, a.W-ccM-cw-18, y+120, 0)
 	cc.btns = append(cc.btns, &Button{R: image.Rect(a.W-ccM-cw-36, y+108, a.W-ccM, y+162), OnTap: func() {
-		var items []sheetItem
-		night, nightSub := "Night sync  "+nightDefault, "off · tap to turn on"
-		if Dev.NightAt != "" {
-			night, nightSub = "Night sync  "+Dev.NightAt, "on · tap to turn off"
-		}
-		items = append(items, sheetItem{Label: night, Sub: nightSub, OnTap: func() {
-			if Dev.NightAt != "" {
-				Dev.NightAt = ""
-			} else {
-				Dev.NightAt = nightDefault
-			}
-			saveDeviceSettings()
-			a.ShowModal(NewControlCenter(a))
-		}})
-		for _, t := range wakeTimes {
-			t := t
-			label := "Morning sync  " + t
-			if t == "" {
-				label = "Morning sync  off"
-			}
-			sub := ""
-			if t == Dev.WakeAt {
-				sub = "now"
-			}
-			items = append(items, sheetItem{Label: label, Sub: sub, OnTap: func() {
-				Dev.WakeAt = t
-				saveDeviceSettings()
-				a.ShowModal(NewControlCenter(a))
-			}})
-		}
-		a.ShowModal(NewListSheet(a, "Wake to sync", items))
+		a.ShowModal(sleepSheet(a))
 	}})
 
 	// power row
@@ -573,4 +543,63 @@ func drawSparkIcon(c *image.RGBA, cx, cy, r int, g uint8) {
 	d := r * 6 / 10
 	Line(c, cx-d, cy-d, cx+d, cy+d, 3, g)
 	Line(c, cx-d, cy+d, cx+d, cy-d, 3, g)
+}
+
+// sleepSheet: when the sleeping device wakes itself to sync, and how long a
+// sleep stays shallow (a page button still wakes it) before it goes deep.
+func sleepSheet(a *App) Modal {
+	var items []sheetItem
+	night, nightSub := "Night sync  "+nightDefault, "off · tap to turn on"
+	if Dev.NightAt != "" {
+		night, nightSub = "Night sync  "+Dev.NightAt, "on · tap to turn off"
+	}
+	items = append(items, sheetItem{Label: night, Sub: nightSub, OnTap: func() {
+		if Dev.NightAt != "" {
+			Dev.NightAt = ""
+		} else {
+			Dev.NightAt = nightDefault
+		}
+		saveDeviceSettings()
+		a.ShowModal(NewControlCenter(a))
+	}})
+	for _, t := range wakeTimes {
+		t := t
+		label := "Morning sync  " + t
+		if t == "" {
+			label = "Morning sync  off"
+		}
+		sub := ""
+		if t == Dev.WakeAt {
+			sub = "now"
+		}
+		items = append(items, sheetItem{Label: label, Sub: sub, OnTap: func() {
+			Dev.WakeAt = t
+			saveDeviceSettings()
+			a.ShowModal(NewControlCenter(a))
+		}})
+	}
+	// deep sleep: shallow, page buttons still wake it, for this long
+	cur := Dev.DeepAfter
+	if cur == "" {
+		cur = deepDefault
+	}
+	for _, v := range deepChoices {
+		v := v
+		sub := ""
+		switch {
+		case v == cur && v == "off" && Dev.DeepOffWhy != "":
+			sub = "now · " + Dev.DeepOffWhy
+		case v == cur:
+			sub = "now"
+		case v == "off":
+			sub = "page buttons always wake it · ~13 mA asleep"
+		}
+		items = append(items, sheetItem{Label: "Deep sleep  " + deepLabel(v), Sub: sub, OnTap: func() {
+			Dev.DeepAfter, Dev.DeepOffWhy = v, ""
+			saveDeviceSettings()
+			applyDeepSleep()
+			a.ShowModal(NewControlCenter(a))
+		}})
+	}
+	return NewListSheet(a, "Sleep and wake", items)
 }

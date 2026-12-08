@@ -2,7 +2,10 @@
 
 package main
 
-import "time"
+import (
+	"sync/atomic"
+	"time"
+)
 
 func BatteryStatus() (int, bool)     { return 82, true }
 func FrontlightPercent() (int, bool) { return 40, true }
@@ -23,3 +26,7 @@ func ReadSysInfo() SysInfo {
 	return SysInfo{WifiOn: true, SSID: "HRM", IP: "192.168.86.37", RSSI: -61, BattPct: 82,
 		CurrentMA: -84, ChargeMAh: 1550, TempC: 31, FreeGB: 26.4, Build: "sim", PenSeen: time.Now().Add(-40 * time.Second), PenRaw: "k236 14/14 a41=0 a42=3"}
 }
+
+var deepSleepBroke atomic.Bool
+
+func setDeepSleepAfter(d time.Duration) {}
