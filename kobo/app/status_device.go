@@ -96,6 +96,63 @@ func WifiUp() bool {
 	return err == nil && strings.TrimSpace(string(b)) == "up"
 }
 
+// NetReady: joined is not yet usable. "up" in operstate comes the moment the
+// radio associates; the address, the default route and the name server come
+// from dhcpcd a few seconds later, and until /etc/resolv.conf names a server
+// Go looks names up on [::1]:53 and fails ("cannot assign requested
+// address"). Go also keeps a resolv.conf it has read for 5 s, so the first
+// lookup has to wait for the file, not retry straight after. Every sync woken
+// by the clock from 6 to 8 Dec 2026 failed exactly this way, ~3 s after "up".
+func NetReady() bool {
+	if !WifiUp() {
+		return false
+	}
+	route, _ := os.ReadFile("/proc/net/route") // Iface Destination Gateway ...
+	hasRoute := false
+	for _, l := range strings.Split(string(route), "\n") {
+		if f := strings.Fields(l); len(f) > 2 && f[0] == wlan && f[1] == "00000000" {
+			hasRoute = true
+			break
+		}
+	}
+	if !hasRoute {
+		return false
+	}
+	conf, _ := os.ReadFile("/etc/resolv.conf")
+	for _, l := range strings.Split(string(conf), "\n") {
+		if f := strings.Fields(l); len(f) > 1 && f[0] == "nameserver" {
+			return true
+		}
+	}
+	return false
+}
+
+// waitNetReady waits, bounded, for a joined radio to be usable (NetReady).
+// After a few seconds without a lease it asks dhcpcd to ask again. It returns
+// at once when the radio is not even joined: nothing here can fix that.
+func waitNetReady(d time.Duration) bool {
+	t0 := time.Now()
+	nudged := false
+	for {
+		if NetReady() {
+			if w := time.Since(t0); w > 200*time.Millisecond {
+				log.Printf("wifi: network ready %s after joining", w.Round(100*time.Millisecond))
+			}
+			return true
+		}
+		if !WifiUp() || time.Since(t0) > d {
+			log.Printf("wifi: network not ready after %s (joined: %v)", time.Since(t0).Round(100*time.Millisecond), WifiUp())
+			return false
+		}
+		if !nudged && time.Since(t0) > 5*time.Second {
+			nudged = true
+			log.Printf("wifi: no lease after 5s — asking dhcpcd again")
+			shOutTimeout("pidof dhcpcd >/dev/null && dhcpcd -n "+wlan, 5*time.Second)
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+}
+
 // WifiPowered: the chip has power, joined to a network or not.
 func WifiPowered() bool { return kit.WifiPowered() }
 

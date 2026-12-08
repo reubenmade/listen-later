@@ -56,7 +56,10 @@ func wifiEnd(gen uint64) {
 
 // wifiRaise brings the radio up for a use that needs it now (a sync, a
 // lookup), blocking. Nothing happens if it is up or already being raised.
+// It returns once the network is usable (an address, a route, a name
+// server: NetReady), not merely joined, or after a bounded wait.
 func wifiRaise() {
+	defer waitNetReady(netReadyWait)
 	if WifiUp() {
 		return
 	}
@@ -71,6 +74,11 @@ func wifiRaise() {
 		time.Sleep(500 * time.Millisecond)
 	}
 }
+
+// netReadyWait bounds the wait for a lease after the radio joins. A lease
+// usually takes 1-3 s; the woken-by-the-clock syncs that failed were trying
+// about 3 s after joining.
+const netReadyWait = 15 * time.Second
 
 func LoadWifiPolicy(dataDir string) {
 	wifiKeepPath = filepath.Join(dataDir, "wifi-keep.json")

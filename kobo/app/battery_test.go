@@ -130,3 +130,34 @@ func TestBatteryOldRowsAndCharging(t *testing.T) {
 		t.Errorf("the line should break across the gap")
 	}
 }
+
+// The gauge does not count in sleep: at a wake it still reads what it read
+// at the suspend, and the night's drop arrives a few seconds later. These are
+// the ledger's own rows around the 06:10 alarm wake of 7 Dec 2026, which the
+// page booked as a 68 mAh sync ("37% waking to sync"). The sync took 5 s.
+func TestBatteryStaleGaugeAtWake(t *testing.T) {
+	csv := `1796558404,suspend,listenlater,fe7f5f5,94,1789000,-15548,4314000,250,Discharging,0,1,1,1,2.12,after alarm,reading
+1796576999,alarm-wake,listenlater,fe7f5f5,94,1789000,-96668,4304000,250,Discharging,0,0,0,0,0.00,,reading
+1796577002,wifi-on,listenlater,fe7f5f5,91,1721000,-15210,4276000,220,Discharging,0,1,0,0,0.00,,reading
+1796577004,suspend,listenlater,fe7f5f5,91,1721000,-15210,4276000,220,Discharging,0,1,1,1,2.12,after alarm,reading
+1796577007,wifi-off,listenlater,fe7f5f5,91,1720000,-44616,4269000,220,Discharging,0,0,0,0,0.00,,reading
+1796612399,wake,listenlater,fe7f5f5,85,1617000,-15210,4205000,240,Discharging,40,0,1,0,2.12,slept=75256,reading
+1796612410,wifi-on,listenlater,fe7f5f5,84,1591000,-155142,4183000,280,Discharging,40,1,1,1,2.12,,reading
+1796612470,tick,listenlater,fe7f5f5,84,1588000,-155142,4183000,280,Discharging,40,1,0,0,0.00,,reading
+`
+	rows := parseBattLedger([]byte(csv))
+	rep := analyseBattery(rows, rows[0].T, rows[len(rows)-1].T)
+	got := map[string]float64{}
+	for _, it := range rep.Items {
+		got[it.Key] = it.MAh
+	}
+	if got["sync"] > 1 {
+		t.Errorf("a 5-second sync booked %.1f mAh: the night's drop is landing on it (%+v)", got["sync"], rep.Items)
+	}
+	if rep.SleepMA < 10 || rep.SleepMA > 16 {
+		t.Errorf("sleep should carry the night's drop, ~13 mA; got %.1f", rep.SleepMA)
+	}
+	if rep.Syncs != 1 {
+		t.Errorf("syncs = %d, want 1", rep.Syncs)
+	}
+}

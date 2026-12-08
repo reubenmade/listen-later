@@ -3,9 +3,11 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -371,6 +373,14 @@ func SyncNow(dataDir string) (SyncResult, error) {
 	return res, nil
 }
 
+// netFailure: the request never reached the server (no name, no route, no
+// connection), as against the server answering with an error.
+func netFailure(err error) bool {
+	var dns *net.DNSError
+	var op *net.OpError
+	return errors.As(err, &dns) || errors.As(err, &op)
+}
+
 // replaceIfChanged writes data to path unless that is what it already holds.
 // libKeep are the files in the library folder that are not documents, which
 // the prune at the end of a sync must leave alone. A new one goes here, or it
@@ -411,6 +421,14 @@ func (a *App) StartSync(announce bool) {
 		// The policy drops it again a little after we finish.
 		wifiRaise()
 		res, err := SyncNow(dir)
+		if err != nil && netFailure(err) && WifiUp() {
+			// Joined, but the name or the server could not be reached yet:
+			// once more, after Go's resolv.conf cache (5 s) has run out.
+			log.Printf("sync: %v — trying again in 6s", err)
+			time.Sleep(6 * time.Second)
+			waitNetReady(netReadyWait)
+			res, err = SyncNow(dir)
+		}
 		if err == nil && res.ContextPending > 0 {
 			answerContext(a) // Claude, working on a brief, asked this reader for something
 		}

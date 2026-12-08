@@ -79,7 +79,50 @@ func parseBattLedger(data []byte) []battRow {
 		rows = append(rows, r)
 	}
 	sort.SliceStable(rows, func(i, j int) bool { return rows[i].T < rows[j].T })
+	unstaleWakes(rows)
 	return rows
+}
+
+// unstaleWakes: the fuel gauge does not count while the device is asleep.
+// The counter read at a wake still says what it said at the suspend, and the
+// whole night's drop lands on the first read a few seconds later. On 7 Dec
+// 2026 the 01:00 alarm wake read 1867 mAh, as at the suspend; four seconds
+// later, back to sleep, 1789. Booked as it came, a 5-second sync "cost"
+// 78 mAh and sleep cost nothing (the 0 mA sleep segments, the "37% waking to
+// sync"). So within a minute of a wake, before any other suspend, rows that
+// read above a later one are taken to be stale: the later reading, plus
+// what that awake stretch would have used (the usual awake draw with the
+// radio on), stands in for them, and the drop is booked to the sleep before.
+func unstaleWakes(rows []battRow) {
+	for i := range rows {
+		if (rows[i].Event != "wake" && rows[i].Event != "alarm-wake") || rows[i].Charge <= 0 {
+			continue
+		}
+		j := i
+		for k := i + 1; k < len(rows) && rows[k].T-rows[i].T <= 60; k++ {
+			if rows[k].Charge > 0 && rows[k].Charge < rows[j].Charge {
+				j = k
+			}
+			if rows[k].Event == "suspend" || rows[k].Event == "exit" || rows[k].Event == "start" {
+				break
+			}
+		}
+		if j == i {
+			continue
+		}
+		for k := i; k < j; k++ {
+			if rows[k].Charge <= 0 {
+				continue
+			}
+			est := rows[j].Charge + float64(rows[j].T-rows[k].T)/3600*(battUsualAwake+battPriorWifi)*1000
+			if rows[k].Charge > est {
+				rows[k].Charge = est
+				if rows[k].SOC > rows[j].SOC {
+					rows[k].SOC = rows[j].SOC
+				}
+			}
+		}
+	}
 }
 
 // ------------------------------------------------------------- analysis

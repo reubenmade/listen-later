@@ -202,6 +202,19 @@ commit or push yourself.
   stored text is untouched, so offsets and anchors do not move. A new missing
   character goes in `glyphFallbacks`.
 
+### Kobo sync fails: "lookup ... on [::1]:53: cannot assign requested address"
+- **Cause**: the radio reports "up" when it associates, ~3 s after power-on;
+  dhcpcd writes the address, route and `/etc/resolv.conf` a moment later. Go
+  found no name server, fell back to localhost, and cached that for 5 s. Every
+  01:00/06:10 alarm sync from 6 to 8 Dec 2026 failed this way and went back
+  to sleep.
+- **Fix** (`kobo/app`): `wifiRaise` waits for `NetReady()` (route + name
+  server, bounded, nudging dhcpcd at 5 s); a sync that never reached the
+  server is tried once more 6 s later.
+- **Battery page**: the gauge does not count in sleep, so the first read after
+  a wake carries the whole night's drop. `unstaleWakes` books it to sleep, not
+  to the 5-second sync it used to inflate ("37% waking to sync").
+
 ### Substack "Thanks for reading X! Subscribe…" / "Share" in articles
 - `newsletter_cta.strip_ctas()` removes them when an article is saved
   (`Database.add_article`, `pkm.ingest.extract_page`), never from a stored
