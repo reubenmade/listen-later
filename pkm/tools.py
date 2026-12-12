@@ -175,8 +175,9 @@ TOOLS = [
     Tool('document_get', 'read', 'Everything known about one document: metadata, table of contents (block numbers '
          'of headings), catalogue summary and topics, engagement (progress, finished, opens, active reading '
          'seconds, the owner\'s annotations, and where they are: current_block of total_blocks, the chapter '
-         'they are in and next_chapter, as toc entries -- use next_chapter.block for a card that starts the '
-         'next chapter), who added it and why, its expiry, its collections, and `reflection`: what the owner left on '
+         'they are in (chapter_started false when they are only at its heading) and next_chapter, the next one '
+         'to start, as toc entries; part dividers are skipped -- use next_chapter.block for a card that starts '
+         'the next chapter), who added it and why, its expiry, its collections, and `reflection`: what the owner left on '
          'finishing it (a rating from "not for me" to "one to keep", their answer to a question about the '
          'piece, the threads and the note on what it connects to), or null.',
          _obj({'id': DOC_ID}, ['id']), lambda p, a: documents.get(p, a['id']), read_only=True, title='Get a document'),

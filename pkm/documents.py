@@ -201,6 +201,21 @@ def engaged(cur, article_id):
     return None
 
 
+DIVIDER_BLOCKS = 3   # a heading followed this soon by another is a divider ("PART II")
+
+
+def readable_chapters(toc, total=None):
+    """The toc without dividers: an entry the next heading follows within
+    DIVIDER_BLOCKS blocks (a part title over its first chapter's title)."""
+    out = []
+    for i, t in enumerate(toc):
+        nxt = toc[i + 1]['block'] if i + 1 < len(toc) else total
+        if nxt is not None and nxt - t['block'] <= DIVIDER_BLOCKS:
+            continue
+        out.append(t)
+    return out
+
+
 def get(principal, article_id):
     principal.need('read')
     with store.read() as cur:
@@ -228,10 +243,19 @@ def get(principal, article_id):
         cb = max(0, min(int(cb), total - 1))
     facts['current_block'] = cb
     facts['total_blocks'] = total
-    here = [t for t in toc if cb is not None and t['block'] <= cb]
-    ahead = [t for t in toc if t['block'] > (cb if cb is not None else -1)]
-    facts['chapter'] = here[-1] if here else None
-    facts['next_chapter'] = ahead[0] if ahead else None
+    chapters = readable_chapters(toc, total)
+    here = [t for t in chapters if cb is not None and t['block'] <= cb]
+    ch = here[-1] if here else None
+    # the device keeps the block at the top of the page: sitting on a
+    # chapter's heading means it has not been started, so it is the next one
+    started = bool(ch) and cb > ch['block']
+    facts['chapter'] = ch
+    facts['chapter_started'] = started
+    if ch and not started:
+        facts['next_chapter'] = ch
+    else:
+        ahead = [t for t in chapters if t['block'] > (cb if cb is not None else -1)]
+        facts['next_chapter'] = ahead[0] if ahead else None
     return {
         # what the owner left on finishing it: rating, an answer, what it connects to
         'reflection': reflection,

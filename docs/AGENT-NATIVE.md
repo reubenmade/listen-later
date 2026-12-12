@@ -147,8 +147,11 @@ added_note, meta, expires_at, kept_at, expired_at, collections:[id],
 annotations}`.
 
 `current_block` is the owner's place from the device (null before they open
-it); `chapter` is the toc entry they are in and `next_chapter` the one after,
-so a "start the next chapter" card can use `next_chapter.block`. Highlights
+it); `chapter` is the toc entry they are in and `next_chapter` the next one
+to start, so a "start the next chapter" card can use `next_chapter.block`.
+Sitting on a chapter's heading block counts as not started
+(`chapter_started: false`, and `next_chapter` is that chapter). Dividers, a
+heading followed by another within 3 blocks ("PART II"), are skipped. Highlights
 from `annotations_list` carry `block` (and `last_block` when they run on),
 worked out from their word indices.
 
