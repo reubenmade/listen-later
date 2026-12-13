@@ -178,7 +178,9 @@ modified and stays one tap away.
 ```
 
 Ways back to stock, mildest first: exit in the app → Nickel; hold a page
-button during boot; `dev os default nickel`; two failed boots; a firmware
+button during boot (**press power, let go, then hold the page button**: a page
+button held *while* power is held from off is the Libra Colour's factory-reset
+combo); `dev os default nickel`; two failed boots; a firmware
 update (rewrites rcS); factory reset (recovery partition, untouched).
 
 ## Sync with listen-later (the backend)

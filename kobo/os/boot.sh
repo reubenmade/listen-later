@@ -7,7 +7,9 @@
 # Guards, in order:
 #   1. default != app            -> Nickel
 #   2. app binary missing        -> Nickel
-#   3. a page button is held     -> Nickel (the manual escape hatch)
+#   3. a page button is held     -> Nickel (the manual escape hatch). Tap
+#      power, LET GO, then hold the page button: page button + power held
+#      together from off is the Libra Colour's factory-reset combo.
 #   4. 2 boots in a row where the app didn't survive 60s -> Nickel, and it
 #      stays Nickel until an app session runs healthily again
 #   5. trial mode (`dev os trial`): boot the app, but revert the default to

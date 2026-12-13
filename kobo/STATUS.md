@@ -177,6 +177,21 @@ device and agent tokens.
   app turns deep sleep off by itself and says why in that sheet. To check:
   the log's "going deep" line, Wi-Fi after the 01:00 sync, and the Battery
   page's Asleep mA after a night.
+- **Factory resets, 2026-12 (twice): an empty battery, no clean shutdown.**
+  Once after a forced power-off (long power press), once after days asleep in
+  a bag. Both came back on the 4.39 recovery firmware with the onboard
+  partition formatted (all logs gone). The app had no low-battery handling:
+  Nickel powers the Kobo off when the battery runs low, the app only ever
+  slept, so it ran the cell flat and browned out. The Libra Colour's manual
+  factory reset is a page button held while powering on from off (Kobo help
+  article 18259230340887), easy for a bag to press on a dead Kobo being
+  power-cycled by its PMIC. Fix (`kit/lowbatt_linux.go`): off the charger at
+  ≤3 % (with the voltage agreeing) or under 3.50 V, the app paints "Battery
+  empty" and runs `poweroff`; asleep it wakes at least every 6 h (1 h under
+  15 %) to check. Untested on the device: the thresholds against the gauge
+  near empty, and the RTC check wake. Restore after a reset: stage a
+  KoboRoot.tgz with NickelMenu + nm-heal + kobod's boot hook, eject, join
+  Wi-Fi, then `dev run listenlater` and `dev os install`.
 - **Wake from sleep** repaints before reviving Wi-Fi (now in a goroutine).
 - **Light sleep** (`cfg.LightSleepSec`, 4 s under reubenOS; `light_sleep_sec
   = 0` in config.cfg turns it off): after 4 s without input on any screen

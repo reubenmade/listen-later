@@ -251,6 +251,18 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 		os.Exit(0)
 	}
 
+	// An empty battery, off the charger: power off cleanly (lowbatt_linux.go).
+	checkEmpty := func() {
+		if empty, why := batteryEmpty(); empty {
+			powerOffEmpty(fb, why, func() {
+				if logFile != nil {
+					logFile.Sync()
+				}
+			})
+		}
+	}
+	checkEmpty() // booted on a battery too weak to run: off again before the brownout
+
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
 	go func() {
@@ -379,8 +391,12 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 			if isCharging() {
 				w, unplugged = pretendSleep(beat, keys, touches, coverKnown, coverClosed, byCover, alarm, 0)
 			} else {
+				checkEmpty()
 				radioSettle(h, beat)
 				mode, wake := cfg.StateExtended, alarm
+				// Never sleep longer than a battery check: a Kobo left asleep
+				// must still notice its battery running out (lowbatt_linux.go).
+				battAt := wallNow().Add(battCheckIn())
 				var deepAt time.Time
 				if after := DeepSleepAfter.Load(); after > 0 && mode == "0" {
 					if deep {
@@ -395,6 +411,9 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 						}
 					}
 				}
+				if wake.IsZero() || battAt.Before(wake) {
+					wake = battAt
+				}
 				w = suspendRitual(cfg, mode, beat, abort, wake)
 				if mode == "1" && w.slept {
 					LastDeepWake.Store(wallNow().Unix())
@@ -404,6 +423,12 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 					// page button: down again, deep, behind the same screen.
 					deep = true
 					log.Printf("suspend: asleep %s — going deep (state-extended 1)", wallNow().Sub(sleptAt).Round(time.Minute))
+					continue
+				}
+				if w.byAlarm && wake.Equal(battAt) && !wake.Equal(alarm) && !abort() {
+					// Only the battery check: look, and back down as we were.
+					checkEmpty()
+					battery.Event("battery-check", "")
 					continue
 				}
 				if w.refused && !w.byAlarm && byCover && coverKnown() && coverClosed() && !abort() {
@@ -507,6 +532,7 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 	lastInput := wallNow()                             // for auto-sleep; wall clock, the monotonic one pauses in suspend
 	lastActive := time.Now()                           // any input at all, hover included: sets the loop's pace
 	lightNotBefore := time.Now().Add(20 * time.Second) // no dozing straight after launch
+	nextBattCheck := wallNow().Add(time.Minute)
 
 	onTouch := func(t Touch, ok bool) {
 		if !ok {
@@ -551,6 +577,10 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 
 	for {
 		beat()
+		if wallNow().After(nextBattCheck) {
+			nextBattCheck = wallNow().Add(time.Minute)
+			checkEmpty()
+		}
 		if why := rt.exitReq.Swap(nil); why != nil {
 			exitClean(*why)
 		}
