@@ -27,3 +27,30 @@ def test_device_highlights_carry_their_block(client):
     out = _call(client, tok, 'annotations_list', {'article_id': BOOK, 'author': 'user', 'context': 'none'})
     hl = [a for a in out['annotations'] if a['id'] == 'hl-2']   # the device's: words 0..1, no paragraph
     assert hl and hl[0]['block'] == 0
+
+
+def test_next_chapter_skips_dividers_and_counts_an_unstarted_chapter():
+    from pkm.documents import readable_chapters
+    toc = [{'block': 365, 'title': 'THINK DIFFERENTLY'}, {'block': 386, 'title': 'FINDING THE OPPORTUNITY'},
+           {'block': 434, 'title': 'PREPARE TO ACT'}, {'block': 446, 'title': 'PART II'},
+           {'block': 449, 'title': 'THE DISCIPLINE OF ACTION'}, {'block': 490, 'title': 'GET MOVING'}]
+    assert [t['title'] for t in readable_chapters(toc, 600)] == [
+        'THINK DIFFERENTLY', 'FINDING THE OPPORTUNITY', 'PREPARE TO ACT', 'THE DISCIPLINE OF ACTION', 'GET MOVING']
+
+
+def test_next_chapter_from_the_place(client):
+    from pkm import store
+    tok, _ = make_agent('Next chapter', ['read'])
+    toc = _call(client, tok, 'document_get', {'id': BOOK})['toc']
+    assert len(toc) >= 2, toc
+    first = toc[1]['block']
+    with store.tx() as cur:
+        cur.execute('UPDATE kobo_progress SET block = ? WHERE article_id = ?', (first, BOOK))
+    e = _call(client, tok, 'document_get', {'id': BOOK})['engagement']
+    assert e['chapter_started'] is False and e['next_chapter']['block'] == first
+    with store.tx() as cur:
+        cur.execute('UPDATE kobo_progress SET block = ? WHERE article_id = ?', (first + 1, BOOK))
+    e = _call(client, tok, 'document_get', {'id': BOOK})['engagement']
+    assert e['chapter_started'] is True and (e['next_chapter'] is None or e['next_chapter']['block'] > first + 1)
+    with store.tx() as cur:
+        cur.execute('UPDATE kobo_progress SET block = 5 WHERE article_id = ?', (BOOK,))
