@@ -163,6 +163,7 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 		}()
 	}
 	log.Printf("---- kit app start (%s) ----", base)
+	setLocalZone(cfg)
 
 	defer func() {
 		if r := recover(); r != nil {
