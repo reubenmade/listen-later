@@ -437,10 +437,20 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 					battery.Event("battery-check", "")
 					continue
 				}
-				if w.refused && !w.byAlarm && byCover && coverKnown() && coverClosed() && !abort() {
-					// The cover is still shut: nobody wants the app awake.
+				if w.refused && !w.byAlarm && !abort() && (!byCover || !coverKnown() || coverClosed()) {
+					// The kernel will not suspend (a cable in, a wake lock) and
+					// nobody is using the device: hold the sleep screen with
+					// the light out instead of waking the app, which then sat
+					// awake all night, flat-lining the battery and missing
+					// the 01:00 and 06:10 syncs. The alarm still falls due
+					// here (pretendSleep returns byAlarm) and the suspend is
+					// asked for again later.
+					retry := 5 * time.Minute
+					if byCover {
+						retry = time.Minute // the cover is still shut: nobody wants the app awake
+					}
 					var hw woke
-					hw, unplugged = pretendSleep(beat, keys, touches, coverKnown, coverClosed, byCover, alarm, time.Minute)
+					hw, unplugged = pretendSleep(beat, keys, touches, coverKnown, coverClosed, byCover, alarm, retry)
 					w.byAlarm, w.slept = hw.byAlarm, hw.slept // the light: as the ritual found it
 				}
 			}
