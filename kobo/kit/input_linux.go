@@ -621,6 +621,12 @@ func AccelSettling() bool {
 	return t != 0 && time.Now().UnixNano() < t
 }
 
+var accelResend atomic.Bool
+
+// AccelResend makes the watcher report the pose the device is in again, even
+// if it last reported the same one (after a wake).
+func AccelResend() { accelResend.Store(true) }
+
 // WatchAccel grabs the accelerometer (so nobody else reacts to it) and
 // reports which way up the device is being held: it sends the quarter-turn
 // for the new pose on out once the pose has been steady for a moment. Lying
@@ -685,6 +691,10 @@ func WatchAccel(nameFragment string, turnFor [4]int, out chan<- int) (func(), er
 						}
 					}
 				case <-timer.C:
+				}
+				if accelResend.Swap(false) {
+					cand, sent = -1, -1
+					fastUntil = time.Now().Add(accelFastFor)
 				}
 				next := accelSlow
 				data, err := os.ReadFile(xyz)

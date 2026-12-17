@@ -380,6 +380,11 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 		t0 := time.Now().Unix() // wall clock: the monotonic one pauses in suspend
 		aw, _ := h.(AlarmWaker)
 		var first *woke // how things stood when the user put it to sleep
+		// The light as the user left it. A later ritual (going deep, a
+		// battery check, a cover that is still shut) finds it already out
+		// and would book "0": the wake then showed it for a moment and put
+		// it out again.
+		light0, hadLight0 := FrontlightPercent()
 		respun := 0
 		sleptAt, deep := wallNow(), false // DeepSleepAfter (power_linux.go)
 		for {
@@ -438,6 +443,9 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 					hw, unplugged = pretendSleep(beat, keys, touches, coverKnown, coverClosed, byCover, alarm, time.Minute)
 					w.byAlarm, w.slept = hw.byAlarm, hw.slept // the light: as the ritual found it
 				}
+			}
+			if hadLight0 {
+				w.light, w.hadLight = light0, true
 			}
 			if first == nil {
 				first = &w
@@ -526,6 +534,13 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 			go wifiUp()
 		}
 		drainInput()
+		// Whatever pose was seen on the way down is stale, and the sensor
+		// may believe it already reported the one the device is in now:
+		// forget both and report the pose afresh.
+		for len(orient) > 0 {
+			<-orient
+		}
+		AccelResend()
 	}
 
 	corner := 0
