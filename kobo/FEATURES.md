@@ -237,7 +237,8 @@ length  ›  Under 10 min"). Lists scroll, so there is no "page / pages".
 **Behaviour.** A 56-pixel status bar at the top of every screen (hidden in a
 document, READ-04) shows the day and time at the left ("Tue 1 Dec  17:15"),
 and at the right the Bluetooth and Wi-Fi icons (struck through when off), the
-battery percentage ("+" in front while charging) and a battery icon; while
+battery percentage ("+" in front while on the charger, including a
+battery the charger has paused: "Full" or "Not charging") and a battery icon; while
 Wi-Fi is kept on, the words "wifi kept on". A tap on the bar (or up to 30
 pixels below it) opens the **control centre**, from the pages opened from it
 too (the Battery page, the scratchpad, Claude), where the tap must come down
@@ -245,7 +246,8 @@ on the bar itself and a note is saved on the way: tiles "Rotate", "Auto", "Wi-Fi
 "Bluetooth", "Sleep", "Note" (the scratchpad, DEV-10), "Claude" (briefing
 Claude Code, DEV-13), "Kobo" (switch to the stock Kobo software); sliders
 "Brightness" and "Warmth"; battery detail (a battery icon, the percentage
-and a "›"; a tap anywhere on that row opens the Battery page, DEV-15), with a
+and a "›", then "charging", "plugged in, full", "plugged in, not charging"
+or "on battery"; a tap anywhere on that row opens the Battery page, DEV-15), with a
 line for the pen (when the
 screen last sensed it, "charge not readable", and the raw undecoded pen
 signals — the pen's low-battery warning is not decoded, so the line never

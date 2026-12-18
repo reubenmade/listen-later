@@ -25,8 +25,9 @@ type SysInfo struct {
 	SSID, IP  string
 	RSSI      int // dBm, 0 = unknown
 	BattPct   int
-	Charging  bool
-	CurrentMA int // + charging, - discharging
+	Charging  bool   // on the charger (taking charge or not)
+	Paused    string // on the charger but not taking charge: "full", "not charging"
+	CurrentMA int    // + charging, - discharging
 	ChargeMAh int
 	TempC     float64
 	FreeGB    float64
@@ -204,6 +205,9 @@ func (cc *ControlCenter) Render(a *App) {
 	state := "on battery"
 	if in.Charging {
 		state = "charging"
+		if in.Paused != "" {
+			state = "plugged in, " + in.Paused
+		}
 	}
 	line1 := state
 	if in.CurrentMA != 0 {

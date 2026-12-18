@@ -37,7 +37,7 @@ func BatteryStatus() (int, bool) {
 		if v, ok := readSysfsInt(p); ok {
 			charging := false
 			if s, err := os.ReadFile(filepath.Join(filepath.Dir(p), "status")); err == nil {
-				charging = strings.Contains(string(s), "Charging")
+				charging = kit.OnPower(strings.TrimSpace(string(s))) // on the charger, as the kit counts it
 			}
 			return v, charging
 		}
@@ -57,6 +57,27 @@ func SetFrontlight(pct int) {
 			return
 		}
 	}
+}
+
+// chargePaused: on the charger but not taking charge ("full", "not
+// charging"), or "" when some supply says Charging.
+func chargePaused() string {
+	paused := ""
+	sts, _ := filepath.Glob("/sys/class/power_supply/*/status")
+	for _, p := range sts {
+		b, _ := os.ReadFile(p)
+		switch strings.TrimSpace(string(b)) {
+		case "Charging":
+			return ""
+		case "Not charging":
+			paused = "not charging"
+		case "Full":
+			if paused == "" {
+				paused = "full"
+			}
+		}
+	}
+	return paused
 }
 
 // usbOnline reports whether any USB/AC supply is online.
@@ -521,6 +542,9 @@ func wpaQuick(cmd string) string {
 func ReadSysInfo() SysInfo {
 	in := SysInfo{WifiOn: WifiUp(), Build: kit.Build}
 	in.BattPct, in.Charging = BatteryStatus()
+	if in.Charging {
+		in.Paused = chargePaused()
+	}
 	if m, _ := filepath.Glob("/sys/class/power_supply/*/charge_now"); len(m) > 0 {
 		d := filepath.Dir(m[0])
 		if v, ok := readSysfsInt(m[0]); ok {

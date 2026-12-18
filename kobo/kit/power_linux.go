@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"sync/atomic"
+	"syscall"
 	"time"
 )
 
@@ -428,16 +428,17 @@ func computerAttached() bool {
 }
 
 // isCharging reads the battery's charging status — the reliable "plugged in"
-// signal (KOReader guards MTK suspend on exactly this). Exact match:
-// "Discharging" CONTAINS "Charging", and "Full" only happens on power.
+// signal (KOReader guards MTK suspend on exactly this). It means "on the
+// charger", not "taking charge": "Full" and "Not charging" (power present,
+// the battery paused: warm, cold, or topped up) only happen on power too.
+// Missing "Not charging" made a plugged-in Kobo look unplugged: no "+" on
+// the battery, and suspends into a cable the kernel refuses (EPERM) or hangs
+// on. Exact match: "Discharging" CONTAINS "Charging".
 func isCharging() bool {
 	sts, _ := filepath.Glob("/sys/class/power_supply/*/status")
 	for _, p := range sts {
-		if b, err := os.ReadFile(p); err == nil {
-			s := strings.TrimSpace(string(b))
-			if s == "Charging" || s == "Full" {
-				return true
-			}
+		if b, err := os.ReadFile(p); err == nil && OnPower(strings.TrimSpace(string(b))) {
+			return true
 		}
 	}
 	return false

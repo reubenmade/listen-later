@@ -58,7 +58,10 @@ type battRow struct {
 	Activity  string
 }
 
-func (r battRow) charging() bool { return r.Status == "Charging" || r.Status == "Full" }
+// charging: on the charger (kit.OnPower: "Not charging" is plugged in too).
+func (r battRow) charging() bool {
+	return r.Status == "Charging" || r.Status == "Full" || r.Status == "Not charging"
+}
 
 // parseBattLedger reads the ledger CSV; rows it cannot read are skipped.
 func parseBattLedger(data []byte) []battRow {
