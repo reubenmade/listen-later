@@ -103,6 +103,14 @@ type LightSleeper interface {
 	CanLightSleep() bool
 }
 
+// Waker is an optional Handler extension: Woke is called once a person's
+// wake is complete (screen repainted, queued input discarded), with the page
+// buttons the kernel reports held at that moment. Key events after it are the
+// first the app sees of the new waking.
+type Waker interface {
+	Woke(held []int)
+}
+
 // AwakeHolder is an optional Handler extension: HoldAwake puts off the
 // auto-sleep (Config.AutoSleepMin) while the screen shows something that
 // changes with nobody touching it — a clock kept beside a paper book. The
@@ -226,6 +234,9 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 	// The reading is trusted only once it has been seen both ways.
 	coverKnown := func() bool { return false }
 	coverClosed := func() bool { return false }
+	// pagesDown: the page buttons the kernel says are down right now (it is
+	// asked, not remembered: the press that woke us may have been drained).
+	pagesDown := func() (down []int) { return nil }
 	if gk, err := OpenKeysByName("gpio", true); err == nil {
 		defer gk.Close()
 		go gk.Run(keys)
@@ -239,6 +250,14 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 			return last && sawOpen && sawClosed
 		}
 		coverKnown = func() bool { coverClosed(); return sawOpen && sawClosed }
+		pagesDown = func() (down []int) {
+			for _, c := range []int{193, 194, 104, 109} {
+				if gk.Down(c) {
+					down = append(down, c)
+				}
+			}
+			return down
+		}
 	}
 
 	exitClean := func(why string) {
@@ -551,6 +570,9 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 			go wifiUp()
 		}
 		drainInput()
+		if w, ok := h.(Waker); ok {
+			w.Woke(pagesDown()) // after the drain: what is held now is what the person is still holding
+		}
 		// Whatever pose was seen on the way down is stale, and the sensor
 		// may believe it already reported the one the device is in now:
 		// forget both and report the pose afresh.

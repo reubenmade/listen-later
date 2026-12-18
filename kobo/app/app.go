@@ -142,6 +142,8 @@ type App struct {
 	OnInstant  func(id string)
 	held       map[int]time.Time
 	chording   bool
+	wakeAt     time.Time    // a person's wake finished then (chord.go: the wake window)
+	wakeSeeded map[int]bool // page buttons the kernel said were down at that wake
 	onSynced   func(res SyncResult, err error)
 }
 

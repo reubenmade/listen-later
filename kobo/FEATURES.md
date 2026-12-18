@@ -1238,7 +1238,17 @@ instants…". When the sync finishes: one instant that was not here before
 opens at once; several open the instants page; none shows "Nothing new"; a
 failure shows "Couldn't fetch — …"; with a sheet open it only says how many
 are waiting. The first press does nothing when it is let go (no page turn, no
-long-press "up"), and both releases are swallowed.
+long-press "up"), and both releases are swallowed. Awake, nothing about the
+buttons changed (single press, long-press ascend and this chord are as
+hardware-proven on 2026-12-19).
+
+*The chord from sleep.* One page button wakes the device and the wake
+swallows its press, so the awake chord cannot be made. For **4 seconds after
+a wake** only (`wakeWindow`, `app/chord.go`): hold the page button that woke
+the device and tap the other, and it is the same chord, with the same fetch.
+(Either may be let go first; the 550 ms limit of the awake chord does not
+apply inside the window.) Waking with power, the cover, or one tap of a page
+button is unchanged, as is every press after the 4 seconds.
 
 *A note back.* Anything the owner writes on an instant (a highlight's note,
 typed or in pen, or writing in the margin) is for the agent that sent it. The
@@ -1271,10 +1281,9 @@ every client.
 **Web today.** *Missing.* The server side is complete (nothing of an instant
 shows in the web reader's lists); the web has no instants page yet.
 
-**Hardware.** Not yet exercised on the device: the chord (and above all a
-chord from sleep, whether both presses reach the app), the ribbon's size and
-position on the real screen, and the e-ink look of the swallowtail and the
-page. The build was written without a Go toolchain run; see STATUS.md.
+**Hardware.** Verified 2026-12-19: instants, and the awake both-buttons chord.
+A chord from sleep failed (one button wakes, the wake swallows its press); the
+4-second wake window above is the fix and is not yet exercised on the device.
 
 ---
 

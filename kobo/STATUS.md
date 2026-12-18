@@ -466,14 +466,21 @@ device and agent tokens.
 ## 3. Unfinished / untested
 
 ### Never exercised on the device
-- **Instants** (INST-01, 2026-12-19): the ribbon on the right edge, the
-  instants page, "Need this again?" and the both-buttons chord. **The Go was
-  written without a toolchain run** (no `go build`, `vet` or `go test` was
-  possible in the session that wrote it), so first `cd app && go vet -tags sim
-  . && go test -tags sim .` and look at the `instants-*` and `instant-prompt`
-  simulator snapshots. On the device: whether both page-button presses reach
-  the app together, and from sleep (`app/chord.go` says so); the ribbon's size
-  and place; how the swallowtail renders on e-ink.
+- **Instants** (INST-01, 2026-12-19): hardware verdict 2026-12-19: instants
+  work and the awake both-buttons chord works (awake button behaviour is
+  frozen: do not change it). **Chord from sleep** failed: one button wakes and
+  the wake swallows its press. Fix, unverified on the device: a 4-second wake
+  window (`app/chord.go`, `kit.Waker`): the kernel's held-button state at wake
+  seeds the chord, and an orphan release (its press drained) completes it.
+  Check on the device: wake by holding one page button, tap the other within
+  4 s → "Fetching instants…". `dev log` shows `keys: woke, page buttons down
+  per kernel: [...]` and `keys: wake+NNNms code=… press=…`: the first line
+  says whether the kernel still reports the waking button (rule 1) or not
+  (rule 2 then does the work); if neither fires, those lines are the real
+  wake key-event facts, and the next step is in `kit/app_linux.go`
+  (`drainInput` after wake). The device was unreachable when this was written
+  and the ARM build was not run in that session (`GOARCH=arm go vet`). Still
+  to see on the device: the ribbon's size and place; the swallowtail on e-ink.
 - **Eraser, margin push, anchored ink, chapter page breaks**: simulator only.
   The eraser relies on the kit reporting `Touch.Eraser` for the pen's tail
   (key 331), which the field notes say works but this app had never used.
