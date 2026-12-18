@@ -215,6 +215,17 @@ commit or push yourself.
   a wake carries the whole night's drop. `unstaleWakes` books it to sleep, not
   to the 5-second sync it used to inflate ("37% waking to sync").
 
+### Kobo plugged in but "Discharging": no "+", no charge light
+- **Cause**: the kernel's bd71827 power driver stalls (seen 19 Dec 2026, six
+  days up). Every battery reading repeats to the microvolt, `bd71827_ac`
+  reads ~5 V with `online=0`, the battery stays "Discharging", the LED (a
+  kernel trigger on the same driver) stays dark, and suspend is refused
+  ("charge detect work is pending", EPERM). Only a reboot clears it.
+- **Fix** (`kobo/kit/stall_linux.go`): readings unchanged for 20 minutes of
+  awake time mean a stall; the next sleep reboots the Kobo instead (at most
+  once in 6 hours, `stall-reboot` in the battery ledger). Separately, a
+  charger that has paused ("Not charging") counts as plugged in (`kit.OnPower`).
+
 ### Substack "Thanks for reading X! Subscribe…" / "Share" in articles
 - `newsletter_cta.strip_ctas()` removes them when an article is saved
   (`Database.add_article`, `pkm.ingest.extract_page`), never from a stored

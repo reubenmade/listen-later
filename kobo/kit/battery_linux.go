@@ -83,6 +83,7 @@ func startBatteryLog(app string) {
 	go func() {
 		for range time.Tick(time.Minute) {
 			battery.Event("tick", "")
+			stallTick() // a stalled power driver (stall_linux.go)
 		}
 	}()
 	// The radio's power, watched: a sync is often over inside the minute

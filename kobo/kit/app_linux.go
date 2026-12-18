@@ -397,6 +397,13 @@ func Run(cfg Config, base string, mk func(rt *Runtime) Handler) {
 			if isCharging() {
 				w, unplugged = pretendSleep(beat, keys, touches, coverKnown, coverClosed, byCover, alarm, 0)
 			} else {
+				// A stalled power driver (no charger seen, no suspend
+				// allowed) clears only with a reboot: do it now, asleep.
+				rebootIfStalled(func() {
+					if logFile != nil {
+						logFile.Sync()
+					}
+				})
 				checkEmpty()
 				radioSettle(h, beat)
 				mode, wake := cfg.StateExtended, alarm
