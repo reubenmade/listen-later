@@ -36,7 +36,10 @@ FALLBACK_MODEL = 'claude-opus-5-5'
 PER_TRIGGER = 6                 # units read per client sync
 COLUMN = 1040                   # the device's text column at its usual margin, in its pixels
 NOTE_LEGACY_W = 1224            # a pre-blocks pen note was drawn across the screen less 40 px
-TEXT_GREY, INK = (120, 120, 120), (10, 30, 150)
+TEXT_GREY, INK = (150, 150, 150), (0, 10, 135)     # print recedes, ink is near-black blue
+MODEL_PX = 1560                 # the longest side the reading model sees; renders are scaled toward it
+MAX_UPSCALE = 3.0               # never blow a tiny crop up further than this
+RETRY_CONFIDENCE = ('low',)     # a reading this unsure (or illegible) gets one second look
 
 TABLE = '''CREATE TABLE IF NOT EXISTS ink_readings (
     key TEXT PRIMARY KEY, article_id TEXT, hash TEXT, data TEXT, model TEXT, error TEXT, created_at TEXT)'''
@@ -81,7 +84,7 @@ Where the page is in the document{heading}:
 The passage between >>> and <<< is the paragraph(s) the ink is on.
 
 What the stored strokes say for certain:
-{facts}
+{facts}{instant}
 
 Read the ink. Transcribe any handwriting exactly; say what each mark is and which printed words it applies to; then \
 say in a sentence or two what the reader means by it, using the source text to make sense of it. Be honest about \
@@ -98,7 +101,7 @@ Where the highlight is in the document{heading}:
 {after}
 </source_text>
 
-The passage between >>> and <<< is what was highlighted.{typed}
+The passage between >>> and <<< is what was highlighted.{typed}{instant}
 
 Transcribe the handwriting exactly, then say in a sentence or two what the reader means by it, using the source text \
 to make sense of it. Be honest about anything you cannot read. Use `marks` only for things that are not writing.'''
@@ -242,9 +245,10 @@ def _font(px):
     return ImageFont.load_default(size=px)
 
 
-def render(unit, blocks):
+def render(unit, blocks, tight=False):
     """PNG of the lines the unit's ink is on, strokes over the text. None when
-    there is nothing that can be placed."""
+    there is nothing that can be placed. `tight`: the ink alone, cropped to its
+    extent, no printed text (the second look at a reading that came back unsure)."""
     from PIL import Image, ImageDraw
     if not unit['readable']:
         return None
@@ -298,17 +302,22 @@ def render(unit, blocks):
     xs = [x for seg in segs for x, _ in seg]
     ys = [yy for seg in segs for _, yy in seg]
     pad = L
-    x0, x1 = min(0, min(xs)) - pad, max(COLUMN, max(xs)) + pad
+    if tight:
+        pad = L // 2
+        x0, x1 = min(xs) - pad, max(xs) + pad
+        y0, y1 = min(ys) - pad, max(ys) + pad
+    else:
+        x0, x1 = min(0, min(xs)) - pad, max(COLUMN, max(xs)) + pad
     # three lines of print either side of the ink, but never less than the ink itself: margin ink on a
     # short document's last block runs past the text, and a crop at the text's edge cut it off
-    y0 = min(max(-pad, min(ys) - 3 * L), min(ys) - pad)
-    y1 = max(min(y + pad, max(ys) + 3 * L), max(ys) + pad)
+        y0 = min(max(-pad, min(ys) - 3 * L), min(ys) - pad)
+        y1 = max(min(y + pad, max(ys) + 3 * L), max(ys) + pad)
     img = Image.new('RGB', (int(x1 - x0), int(y1 - y0)), (255, 255, 255))
     dr = ImageDraw.Draw(img)
-    for x, top, w, f in drawn:
+    for x, top, w, f in ([] if tight else drawn):
         if y0 - L <= top <= y1:
             dr.text((x - x0, top - y0 + L * 0.12), w, font=f, fill=TEXT_GREY)
-    width = max(3, round(L / 14))
+    width = max(4, round(L / 10))
     for seg in segs:
         pts = [(x - x0, yy - y0) for x, yy in seg]
         if len(pts) == 1:
@@ -320,9 +329,11 @@ def render(unit, blocks):
 
 
 def _png(img):
-    if max(img.size) > 1560:                                    # the model sees no more than this anyway
-        k = 1560 / max(img.size)
-        img = img.resize((max(1, round(img.width * k)), max(1, round(img.height * k))))
+    k = MODEL_PX / max(img.size)                                # the model sees no more than this: shrink to it,
+    if k < 1 or k > 1.15:                                       # or grow a small render so its strokes get pixels
+        k = min(k, MAX_UPSCALE)
+        from PIL import Image
+        img = img.resize((max(1, round(img.width * k)), max(1, round(img.height * k))), Image.LANCZOS)
     out = io.BytesIO()
     img.save(out, 'PNG', optimize=True)
     return out.getvalue()
@@ -362,8 +373,9 @@ def pad_blocks(cur):
     return [b for b in (val or {}).get('blocks') or [] if isinstance(b, dict)]
 
 
-def render_note(note):
-    """PNG of the handwriting in a note, its ink blocks one under another."""
+def render_note(note, tight=False):
+    """PNG of the handwriting in a note, its ink blocks one under another.
+    `tight`: cropped to the ink's extent."""
     from PIL import Image, ImageDraw
     inks = note_ink(note)
     if not inks:
@@ -383,7 +395,12 @@ def render_note(note):
                 x, y = pts[0]
                 dr.ellipse((x - 3, y - 3, x + 3, y + 3), fill=INK)
             elif pts:
-                dr.line(pts, fill=INK, width=4, joint='curve')
+                dr.line(pts, fill=INK, width=5, joint='curve')
+    if tight:
+        box = img.convert('L').point(lambda v: 255 if v < 250 else 0).getbbox()
+        if box:
+            m = 16
+            img = img.crop((max(0, box[0] - m), max(0, box[1] - m), min(img.width, box[2] + m), min(img.height, box[3] + m)))
     return _png(img)
 
 
@@ -424,6 +441,7 @@ def _facts(ms):
 
 def _fill(template, title, ctx, **more):
     ctx = ctx or {}
+    more.setdefault('instant', '')
     return template.format(title=title or 'a document', heading=f' (under the heading "{ctx["heading"]}")' if ctx.get('heading') else '',
                            before=ctx.get('before') or '', passage=ctx.get('passage') or '', after=ctx.get('after') or '', **more)
 
@@ -435,14 +453,59 @@ def _save(key, article_id, h, data, model, error):
                     (key, article_id, h, store.dumps(data) if data else None, model, error, store.now()))
 
 
+_RANK = {'high': 2, 'medium': 1, 'low': 0}
+
+
+def _score(d):
+    """How much to trust a reading: legible, then confident, then it found words."""
+    d = d or {}
+    return (bool(d.get('legible')), _RANK.get(d.get('confidence'), 0), bool((d.get('transcript') or '').strip()))
+
+
+def _unsure(d):
+    d = d or {}
+    return not d.get('legible') or d.get('confidence') in RETRY_CONFIDENCE or not (d.get('transcript') or '').strip()
+
+
+def _instant_note(article_id):
+    """Prompt context for handwriting on an instant: it is a note back to the sender, so it may be a request
+    or question, which makes an ambiguous word easier to read. '' for any other document."""
+    if not _sender(article_id):
+        return ''
+    who = ''
+    try:
+        with store.read() as cur:
+            r = cur.execute('SELECT added_by FROM articles WHERE id = ?', (article_id,)).fetchone()
+        who = f' ({r["added_by"]})' if r and r['added_by'] else ''
+    except Exception:
+        pass
+    return ('\n\nContext: this document is an "instant" the reader was sent by an agent' + who + '. What the reader '
+            'wrote is a note back to that agent, so it is often a short reaction, a question or a request to the '
+            'agent (a recipe, a follow-up, more on a point). Prefer the reading that makes sense as that.')
+
+
+RETRY_NOTE = ('\n\nA first reading of this handwriting was unsure. This picture is the pen strokes alone, enlarged, with '
+              'no printed text. Letters may be loosely joined or widely spaced; read letter by letter, then check the '
+              'words make sense as a whole.')
+
+
 def _read_one(key, article_id, h, title, make):
+    """`make` returns (prompt, png) or (prompt, png, retry_png): the last is the ink alone, tight, for one more
+    try when the first reading comes back unsure. Only that case costs a second call."""
     data, model, error = None, None, None
     try:
-        prompt, png = make()
+        prompt, png, *more = make()
         if png is None:
             error = 'nothing to draw'
         else:
             data, model = _ask(prompt, png)
+            if more and more[0] and _unsure(data):
+                try:
+                    again, m2 = _ask(prompt + RETRY_NOTE, more[0])
+                    if _score(again) > _score(data):
+                        data, model = again, m2
+                except Exception:
+                    logger.exception(f'ink: second look at {key} failed; keeping the first reading')
     except Exception as e:
         logger.exception(f'ink: reading {key} failed')
         error = str(e)[:300]
@@ -494,7 +557,8 @@ def run_pending(limit=PER_TRIGGER):
             if what == 'unit':
                 def make(u=x, blocks=blocks, aid=aid):
                     ctx = context.around(blocks, block=u['lo'], last_block=u['hi'], size='page')
-                    return _fill(PROMPT, titles.get(aid), ctx, facts=_facts(marks(u, blocks))), render(u, blocks)
+                    return (_fill(PROMPT, titles.get(aid), ctx, facts=_facts(marks(u, blocks)), instant=_instant_note(aid)),
+                            render(u, blocks), render(u, blocks, tight=True))
                 data = _read_one('ink:' + x['id'], aid, x['hash'], titles.get(aid), make)
                 _asks(data, 'annotation:' + x['id'], to=_sender(aid), article=aid, annotation_id=x['id'], block=x['lo'])
             else:
@@ -504,7 +568,8 @@ def run_pending(limit=PER_TRIGGER):
                     ctx = context.around(blocks, start=d.get('start'), end=d.get('end'), size='page')
                     typed = ' '.join(b.get('text') or '' for b in note_blocks(d['note']) if b.get('t') == 'text').strip()
                     typed = f'\n\nThe reader also typed this in the same note: "{typed}"' if typed else ''
-                    return _fill(NOTE_PROMPT, titles.get(aid), ctx, typed=typed), render_note(d['note'])
+                    return (_fill(NOTE_PROMPT, titles.get(aid), ctx, typed=typed, instant=_instant_note(aid)),
+                            render_note(d['note']), render_note(d['note'], tight=True))
                 data = _read_one('note:' + r['id'], aid, note_hash(d['note']), titles.get(aid), make)
                 typed = ' '.join(b.get('text') or '' for b in note_blocks(d['note']) if b.get('t') == 'text').strip()
                 from .annotations import ask_in
