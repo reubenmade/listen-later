@@ -3,6 +3,7 @@
 package kit
 
 import (
+	"fmt"
 	"log"
 	"os"
 	"os/exec"
@@ -194,7 +195,10 @@ func suspendRitual(cfg Config, mode string, beat func(), abort func() bool, alar
 			armed = os.WriteFile(rtcAlarm, []byte("+"+strconv.FormatInt(left, 10)), 0o644) == nil
 			log.Printf("suspend: alarm in %ds (%s) armed=%v", left, alarm.Format("Mon 15:04"), armed)
 		}
-		err := os.WriteFile("/sys/power/state", []byte("mem"), 0o644)
+		err := wakeupHandshake()
+		if err == nil {
+			err = os.WriteFile("/sys/power/state", []byte("mem"), 0o644)
+		}
 		if err == nil {
 			now := time.Now().Unix()
 			irq, _ := os.ReadFile("/sys/power/pm_wakeup_irq")
@@ -222,6 +226,15 @@ func suspendRitual(cfg Config, mode string, beat func(), abort func() bool, alar
 				}
 				attempt = 0
 				w.slept = true
+				// Let the drivers finish waking before going down again. The
+				// power driver queues its charger check and gauge update on
+				// resume; on 19 Dec a tilt wake sent straight back to sleep
+				// left that work stuck for good (no charger seen, no suspend
+				// allowed until a reboot: stall_linux.go).
+				for i := 0; i < 3 && !abort(); i++ {
+					beat()
+					time.Sleep(time.Second)
+				}
 				continue
 			}
 			w.slept = true
@@ -250,6 +263,43 @@ func suspendRitual(cfg Config, mode string, beat func(), abort func() bool, alar
 		writeSysfs("/sys/power/autosleep", autosleep0)
 	}
 	return w
+}
+
+// wakeupHandshake is the kernel's own guard against suspending over work in
+// flight (what Android's autosleep does, which this app turns off): reading
+// /sys/power/wakeup_count waits until no wakeup event is being handled, and
+// writing the count back fails if one arrived meanwhile. A driver that
+// holds the device awake while it finishes (the charger being detected) is
+// then waited for instead of suspended under. Bounded: a read that has not
+// answered in 5 s is given up on and the suspend goes ahead as before.
+func wakeupHandshake() error {
+	const f = "/sys/power/wakeup_count"
+	if _, err := os.Stat(f); err != nil {
+		return nil
+	}
+	got := make(chan string, 1)
+	go func() {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			got <- ""
+			return
+		}
+		got <- strings.TrimSpace(string(b))
+	}()
+	var n string
+	select {
+	case n = <-got:
+	case <-time.After(5 * time.Second):
+		log.Printf("suspend: wakeup_count still busy after 5s — going ahead")
+		return nil
+	}
+	if n == "" {
+		return nil
+	}
+	if err := os.WriteFile(f, []byte(n), 0o644); err != nil {
+		return fmt.Errorf("a wakeup event is in flight (wakeup_count): %w", err)
+	}
+	return nil
 }
 
 // irqName is what /proc/interrupts calls an interrupt ("kx122", "elan_ktf",

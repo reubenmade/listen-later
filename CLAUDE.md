@@ -221,7 +221,16 @@ commit or push yourself.
   reads ~5 V with `online=0`, the battery stays "Discharging", the LED (a
   kernel trigger on the same driver) stays dark, and suspend is refused
   ("charge detect work is pending", EPERM). Only a reboot clears it.
-- **Fix** (`kobo/kit/stall_linux.go`): readings unchanged for 20 minutes of
+- **Trigger** (from the logs): a tilt (kx122) woke it from sleep at 09:39
+  and the app sent it straight back down within milliseconds; from that
+  resume on the driver's queued work never ran again. Stock Kobo software
+  suspends through autosleep, which waits for drivers; reubenOS suspends
+  by hand.
+- **Prevention** (`kobo/kit/power_linux.go`): every suspend first does the
+  kernel's `/sys/power/wakeup_count` handshake (waits for wakeup events in
+  flight, fails if one arrives), and a "not a person" wake waits 3 s before
+  going back down.
+- **Recovery** (`kobo/kit/stall_linux.go`): readings unchanged for 20 minutes of
   awake time mean a stall; the next sleep reboots the Kobo instead (at most
   once in 6 hours, `stall-reboot` in the battery ledger). Separately, a
   charger that has paused ("Not charging") counts as plugged in (`kit.OnPower`).
