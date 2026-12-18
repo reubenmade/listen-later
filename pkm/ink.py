@@ -299,7 +299,10 @@ def render(unit, blocks):
     ys = [yy for seg in segs for _, yy in seg]
     pad = L
     x0, x1 = min(0, min(xs)) - pad, max(COLUMN, max(xs)) + pad
-    y0, y1 = max(-pad, min(ys) - 3 * L), min(y + pad, max(ys) + 3 * L)   # three lines of print either side of the ink
+    # three lines of print either side of the ink, but never less than the ink itself: margin ink on a
+    # short document's last block runs past the text, and a crop at the text's edge cut it off
+    y0 = min(max(-pad, min(ys) - 3 * L), min(ys) - pad)
+    y1 = max(min(y + pad, max(ys) + 3 * L), max(ys) + pad)
     img = Image.new('RGB', (int(x1 - x0), int(y1 - y0)), (255, 255, 255))
     dr = ImageDraw.Draw(img)
     for x, top, w, f in drawn:
@@ -532,10 +535,14 @@ def _asks(data, subject, lines=False, to=None, **more):
     one: the ask is that line and the lines after it, up to the next ask."""
     from .annotations import ask_in
     t = ((data or {}).get('transcript') or '').strip()
-    if not t:
+    if not t and (lines or not to):
         return 0
     found = []
-    if lines:
+    if not t:                             # ink on an instant we could not read is still a note to its sender
+        found.append(['(handwritten note the server could not read: fetch the annotation to see the ink)', to])
+        more['instant'] = True
+        more['unreadable'] = True
+    elif lines:
         for ln in t.splitlines():
             a = ask_in(ln)
             if a:
