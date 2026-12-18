@@ -466,6 +466,14 @@ device and agent tokens.
 ## 3. Unfinished / untested
 
 ### Never exercised on the device
+- **Instants** (INST-01, 2026-12-19): the ribbon on the right edge, the
+  instants page, "Need this again?" and the both-buttons chord. **The Go was
+  written without a toolchain run** (no `go build`, `vet` or `go test` was
+  possible in the session that wrote it), so first `cd app && go vet -tags sim
+  . && go test -tags sim .` and look at the `instants-*` and `instant-prompt`
+  simulator snapshots. On the device: whether both page-button presses reach
+  the app together, and from sleep (`app/chord.go` says so); the ribbon's size
+  and place; how the swallowtail renders on e-ink.
 - **Eraser, margin push, anchored ink, chapter page breaks**: simulator only.
   The eraser relies on the kit reporting `Touch.Eraser` for the pen's tail
   (key 331), which the field notes say works but this app had never used.

@@ -497,6 +497,11 @@ func (n *NoteView) drawHead(a *App, y int) int {
 	n.btns = []*Button{{R: image.Rect(a.W-noteM-160, r.Min.Y+14, a.W-noteM, r.Min.Y+78), Label: "done", Bold: true,
 		OnTap: func() { n.close(a) }}}
 	y = max(y, r.Min.Y+84) + 10
+	// on an instant, what is written here goes back to the agent that sent it
+	if n.art != nil && n.art.def.Instant && n.art.def.AddedBy != "" {
+		DrawTracked(c, Small, "THIS NOTE GOES BACK TO "+strings.ToUpper(authorName(n.art.def.AddedBy)), noteM, y, 60, 3)
+		y += Small.Line + 12
+	}
 
 	// the highlight itself: colour, remove — and, between them, the mic's word
 	n.swatches = n.swatches[:0]

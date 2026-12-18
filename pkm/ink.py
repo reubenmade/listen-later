@@ -493,7 +493,7 @@ def run_pending(limit=PER_TRIGGER):
                     ctx = context.around(blocks, block=u['lo'], last_block=u['hi'], size='page')
                     return _fill(PROMPT, titles.get(aid), ctx, facts=_facts(marks(u, blocks))), render(u, blocks)
                 data = _read_one('ink:' + x['id'], aid, x['hash'], titles.get(aid), make)
-                _asks(data, 'annotation:' + x['id'], article=aid, annotation_id=x['id'], block=x['lo'])
+                _asks(data, 'annotation:' + x['id'], to=_sender(aid), article=aid, annotation_id=x['id'], block=x['lo'])
             else:
                 r, d = x
 
@@ -505,8 +505,8 @@ def run_pending(limit=PER_TRIGGER):
                 data = _read_one('note:' + r['id'], aid, note_hash(d['note']), titles.get(aid), make)
                 typed = ' '.join(b.get('text') or '' for b in note_blocks(d['note']) if b.get('t') == 'text').strip()
                 from .annotations import ask_in
-                if not ask_in(typed):            # a typed "@name" already made the ask
-                    _asks(data, 'annotation:' + r['id'], article=aid, annotation_id=r['id'], passage=d.get('text'),
+                if not ask_in(typed) and not (typed and _sender(aid)):   # a typed note ("@name", or on an instant) already made the ask
+                    _asks(data, 'annotation:' + r['id'], to=_sender(aid), article=aid, annotation_id=r['id'], passage=d.get('text'),
                           block=d.get('para'), start=d.get('start'), end=d.get('end'))
             done += 1
     except Exception:
@@ -516,7 +516,17 @@ def run_pending(limit=PER_TRIGGER):
     return done
 
 
-def _asks(data, subject, lines=False, **more):
+def _sender(article_id):
+    """The agent that sent this instant, to whom any handwriting on it is addressed."""
+    from .annotations import instant_sender
+    try:
+        with store.tx() as cur:
+            return instant_sender(cur, article_id)
+    except Exception:
+        return None
+
+
+def _asks(data, subject, lines=False, to=None, **more):
     """Handwriting that is a note to an agent ("@grok ...", "? ...") becomes
     an "ask" event, as a typed note does. On the scratchpad any line can be
     one: the ask is that line and the lines after it, up to the next ask."""
@@ -536,6 +546,9 @@ def _asks(data, subject, lines=False, **more):
         a = ask_in(t)
         if a:
             found.append(list(a))
+        elif to:                          # handwriting on an instant: a note back to its sender
+            found.append([t, to])
+            more['instant'] = True
     n = 0
     try:
         with store.tx() as cur:

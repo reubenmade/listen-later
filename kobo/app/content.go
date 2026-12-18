@@ -39,6 +39,9 @@ var mockLoop = []struct{ Text, Src string }{
 
 type ArticleDef struct {
 	AddedBy, AddedNote, ExpiresAt string // set when an agent sent it
+	// Instant: an ephemeral document an agent pushed to the instants page
+	// (instants.go). Never in `articles`. Saved: the owner chose "forever".
+	Instant, Saved bool
 
 	ID       string
 	Title    string

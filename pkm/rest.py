@@ -67,7 +67,8 @@ def documents_list(p):
     archived = q('archived', 'false')
     archived = 'any' if archived == 'any' else archived.lower() in ('1', 'true')
     return documents.search(p, q=q('q'), kind=q('kind'), status=q('status'), archived=archived,
-                            added_by=q('added_by'), collection=q('collection'), limit=q('limit', 25), cursor=q('cursor'))
+                            added_by=q('added_by'), collection=q('collection'), limit=q('limit', 25), cursor=q('cursor'),
+                            instant=q('instant'))
 
 
 @bp.route('/documents', methods=['POST'])

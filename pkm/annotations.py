@@ -314,6 +314,21 @@ def ask_in(text):
     return (t, m.group(2)) if m else None
 
 
+def instant_sender(cur, article_id):
+    """The agent that sent this document, when it is an instant and the sender
+    can still be written to (else None): a note the owner writes on an instant
+    is addressed to it. The ask reaches the sender as any ask does; its reply
+    (note_reply) comes back as a quote card, as every reply to the owner does."""
+    if not article_id:
+        return None
+    r = cur.execute('SELECT added_by FROM articles WHERE id = ? AND COALESCE(instant, 0) = 1',
+                    (article_id,)).fetchone()
+    by = r['added_by'] if r else None
+    if not by or by in ('user', 'me', 'owner'):
+        return None
+    return by if _agent_for(cur, by) else None
+
+
 def emit_ask(cur, subject, question, handle, article=None, **data):
     """An "ask" event, once per subject and question."""
     seen = cur.execute("SELECT data FROM events WHERE kind = 'ask' AND subject = ? ORDER BY id DESC LIMIT 1",
@@ -349,3 +364,10 @@ def observe_owner(cur, kind, obj, op_name, parent_id=None):
         m = _ASK.match(note_text)
         emit_ask(cur, f'annotation:{aid}', note_text, m.group(2), article=article, annotation_id=aid,
                  passage=obj.get('text'), block=obj.get('para'), start=obj.get('start'), end=obj.get('end'))
+    elif note_text and note_text.strip():
+        # a note back on an instant is for whoever sent it: no "@name" needed
+        sender = instant_sender(cur, article)
+        if sender:
+            emit_ask(cur, f'annotation:{aid}', note_text.strip(), sender, article=article, annotation_id=aid,
+                     passage=obj.get('text'), block=obj.get('para'), start=obj.get('start'), end=obj.get('end'),
+                     instant=True)

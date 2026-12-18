@@ -182,6 +182,46 @@ worked out from their word indices.
 * Runs lazily and idempotently: at every `/api/kobo/sync` and in `cleanup.py`.
   Engagement is checked at every device push and again just before expiring.
 
+### Instants
+
+A paper printer for agents, but e-ink: `document_add` with `instant: true`
+sends something to be used now and let go (a recipe, a card before a call).
+An instant is a document flagged `instant` (columns `articles.instant`,
+`instant_saved_at`), not a card and not a new table.
+
+* **Life.** One day unless you give `ttl` / `expires_at` (at least 1 hour). It
+  is archived at expiry, with a `document.expired` event, like any expiring
+  document. You cannot clear an instant's expiry (`document_update`
+  `clear_expiry` is refused).
+* **Where it shows.** Only on the e-reader's instants page (a ribbon on the
+  right edge opens it; both page buttons together fetch what is waiting). It
+  is **never** in the reading list, `library_search` (unless `instant` is
+  `true` or `"any"`), suggestions, archive proposals, the curator's view, the
+  web Read page, the daily brief or the reading stats. Two copies of the same
+  text or URL are not duplicates when one is an instant.
+* **Reading is not engagement.** Opening it, reading to the end or finishing
+  it does not make it permanent (the same exemption the daily brief has). Only
+  an owner annotation on it does.
+* **The owner's choice.** At the last page the device asks "Need this again?":
+  1 hour, 1 day, 1 week, forever, or archive. It sends the `instant` op; the
+  expiry becomes that long **from the moment the server applies the op**
+  (forever clears it: `instant_saved_at`, still an instant, still off the
+  reading list; a later choice of a duration replaces forever). You hear
+  `instant.extended`, `instant.saved` or `instant.archived`. Skipping past
+  the prompt changes nothing. After the owner saves one forever you can no
+  longer move its expiry.
+* `library_search` with `instant: true` lists what you sent and what the owner
+  saved.
+* **A note back.** Any note the owner writes on an instant you sent (typed in a
+  highlight's or the margin's note, or by hand) reaches you as an `ask` event
+  addressed to you (`data.instant: true`, with the passage and
+  `annotation_id`), with no `?` or `@name` needed: the instant is the address.
+  A note starting `@someone-else` still goes to them. Answer with
+  `note_reply` on that `annotation_id`; the reply surfaces on Today as a
+  quote card under your name, like any reply to the owner. No webhook: poll
+  `events_since`. Only the sender is written to; an instant whose sender is
+  gone, or the owner's own, makes no ask.
+
 ### Annotations
 
 `kobo_annotations` gains `author` (NULL / `user` = the owner) and `parent_id`.
@@ -332,6 +372,9 @@ still advances the cursor past events it skipped.
 | `card.dismissed` / `card.done` / `card.opened` | `{key, kind, title}` |
 | `card.upserted` / `card.removed` | `{key, kind, created, state}` |
 | `document.added` / `.updated` / `.expiry_set` / `.expired` / `.kept` / `.restored` / `.archived` | details |
+| `instant.extended` | the owner gave an instant more life on the device: `{life: hour|day|week, expires_at, was_expiring_at, device}` (audience: the sender) |
+| `instant.saved` | the owner kept an instant forever: `{was_expiring_at, device}` |
+| `instant.archived` | the owner archived an instant: `{device}` |
 | `collection.changed` | `{id, change: created|updated|items|removed}` |
 | `suggestions.set`, `archive.proposed`, `archive.resolved` | details |
 | `agent.created`, `agent.revoked`, `audit.undone` | details |
@@ -405,10 +448,10 @@ Server `instructions` (the etiquette) are in `pkm/tools.py` (`INSTRUCTIONS`).
 
 | tool | scope | what |
 |---|---|---|
-| `library_search` | read | find documents (query, status, kind, archived, added_by, collection, paging) |
-| `document_get` | read | everything about one document |
+| `library_search` | read | find documents (query, status, kind, archived, added_by, collection, `instant`, paging); instants are left out unless `instant` is `true` or `"any"` |
+| `document_get` | read | everything about one document (`instant`, `saved_forever`) |
 | `document_text` | read | numbered blocks, paged |
-| `document_add` | documents:write | url / markdown / text / file, note, ttl/expires_at, meta |
+| `document_add` | documents:write | url / markdown / text / file, note, ttl/expires_at, meta, `instant` |
 | `document_update` | documents:write | title, author, meta, note; expiry (sender only) |
 | `annotations_list` | read | highlights, notes, ink, agent notes |
 | `note_add` | notes:write | margin note anchored by quote / block / document |
@@ -560,6 +603,19 @@ Bodies:
 * `question`: `{"question", "choices": [string], "allow_text"}` — a tap on a
   choice sends `answer` with `choice`; pen/typed text sends `answer` with `text`.
 
+### `instants` (new, additive)
+
+`GET /api/kobo/sync` also returns `"instants": [Instant, …]`, newest first:
+the live instants (see *Instants* under Documents). Each is a document summary
+like an `articles[]` entry (`id`, `title`, `hash`, `words`, `mins`, `dek`,
+`created_at`, `added_by`, `added_note`, `progress` when set) plus
+`instant: true`, `saved` (the owner kept it forever) and, when not saved,
+`expires_at`. Bodies are fetched from `/api/kobo/articles/<id>` like any
+document. **An instant is never in `articles`** and a client that does not
+know the key never sees one. Expired and archived instants are not listed.
+Reading one is not engagement: it sends no `keep`, and its sessions are left
+out of the reading stats and the daily brief.
+
 ### Per-document fields in `articles[]` (present only when set)
 
 | field | meaning |
@@ -597,6 +653,9 @@ ignored by it.
  "data": {"id": "<new annotation id>", "parent": "<annotation id>", "text": "<reply>", "created_at": "<RFC 3339>"}}
 
 {"id": "<unique>", "op": "keep", "data": {"article": "<doc id>"}}
+
+{"id": "<unique>", "op": "instant",
+ "data": {"article": "<instant id>", "life": "hour|day|week|forever|archive", "ts": "<RFC 3339>"}}
 ```
 
 * `answer` marks the card done; `dismiss`/`done` remove it from the feed;

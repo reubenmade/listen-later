@@ -53,6 +53,8 @@ type SyncResult struct {
 	FeedChanged      bool        // the home-screen cards or agent notes are different
 	LayoutChanged    bool        // reader settings were changed on another device
 	ContextPending   int         // the builder's Claude is waiting on this many requests (context.go)
+	Instants         int         // live instants on the server (instants.go)
+	NewInstants      []string    // ones that were not here at the last sync, newest first
 }
 
 func (r SyncResult) String() string {
@@ -210,6 +212,7 @@ func SyncNow(dataDir string) (SyncResult, error) {
 		Feed        json.RawMessage `json:"feed"`            // home-screen cards, composed by the server
 		Stats       json.RawMessage `json:"stats"`           // the reading habit numbers (stats.go)
 		Context     int             `json:"builder_context"` // requests from the builder (context.go)
+		Instants    []libMeta       `json:"instants"`        // agent-pushed, ephemeral; never in Articles (instants.go)
 		Settings    struct {
 			Reader json.RawMessage `json:"reader"`
 			TS     string          `json:"ts"`
@@ -225,6 +228,19 @@ func SyncNow(dataDir string) (SyncResult, error) {
 	have := map[string]string{}
 	for _, m := range readLibIndex(dataDir) {
 		have[m.ID] = m.Hash
+	}
+	oldInstants := map[string]bool{}
+	for _, m := range readInstantIndex(dataDir) {
+		have[m.ID] = m.Hash
+		oldInstants[m.ID] = true
+	}
+	// Bodies to fetch: the queue, then the instants (listed apart, fetched alike).
+	want := append(append([]libMeta{}, index.Articles...), index.Instants...)
+	res.Instants = len(index.Instants)
+	for _, m := range index.Instants {
+		if !oldInstants[m.ID] {
+			res.NewInstants = append(res.NewInstants, m.ID) // the server lists newest first
+		}
 	}
 	// The server can start sending more with a document without its text —
 	// and so its hash — changing (note references, 2026-12-02). When this
@@ -250,7 +266,7 @@ func SyncNow(dataDir string) (SyncResult, error) {
 	for _, m := range readLibIndex(dataDir) {
 		haveAny[m.ID] = true
 	}
-	for _, m := range index.Articles {
+	for _, m := range want {
 		path := filepath.Join(libDir(dataDir), m.ID+".json")
 		if _, err := os.Stat(path); err == nil && have[m.ID] == m.Hash {
 			continue
@@ -318,6 +334,15 @@ func SyncNow(dataDir string) (SyncResult, error) {
 	if err := writeFileAtomic(filepath.Join(libDir(dataDir), "index.json"), data); err != nil {
 		return res, err
 	}
+	// The instants have their own index, so nothing that reads the queue's can see them.
+	for i := range index.Instants {
+		index.Instants[i].Instant = true
+	}
+	if idata, err := json.MarshalIndent(index.Instants, "", " "); err == nil {
+		if err := writeFileAtomic(filepath.Join(libDir(dataDir), "instants.json"), idata); err != nil {
+			return res, err
+		}
+	}
 	// ---- 3. highlights made elsewhere (the web reader). Not fatal if it fails.
 	var ann struct {
 		Annotations []struct {
@@ -351,7 +376,7 @@ func SyncNow(dataDir string) (SyncResult, error) {
 	// Drop bodies the server no longer lists (archived there, or left over
 	// from another server): the index is the truth.
 	keep := map[string]bool{}
-	for _, m := range index.Articles {
+	for _, m := range want {
 		keep[m.ID] = true
 	}
 	if files, err := os.ReadDir(libDir(dataDir)); err == nil {
@@ -389,6 +414,7 @@ var libKeep = map[string]bool{
 	"suggestions.json": true, "curator.json": true, "feed.json": true, "agent-notes.json": true,
 	"format": true, "format-pages": true,
 	"stats.json": true, "stats-local.json": true, // stats.go
+	"instants.json": true, // instants.go: the instants' own index
 }
 
 func replaceIfChanged(path string, data []byte) bool {
@@ -443,6 +469,10 @@ func (a *App) StartSync(announce bool) {
 			a.syncing = false
 			wifiTouch()
 			a.LastSync, a.LastSyncErr = wallNow(), err
+			if cb := a.onSynced; cb != nil { // the both-buttons chord is waiting on this one (instants.go)
+				a.onSynced = nil
+				defer cb(res, err)
+			}
 			if err != nil {
 				log.Printf("sync: failed: %v", err)
 				if announce {
@@ -476,7 +506,7 @@ func (a *App) StartSync(announce bool) {
 			if res.LayoutChanged && a.OnLayoutChange != nil {
 				a.OnLayoutChange()
 			}
-			if n > 0 && a.modal == nil && (moved || res.Fetched > 0 || res.LayoutChanged || newHl > 0 || res.FeedChanged || a.atIndex()) {
+			if n > 0 && a.modal == nil && (moved || res.Fetched > 0 || res.LayoutChanged || newHl > 0 || res.FeedChanged || len(res.NewInstants) > 0 || a.atIndex()) {
 				a.Render(RefreshAuto)
 			}
 			if announce {

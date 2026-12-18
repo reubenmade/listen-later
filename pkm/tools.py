@@ -47,7 +47,8 @@ card_upsert says so in "hint". At most 8 cards show at once across all agents, b
 priority and recency.
 - Poll events_since with the cursor it returns to hear back: list items ticked, \
 questions answered, notes the owner wrote to you (kind "ask": a note starting with "?" or \
-"@your-name", typed or handwritten -- handwriting arrives once the server has read it, \
+"@your-name", typed or handwritten; any note the owner writes on an instant you sent is also \
+an ask to you, no prefix needed -- handwriting arrives once the server has read it, \
 with "handwritten": true; an ask whose name matches no agent is addressed to nobody, so \
 poll without mine to see those), documents opened, finished, kept or expired.
 - Document ids are UUIDs; get them from library_search. Block numbers (from \
@@ -122,14 +123,16 @@ def _card_upsert(p, a):
 def _search(p, a):
     return documents.search(p, q=a.get('query'), kind=a.get('kind'), status=a.get('status'),
                             archived=a.get('archived', False), added_by=a.get('added_by'),
-                            collection=a.get('collection'), limit=a.get('limit', 25), cursor=a.get('cursor'))
+                            collection=a.get('collection'), limit=a.get('limit', 25), cursor=a.get('cursor'),
+                            instant=a.get('instant'))
 
 
 def _add(p, a):
     return documents.add(p, url=a.get('url'), text=a.get('text'), markdown=a.get('markdown'),
                          file_base64=a.get('file_base64'), filename=a.get('filename'), title=a.get('title'),
                          author=a.get('author'), kind=a.get('kind'), note=a.get('note'),
-                         expires_at=a.get('expires_at'), ttl=a.get('ttl'), meta=a.get('meta'))
+                         expires_at=a.get('expires_at'), ttl=a.get('ttl'), meta=a.get('meta'),
+                         instant=a.get('instant', False))
 
 
 def _update(p, a):
@@ -163,13 +166,17 @@ def _scratchpad(p):
 TOOLS = [
     Tool('library_search', 'read', 'Find documents in the library. Every word of `query` must match the title, '
          'author, summary or topics. With no query, lists the newest first. Returns compact entries (id, title, '
-         'author, kind, words, minutes, progress 0-1, finished, topics, summary, added_by, expires_at) and a '
-         'next_cursor for the next page. Archived documents are excluded unless archived is true or "any".',
+         'author, kind, words, minutes, progress 0-1, finished, topics, summary, added_by, expires_at, instant, '
+         'saved_forever) and a next_cursor for the next page. Archived documents are excluded unless archived is '
+         'true or "any". Instants (document_add with instant: true) are not part of the library: they are left out '
+         'unless instant is true (only instants, to see what you sent and what the owner saved) or "any".',
          _obj({'query': S, 'status': {'type': 'string', 'enum': ['unread', 'reading', 'finished']},
                'kind': {'type': 'string', 'enum': ['article', 'book']},
                'archived': {'description': 'false (default), true, or "any"', 'type': ['boolean', 'string']},
                'added_by': {'type': 'string', 'description': '"user" for what the owner saved, or an agent id'},
                'collection': {'type': 'string', 'description': 'Only documents in this collection id'},
+               'instant': {'description': 'true: only instants; "any": instants and the library; omitted: the library only',
+                           'type': ['boolean', 'string']},
                'limit': {'type': 'integer', 'minimum': 1, 'maximum': 100}, 'cursor': S}),
          _search, read_only=True, title='Search the library'),
     Tool('document_get', 'read', 'Everything known about one document: metadata, table of contents (block numbers '
@@ -198,11 +205,17 @@ TOOLS = [
          'PDFs convert in the background (status "pending", then "ready"). If it is already in the '
          'library nothing is added and duplicate_of names the existing id. `note` is shown with it: say why you are '
          'sending it. Add ttl or expires_at only for things that go stale: it is archived at expiry unless the '
-         'owner engages with it first.',
+         'owner engages with it first. instant: true sends an INSTANT instead: something needed now and then '
+         'let go (a recipe, a card before a call). It appears on the e-reader\'s own instants page (a tab on the '
+         'right edge), never in the reading list or library search, and lives 1 day unless you give a ttl. '
+         'Reading it does not keep it; at its end the owner chooses 1 hour / 1 day / 1 week / forever or archive, '
+         'and you hear it as instant.extended / instant.saved / instant.archived events. Keep it short.',
          _obj({'url': S, 'markdown': S, 'text': S, 'file_base64': S, 'filename': S,
                'title': {'type': 'string', 'maxLength': 300}, 'author': {'type': 'string', 'maxLength': 200},
                'kind': {'type': 'string', 'enum': ['article', 'book']},
                'note': {'type': 'string', 'maxLength': 500, 'description': 'Why you are sending this (shown to the owner).'},
+               'instant': {'type': 'boolean', 'description': 'An ephemeral document for the e-reader\'s instants page '
+                           '(default 1 day, ttl overrides), not for the reading list.'},
                **EXPIRY, 'meta': {'type': 'object', 'description': 'Your own metadata (<= 4 KB JSON).'}}),
          _add, title='Add a document'),
     Tool('document_update', 'documents:write', 'Change a document\'s title, author or your metadata (meta is merged; '
@@ -313,7 +326,7 @@ TOOLS = [
          'and pass next_cursor back each time. kinds filters by exact kind or prefix ending in "." (e.g. ["card.", '
          '"ask"]). mine: only events by you or addressed to you. Kinds include reading.open/finish/session/keep/drop, '
          'annotation.created, ask, card.checked/unchecked/answered/dismissed/done, document.added/updated/expired/'
-         'kept, collection.changed, archive.proposed/resolved, suggestions.set, audit.undone.',
+         'kept, instant.extended/saved/archived (the owner\'s choice about an instant you sent), collection.changed, archive.proposed/resolved, suggestions.set, audit.undone.',
          _obj({'cursor': I, 'kinds': {'type': 'array', 'items': S}, 'limit': {'type': 'integer', 'minimum': 1, 'maximum': 500},
                'mine': B}),
          lambda p, a: events.since(p, a.get('cursor', 0), a.get('kinds'), a.get('limit', 100), a.get('mine', False)),

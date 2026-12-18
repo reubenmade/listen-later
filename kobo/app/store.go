@@ -468,6 +468,15 @@ func (s *Store) Archive(article string) {
 	s.enqueueAny("archive", article, map[string]any{"article": article})
 }
 
+// InstantLife queues the owner's choice at the end of an instant: life is
+// "hour" | "day" | "week" | "forever" | "archive" (the server's "instant" op,
+// pkm/device.py). The id carries the choice so two choices in a row are two files.
+func (s *Store) InstantLife(article, life string) {
+	s.enqueueAny("instant", fmt.Sprintf("%s-%s-%d", article, life, time.Now().UnixNano()), map[string]any{
+		"article": article, "life": life, "ts": time.Now().UTC().Format(time.RFC3339),
+	})
+}
+
 // Event records an engagement event (open, finish…) for the server's trail —
 // the raw material for deciding later what is worth keeping.
 func (s *Store) Event(typ, article string, data map[string]any) {

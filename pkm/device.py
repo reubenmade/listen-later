@@ -11,6 +11,12 @@ New push ops (idempotent by op id, like every op):
     {"op": "reply", "data": {"id": "<new annotation id>", "parent": "<annotation id>",
         "text": "<reply>", "created_at": "<RFC 3339>"}}
     {"op": "keep", "data": {"article": "<id>"}}        same as the existing keep event
+    {"op": "instant", "data": {"article": "<id>", "life": "hour" | "day" | "week" | "forever" | "archive"}}
+        the owner's choice at the end of an instant (documents.instant_life):
+        it now expires that long from now, is kept on the instants page for
+        good, or is archived. The sender hears instant.extended / .saved /
+        .archived. Reading an instant is never an engagement (observe() returns
+        nothing for it); only this op, or writing on it, changes its life.
 
 The existing {"op": "event", "data": {"type": "keep", "article": ...}} is the
 canonical keep: it answers an archive proposal and cancels a document's expiry.
@@ -64,6 +70,12 @@ def apply_new(cur, device, op):
             val = {'text': str(d.get('text') or '')[:20000], 'blocks': d.get('blocks') or [], 'device': device}
             cur.execute("INSERT OR REPLACE INTO kobo_settings (key, value, ts) VALUES ('scratchpad', ?, ?)",
                         (store.dumps(val), ts))
+        return True
+    if name == 'instant':
+        # the owner's choice at the end of an instant: how long it lives now
+        if not d.get('article') or not d.get('life'):
+            raise ValueError('instant needs article and life')
+        documents.instant_life(cur, d['article'], str(d['life']), device=device)
         return True
     if name == 'keep':
         if not d.get('article'):

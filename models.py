@@ -419,7 +419,9 @@ class Database:
         conn = self.get_connection()
         cursor = conn.cursor()
 
-        cursor.execute('SELECT * FROM articles WHERE archived = 0 OR archived IS NULL ORDER BY created_at DESC')
+        # instants (agent-pushed, ephemeral) live on the device's instants page, not in the reading list
+        cursor.execute('''SELECT * FROM articles WHERE (archived = 0 OR archived IS NULL)
+                          AND COALESCE(instant, 0) = 0 ORDER BY created_at DESC''')
         rows = cursor.fetchall()
         conn.close()
 

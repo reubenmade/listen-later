@@ -120,6 +120,7 @@ the server silently ignores an id it has seen. Op shapes:
 | `para-margin` | `"data": {id, article, para, left, right, created_at}` | INK-03 |
 | `reply` | `"data": {id, parent, text, created_at}` | AGENT-02 |
 | `card-action` | `"data": {card, action, ts, item?, checked?, choice?, text?}` | FEED-02 … FEED-07 |
+| `instant` | `"data": {article, life, ts}` — `life` is `hour`, `day`, `week`, `forever` or `archive` | INST-01 |
 
 Reader layout settings are the one exception: they go up with
 `PUT /api/kobo/settings` (READ-07).
@@ -1184,6 +1185,96 @@ this tab's unsent change laid over it). "N pages" is the web's estimate and is
 left out in scroll mode.
 
 **Screens.** `reader-reflect.png`.
+
+### INST-01 Instants: the page, the ribbon, "Need this again?" and the chord (added 2026-12-19)
+
+**Behaviour.** An *instant* is something an agent pushes to be used now and
+let go: a recipe while cooking, a card before a call. It is a document that is
+never in the reading list, the groups, "Review to drop", Everything, or any
+count made from them. It lives on its own page.
+
+*The ribbon.* A bookmark ribbon with a swallowtail end hangs from the right
+edge of the screen (never the left, which is the frontlight's), below the
+status bar. In ink with the number of instants in white (9+ above nine) when
+any are waiting; a pale ribbon when none are, so the page can always be
+reached. A tap on it (with a margin around it) opens the instants page. It is
+drawn on the pager's own surfaces (Today, Reading and its lists, the reading
+stats) and **not** inside a document, where the page is the reader's and the
+right margin is where notes are written, nor on the instants page itself, nor
+under a sheet.
+
+*The instants page.* Header "Instants" with a back button and the count; a
+rule; then rows, newest first, as many to a page as fit, paged with the page
+buttons or a swipe like any list (back from the first page goes up). A row:
+the title in bold, the length ("3 min") at the right, "from <agent>  ·
+expires in 3 h" below it in grey and the document's one-line summary under
+that. One the owner kept forever has a small ribbon before its title and says
+"kept" instead of an expiry. A tap opens it in the ordinary reader (READ-01).
+Empty: "Nothing here right now." and what instants are ("things your assistants
+send you to use now and then let go: a recipe while you cook, a card before a
+call. They stay for a day unless you keep them"), then "To fetch any that are
+waiting, press both page buttons together."
+
+*Reading one.* The ordinary reader. It records its position, but sends no
+`open` or `finish` event and no reading session, so it is not in the reading
+stats, the streak, the daily brief or the server's engagement checks. The
+document menu offers "Need this again?" and "Archive" in place of "Keep this",
+"Mark as finished" and "Archive" (which would act on the reading list).
+
+*The end.* Going on from its last page shows, in place of END-01's page, "THE
+END OF AN INSTANT", the title, "Need this again?" with, if it has one, "expires
+in … unless you say", and four buttons in a row: "1 hour", "1 day", "1 week",
+"Forever" (filled), then "Archive", and a grey line: "Press on without
+choosing and it stays as it is. Forever keeps it on the instants page, out of
+your reading list." A choice is applied at once on the device (the list is
+right before the next sync), queued, and leaves the instant for where it was
+opened from. Going on again without choosing leaves it as it was, queues
+nothing and goes back up; back returns to the text.
+
+*The chord.* Both page buttons pressed together (the second while the first
+is still down and has not yet been held for a long press) syncs now,
+ignoring the 30-minute wake guard (`autoSyncEvery`), and shows "Fetching
+instants…". When the sync finishes: one instant that was not here before
+opens at once; several open the instants page; none shows "Nothing new"; a
+failure shows "Couldn't fetch — …"; with a sheet open it only says how many
+are waiting. The first press does nothing when it is let go (no page turn, no
+long-press "up"), and both releases are swallowed.
+
+*A note back.* Anything the owner writes on an instant (a highlight's note,
+typed or in pen, or writing in the margin) is for the agent that sent it. The
+note sheet says so under the quoted passage, in tracked grey capitals: "THIS
+NOTE GOES BACK TO WHIP". No `@name` is needed; one that names someone else
+still goes to them. The note travels as any annotation does (LIST-14); the
+server makes it an `ask` event addressed to the sender (the handwriting once
+it has been read), and the sender's reply comes back as a quote card on Today
+like any reply (AGENT-04). Nothing is sent live and there is no webhook.
+
+**Data.** The sync listing has a top-level `"instants": [...]` beside
+`articles` (docs/AGENT-NATIVE.md, *Device contract*): entries like an
+article's, plus `instant`, `saved` and `expires_at` (absent when saved). The
+device keeps them in `library/instants.json` and fetches bodies as for any
+document; they are never put in `index.json`, so the queue cannot show them.
+Each choice sends `{"op": "instant", "data": {"article", "life": "hour" |
+"day" | "week" | "forever" | "archive", "ts"}}`. The server sets the expiry to
+that long from when it applies the op, clears it for `forever`, or archives,
+and tells the sending agent (`instant.extended`, `instant.saved`,
+`instant.archived`). An owner annotation on an instant still keeps it, as on
+any agent-sent document (LIST-14); reading never does.
+
+**Screens.** `instants-page.png`, `instants-empty.png`, `instant-prompt.png`, `instant-note-back.png`.
+
+**Applies to.** The ribbon, the page and the end prompt: *touch equivalent
+needed* only for the chord, which depends on the physical page buttons (on
+the web, a "fetch" button or pull-to-refresh on the instants page). Otherwise
+every client.
+
+**Web today.** *Missing.* The server side is complete (nothing of an instant
+shows in the web reader's lists); the web has no instants page yet.
+
+**Hardware.** Not yet exercised on the device: the chord (and above all a
+chord from sleep, whether both presses reach the app), the ribbon's size and
+position on the real screen, and the e-ink look of the swallowtail and the
+page. The build was written without a Go toolchain run; see STATUS.md.
 
 ---
 
@@ -2949,6 +3040,10 @@ feed; regenerated by `docs/screens/update.sh`; 632 px wide (half size).
 | `scratchpad.png` | The scratchpad with the keyboard out | DEV-10 |
 | `battery.png` | The Battery page: burn-down, bands, where it went | DEV-15 |
 | `battery-landscape.png` | The Battery page on its side | DEV-15 |
+| `instants-page.png` | The instants page: one that will expire, one kept forever (ribbon) | INST-01 |
+| `instants-empty.png` | The instants page with nothing on it | INST-01 |
+| `instant-prompt.png` | "Need this again?" after an instant's last page | INST-01 |
+| `instant-note-back.png` | A note on an instant: "THIS NOTE GOES BACK TO WHIP" | INST-01 |
 | `keys-half-width.png` | The keyboard at half width, with its side and size controls | KEYS-01 |
 | `reader-lookup.png` | A finger hold on one word: the lookup card above it, the word inverted (the simulator's own small dictionary) | LOOK-01, HL-01 |
 | `reader-lookup-wikipedia.png` | The same card showing Wikipedia (a canned answer in the simulator) | LOOK-02 |

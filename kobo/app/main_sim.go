@@ -77,11 +77,11 @@ func main() {
 
 	pg := a.stack[0].(*Pager)
 	mid := func(r image.Rectangle) (int, int) { return (r.Min.X + r.Max.X) / 2, (r.Min.Y + r.Max.Y) / 2 }
-	// door i on the desk: length, type, threads, source, everything, (review)
+	// door i on the desk: length, type, threads, source, everything, web, (review)
 	door := func(i int) int {
-		n := 5
+		n := 6
 		if len(pruneList(store)) > 0 {
-			n = 6
+			n = 7
 		}
 		return len(pg.coverHits) - n + i
 	}
@@ -357,7 +357,11 @@ func main() {
 	d.Snap("index-p2")
 	press(nextBtn)
 	d.Snap("index-p3")
-	for pg.top().Idx > 0 { // back to the first page (one more "back" would leave the list)
+	for n := 0; pg.top().Idx > 0; n++ { // back to the first page (one more "back" would leave the list)
+		if n > 20 || pg.top().Kind != LvlIndex {
+			log.Printf("sim: FAIL could not page back to the first list page (page %d)", pg.top().Idx)
+			break
+		}
 		press(prevBtn)
 	}
 
@@ -856,7 +860,7 @@ func main() {
 
 	// ---- the queue grouped: by length, into its first group
 	if len(pruneList(store)) > 0 {
-		tap(mid(pg.coverHits[door(5)].R))
+		tap(mid(pg.coverHits[door(6)].R))
 		d.Snap("review-to-drop")
 		hold(prevBtn)
 	}
@@ -912,14 +916,27 @@ func main() {
 	// the scratchpad, from its tile; then the keyboard at half width, each side
 	tap(600, 20)
 	if cc, ok := a.modal.(*ControlCenter); ok {
-		for _, b := range cc.btns { // the morning sync's "change"
-			if b.Label == "" {
-				tap(mid(b.R))
+		// the morning sync's "change": the last unlabelled button (the battery
+		// row and an "install build" pill come before it)
+		for i := len(cc.btns) - 1; i >= 0; i-- {
+			if cc.btns[i].Label == "" {
+				tap(mid(cc.btns[i].R))
+				break
 			}
 		}
 		d.Snap("wake-time")
-		if ls, ok := a.modal.(*ListSheet); ok {
-			tap(mid(ls.btns[len(ls.btns)-1].R))
+		if ls, ok := a.modal.(*ListSheet); ok { // the list is paged now: pick a row by its label, not by position
+			picked := false
+			for i, it := range ls.items {
+				if strings.Contains(it.Label, "07:30") && i < len(ls.btns) {
+					tap(mid(ls.btns[i].R))
+					picked = true
+					break
+				}
+			}
+			if !picked {
+				log.Printf("sim: FAIL the sleep sheet has no 07:30 row on its first page")
+			}
 		}
 		if Dev.WakeAt == "06:10" {
 			log.Printf("sim: FAIL the wake time did not change")
@@ -1164,6 +1181,7 @@ func main() {
 	d.Snap("rot-landscape-cover")
 	a.SetTurn(0)
 
+	simInstants(a, pg, d)
 	simPaper(a, pg, d)
 
 	drawSleepScreen(a, d.Canvas(), false)
@@ -1176,4 +1194,81 @@ func main() {
 func r2last(s string) rune {
 	r := []rune(s)
 	return r[len(r)-1]
+}
+
+// simInstants: the instants page with two cards, the empty page, and the
+// "Need this again?" prompt at the end of one. Every wait is bounded.
+func simInstants(a *App, pg *Pager, d *SimDisplay) {
+	saved := instantDefs
+	defer func() { instantDefs = saved }()
+	if len(articles) == 0 {
+		log.Printf("sim: FAIL no library to borrow instants from")
+		return
+	}
+	mk := func(id, title string, saved bool) ArticleDef {
+		def := articles[0]
+		def.ID, def.Title, def.Instant, def.Saved = id, title, true, saved
+		def.AddedBy = "whip"
+		if !saved {
+			def.ExpiresAt = time.Now().UTC().Add(5 * time.Hour).Format(time.RFC3339)
+		}
+		return def
+	}
+	instantDefs = []ArticleDef{mk("sim-instant-1", "Pre-call card", false), mk("sim-instant-2", "Dal recipe", true)}
+	base := len(pg.levels)
+	pg.openInstants(a)
+	if pg.top().Kind != LvlInstants || len(pg.coverHits) != len(instantDefs) {
+		log.Printf("sim: FAIL the instants page shows %d rows (level %v), want %d", len(pg.coverHits), pg.top().Kind, len(instantDefs))
+		return
+	}
+	d.Snap("instants-page")
+	h := pg.coverHits[0].R
+	a.Dispatch(Touch{Kind: TouchDown, X: (h.Min.X + h.Max.X) / 2, Y: (h.Min.Y + h.Max.Y) / 2})
+	a.Dispatch(Touch{Kind: TouchUp, X: (h.Min.X + h.Max.X) / 2, Y: (h.Min.Y + h.Max.Y) / 2})
+	if t := pg.top(); t.Kind != LvlArticle || t.Art == nil || t.Art.def.ID != "sim-instant-1" {
+		log.Printf("sim: FAIL a tap on the first instant did not open it")
+		return
+	}
+	for i := 0; i < 500 && pg.top().Idx < len(pg.top().Art.pages)-1; i++ {
+		pg.lateral(a, 1)
+	}
+	if pg.top().Idx != len(pg.top().Art.pages)-1 {
+		log.Printf("sim: FAIL could not reach the last page of the instant")
+		return
+	}
+	pg.lateral(a, 1)
+	if pg.instant == nil {
+		log.Printf("sim: FAIL the end of an instant did not ask \"Need this again?\"")
+	}
+	d.Snap("instant-prompt")
+	pg.lateral(a, 1) // on without choosing: leaves the instant
+	// a note on an instant goes back to its sender: the note sheet says so
+	if t := pg.top(); t.Kind == LvlArticle && t.Art != nil {
+		pg.leaveReading(a)
+	}
+	pg.openInstantDef(a, instantDefs[0])
+	if art := pg.top().Art; art != nil {
+		art.openNote(a, Highlight{ID: "sim-instant-hl", Article: art.def.ID, Start: 0, End: 2, Text: "Pre-call card", Color: hlPalette[0].Name,
+			Note: &Note{Type: "text", Text: "Shorter, please?", Blocks: []NoteBlock{{T: "text", Text: "Shorter, please?"}}}})
+		if _, ok := a.modal.(*NoteView); !ok {
+			log.Printf("sim: FAIL the note sheet did not open on an instant (%T)", a.modal)
+		}
+		d.Snap("instant-note-back")
+		a.CloseModal()
+	} else {
+		log.Printf("sim: FAIL could not open an instant to write a note on")
+	}
+	if pg.top().Kind == LvlArticle {
+		pg.ascend(a) // back up to the instants page, as the reader would
+	}
+	instantDefs = nil
+	pg.openInstants(a)
+	d.Snap("instants-empty")
+	for i := 0; len(pg.levels) > base && i < 10; i++ {
+		pg.ascend(a)
+	}
+	if len(pg.levels) != base {
+		log.Printf("sim: FAIL the instants steps left %d levels, want %d", len(pg.levels), base)
+	}
+	a.Render(RefreshFull)
 }

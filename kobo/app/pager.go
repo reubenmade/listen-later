@@ -31,6 +31,7 @@ const (
 	LvlIndex                       // pages of the document list
 	LvlArticle                     // one article's pages (leaf)
 	LvlStats                       // reading stats (stats.go), from the band on Today
+	LvlInstants                    // the instants page (instants.go), from the ribbon on the right edge
 )
 
 type Level struct {
@@ -74,6 +75,7 @@ type Pager struct {
 	attached  bool
 	sess      *readSession // the sitting in progress, if a document is open
 	reflect   *ReflectPage // the page after the last page, while it is up (reflect.go)
+	instant   *InstantPrompt // "Need this again?", the same place for an instant (instants.go)
 }
 
 // readSession measures one sitting in one document, for the reading stats:
@@ -241,6 +243,12 @@ func (p *Pager) attach(a *App) {
 		t.Idx, t.Art.cur = page, page
 		return true
 	}
+	a.OnInstants = func() { p.openInstants(a) }
+	a.OnInstant = func(id string) {
+		if d := instantByID(id); d != nil {
+			p.openInstantDef(a, *d)
+		}
+	}
 	a.OnDocMenu = func() { p.docMenu(a) }
 	a.OnGotoBlock = func(block int) { p.jump(a, block) }
 	a.OnGotoNote = func(block int) { p.goToNote(a, block) }
@@ -318,9 +326,13 @@ func (p *Pager) openAt(a *App, art ArticleDef, block int) {
 	} else if pr := a.Store.Progress[art.ID]; pr != nil && !pr.Finished {
 		p.last[ident(&lvl)] = v.pageForBlock(pr.Block)
 	}
-	a.Store.Event("open", art.ID, map[string]any{"pages": len(v.pages)})
+	if !art.Instant { // an instant is not reading: no open, no sitting (the server leaves it out of the stats too)
+		a.Store.Event("open", art.ID, map[string]any{"pages": len(v.pages)})
+	}
 	p.push(a, lvl)
-	p.startSession(v, p.top().Idx)
+	if !art.Instant {
+		p.startSession(v, p.top().Idx)
+	}
 }
 
 // jump moves to the page holding a block (contents list).
@@ -472,14 +484,16 @@ func (p *Pager) jump(a *App, block int) {
 }
 
 // immersive: a document is open with its top chrome hidden.
-func (p *Pager) immersive() bool { return p.top().Kind == LvlArticle && !p.chrome && p.reflect == nil }
+func (p *Pager) immersive() bool {
+	return p.top().Kind == LvlArticle && !p.chrome && p.reflect == nil && p.instant == nil
+}
 
 // TopTap handles a tap along the top edge before the status bar gets it. In
 // a document the top is hidden: the first tap brings the status bar and
 // running head up; with them up, the status bar opens the control center as
 // everywhere else, and the running head opens the document menu.
 func (p *Pager) TopTap(a *App, t Touch) bool {
-	if p.top().Kind != LvlArticle || t.Y >= readerHeadH || p.reflect != nil {
+	if p.top().Kind != LvlArticle || t.Y >= readerHeadH || p.reflect != nil || p.instant != nil {
 		return false
 	}
 	if !p.chrome {
@@ -525,7 +539,7 @@ func (p *Pager) turned(a *App, t *Level) {
 	}
 	done := t.Idx == n-1 && n > 1
 	a.Store.SetProgress(t.Art.def.ID, t.Art.blockAt(t.Idx), t.Art.pct(t.Idx), done)
-	if done {
+	if done && !t.Art.def.Instant {
 		a.Store.Event("finish", t.Art.def.ID, map[string]any{"pages": n})
 	}
 }
@@ -590,6 +604,24 @@ func (p *Pager) docMenu(a *App) {
 	if n := len(threadsFor(def.ID)); n > 0 {
 		items = append(items, sheetItem{Label: "Notes from agents", Sub: plural(n, "note"), OnTap: func() { p.notesMenu(a, t.Art) }})
 	}
+	if def.Instant {
+		// an instant's life is the owner's to set, not "kept" by being read: the
+		// same choice as at its end, and a way out that sends it away
+		items = append(items,
+			sheetItem{Label: "Need this again?", Sub: "1 hour · 1 day · 1 week · forever", OnTap: func() {
+				a.modal = nil
+				p.chrome = false
+				p.instant = newInstantPrompt(a, def)
+				a.Render(RefreshFull)
+			}},
+			sheetItem{Label: "Archive", Sub: "let it go now", OnTap: func() {
+				a.modal = nil
+				setInstantLife(a, def.ID, "archive")
+				p.leaveDoc(a)
+			}})
+		a.ShowModal(NewListSheet(a, def.Title, items))
+		return
+	}
 	if lbl := expiryLabel(def.ExpiresAt); lbl != "" {
 		items = append(items, sheetItem{Label: "Keep this", Sub: lbl + " unless kept  ·  sent by " + authorName(def.AddedBy), OnTap: func() {
 			a.Store.Event("keep", def.ID, nil)
@@ -643,6 +675,7 @@ func (p *Pager) dropArchived(a *App) {
 // with the index rebuilt for its new state.
 func (p *Pager) leaveDoc(a *App) {
 	p.dropReflect(a)
+	p.instant = nil
 	p.endSession(a)
 	if len(p.levels) > 1 {
 		p.levels = p.levels[:len(p.levels)-1]
@@ -701,6 +734,9 @@ func (p *Pager) count(l *Level) int {
 		return max((len(pruneList(p.store))+per-1)/per, 1)
 	case LvlIndex:
 		return len(indexPages)
+	case LvlInstants:
+		per := max(instantsPerPageCached, 1)
+		return max((len(instantDefs)+per-1)/per, 1)
 	case LvlArticle:
 		return len(l.Art.pages)
 	}
@@ -726,6 +762,8 @@ func ident(l *Level) string {
 		return "article:" + l.Art.def.ID
 	case LvlStats:
 		return "stats"
+	case LvlInstants:
+		return "instants"
 	}
 	return "categories"
 }
@@ -766,10 +804,18 @@ func (p *Pager) Render(a *App) {
 	case LvlStats:
 		DrawStatusBar(a)
 		p.coverHits = RenderStats(a, p, t.Idx, contentRect(a))
+	case LvlInstants:
+		DrawStatusBar(a)
+		p.coverHits = RenderInstants(a, p, t.Idx, contentRect(a))
 	case LvlArticle:
 		if p.reflect != nil {
 			DrawStatusBar(a)
 			p.reflect.Render(a)
+			return
+		}
+		if p.instant != nil {
+			DrawStatusBar(a)
+			p.instant.Render(a)
 			return
 		}
 		t.Art.cur = t.Idx
@@ -801,6 +847,8 @@ func (p *Pager) drawChrome(a *App) {
 			crumb = append(crumb, "Review to drop")
 		case LvlStats:
 			crumb = append(crumb, "Your reading")
+		case LvlInstants:
+			crumb = append(crumb, "Instants")
 		case LvlIndex:
 			if libFilter.Group != "" {
 				crumb = append(crumb, libFilter.Key)
@@ -856,6 +904,7 @@ func (p *Pager) ascend(a *App) {
 	p.chrome = false
 	finished := t.Kind == LvlArticle && p.reflect != nil // up from the page after the last page
 	p.dropReflect(a)
+	p.instant = nil // up from an instant's end leaves its life as it was
 	if t.Kind == LvlArticle {
 		p.endSession(a)
 		rebuildIndex(a.Store) // its status line (and maybe its filter bucket) changed
@@ -895,6 +944,17 @@ func (p *Pager) dropReflect(a *App) {
 
 func (p *Pager) lateral(a *App, dir int) {
 	t := p.top()
+	if p.instant != nil {
+		// "Need this again?": on without choosing leaves the instant as it is;
+		// back is the text
+		if dir > 0 {
+			p.ascend(a)
+		} else {
+			p.instant = nil
+			a.Render(RefreshFull)
+		}
+		return
+	}
 	if p.reflect != nil {
 		// on from the page after the last page is the queue; back is the text
 		if dir > 0 {
@@ -929,14 +989,20 @@ func (p *Pager) lateral(a *App, dir int) {
 	}
 	if next == t.Idx {
 		// "back" on the first page of a list leaves the list
-		if dir < 0 && (t.Kind == LvlGroups || t.Kind == LvlPrune || t.Kind == LvlIndex || t.Kind == LvlStats) {
+		if dir < 0 && (t.Kind == LvlGroups || t.Kind == LvlPrune || t.Kind == LvlIndex || t.Kind == LvlStats || t.Kind == LvlInstants) {
 			p.ascend(a)
 		}
 		// on from the last page of a document: the page after the last page
 		// (reflect.go). Not while away at the back looking at a note — the
 		// end of the notes is not the end of the reading.
 		if dir > 0 && t.Kind == LvlArticle && !t.Peek {
-			if r, _ := p.retFor(a, t.Art); r == nil {
+			if r, _ := p.retFor(a, t.Art); r == nil && t.Art.def.Instant {
+				// an instant has no reflection and is never "finished": it asks
+				// whether it is needed again (instants.go)
+				p.chrome = false
+				p.instant = newInstantPrompt(a, t.Art.def)
+				a.Render(RefreshFull)
+			} else if r == nil {
 				if pr := a.Store.Progress[t.Art.def.ID]; pr == nil || !pr.Finished { // a one-page document
 					a.Store.SetProgress(t.Art.def.ID, t.Art.blockAt(t.Idx), t.Art.pct(t.Idx), true)
 					a.Store.Event("finish", t.Art.def.ID, map[string]any{"pages": n})
@@ -1053,6 +1119,11 @@ func (p *Pager) Tick(a *App) {
 	}
 }
 
+// CancelKeys forgets the page buttons now held: a chord (instants.go) is not
+// a page turn or a hold, so the press that came first must do nothing when
+// it is let go.
+func (p *Pager) CancelKeys() { p.down = map[int]time.Time{} }
+
 // TouchCancel: the finger that was down was the hand holding the pen.
 func (p *Pager) TouchCancel(a *App) {
 	p.swiping = false
@@ -1095,9 +1166,13 @@ func (p *Pager) Touch(a *App, t Touch) {
 		p.reflect.Touch(a, t)
 		return
 	}
+	if p.instant != nil {
+		p.instant.Touch(a, t)
+		return
+	}
 
 	// the back button in a list's header
-	if k := top.Kind; (k == LvlGroups || k == LvlPrune || k == LvlIndex || k == LvlStats) &&
+	if k := top.Kind; (k == LvlGroups || k == LvlPrune || k == LvlIndex || k == LvlStats || k == LvlInstants) &&
 		t.Kind == TouchUp && image.Pt(t.X, t.Y).In(queueBack) {
 		p.ascend(a)
 		return
@@ -1117,7 +1192,7 @@ func (p *Pager) Touch(a *App, t Touch) {
 				}
 			}
 		}
-	case LvlGroups, LvlPrune, LvlStats:
+	case LvlGroups, LvlPrune, LvlStats, LvlInstants:
 		if t.Kind == TouchUp {
 			for _, h := range p.coverHits {
 				if image.Pt(t.X, t.Y).In(h.R) {

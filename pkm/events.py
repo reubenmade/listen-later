@@ -17,6 +17,9 @@ Kinds (dotted; filter by prefix with "card." etc.):
     card.upserted | card.removed
     document.added | document.updated | document.expiry_set |
     document.expired | document.kept | document.restored | document.archived
+    instant.extended | instant.saved | instant.archived
+                                          the owner's choice at the end of an instant,
+                                          from the device (data: life, expires_at)
     collection.changed | suggestions.set | archive.proposed | archive.resolved
     agent.created | agent.revoked | audit.undone
 """

@@ -70,6 +70,10 @@ builder:builder-threads
 builder-thread:builder-thread
 battery:battery
 battery-landscape:battery-landscape
+instants-page:instants-page
+instants-empty:instants-empty
+instant-prompt:instant-prompt
+instant-note-back:instant-note-back
 "
 
 missing=0

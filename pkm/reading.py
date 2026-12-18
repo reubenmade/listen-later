@@ -35,7 +35,8 @@ def stats(days=30, principal=None):
     with store.read() as cur:
         rows = cur.execute('''SELECT e.article_id, e.ts, e.data, e.device, a.title, a.kind FROM kobo_events e
                               LEFT JOIN articles a ON a.id = e.article_id
-                              WHERE e.type = 'session' AND substr(e.ts, 1, 10) >= date('now', ?) ORDER BY e.ts''',
+                              WHERE e.type = 'session' AND substr(e.ts, 1, 10) >= date('now', ?)
+                              AND COALESCE(a.instant, 0) = 0 ORDER BY e.ts''',
                            (f'-{days} days',)).fetchall()
     by_day = defaultdict(lambda: {'seconds': 0, 'words': 0, 'pages': 0, 'sessions': 0})
     by_doc = defaultdict(lambda: {'seconds': 0, 'words': 0, 'pages': 0, 'sessions': 0, 'title': '', 'kind': ''})
@@ -117,7 +118,7 @@ def _session_rows(cur):
     tz = store.owner_tz()
     out = []
     rows = cur.execute('''SELECT e.ts, e.data, a.title FROM kobo_events e LEFT JOIN articles a ON a.id = e.article_id
-                          WHERE e.type = 'session' ORDER BY e.ts''').fetchall()
+                          WHERE e.type = 'session' AND COALESCE(a.instant, 0) = 0 ORDER BY e.ts''').fetchall()
     for r in rows:
         d = store.loads(r['data'], {}) or {}
         try:

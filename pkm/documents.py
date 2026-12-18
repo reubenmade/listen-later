@@ -10,6 +10,14 @@ What this layer adds to an article row (all additive columns):
                         HTML link stops working" — a different thing)
     kept_at             the owner engaged with it: expiry no longer applies
     expired_at          when expiry archived it (it happens once only)
+    instant             1 = an *instant*: an ephemeral document an agent pushes
+                        to the e-reader's own instants page (a recipe, a
+                        pre-call card). Never in the reading list, the queue,
+                        library search, suggestions or archive proposals. Its
+                        life is reading_expires_at (default 1 day); the owner
+                        extends it (1 hour / 1 day / 1 week) or keeps it
+                        forever (instant_saved_at) from the device. Reading it
+                        does not make it permanent: only writing on it does.
 
 Expiry ("touch it and it stays"): an agent may send a document with an
 expiry (>= 1 hour ahead, no maximum). Only that agent may later set, move or
@@ -44,10 +52,14 @@ ENGAGED_SECONDS = 300     # or five minutes of active reading
 MIN_TTL = timedelta(hours=1)
 PUBLIC_LINK_DAYS = 36500  # articles.expires_at for documents kept in the library
 KINDS = ('article', 'book')
+INSTANT_TTL = timedelta(days=1)       # an instant's life when its sender gives none
+# what the owner can choose at the end of an instant (device op "instant")
+INSTANT_LIVES = {'hour': timedelta(hours=1), 'day': timedelta(days=1), 'week': timedelta(weeks=1)}
 MAX_META = 4096
 
 _COLS = '''id, title, author, kind, source_url, created_at, status, archived, added_by, added_note, meta,
-           reading_expires_at, kept_at, expired_at, updated_at, quality_score'''
+           reading_expires_at, kept_at, expired_at, updated_at, quality_score,
+           COALESCE(instant, 0) AS instant, instant_saved_at'''
 
 
 def _row(cur, article_id):
@@ -100,13 +112,15 @@ def _summary(r, cat, meta, prog):
         'progress': round(p.get('pct') or 0, 3), 'finished': bool(p.get('finished')),
         'topics': (cat or {}).get('topics') or [], 'summary': (cat or {}).get('summary') or '',
         'added_by': r.get('added_by'), 'expires_at': _expiry_view(r),
+        'instant': bool(r.get('instant')), 'saved_forever': bool(r.get('instant_saved_at')),
     }
 
 
 def search(principal, q=None, kind=None, status=None, archived=False, added_by=None, collection=None,
-           limit=25, cursor=None):
+           limit=25, cursor=None, instant=None):
     """Find documents. q matches title, author, catalogue summary and topics
-    (every word must match). status: unread | reading | finished."""
+    (every word must match). status: unread | reading | finished. Instants
+    are left out unless instant is true (only instants) or "any" (both)."""
     principal.need('read')
     try:
         limit = max(1, min(int(limit or 25), 100))
@@ -118,6 +132,10 @@ def search(principal, q=None, kind=None, status=None, archived=False, added_by=N
     if archived is not None and archived != 'any':
         where.append('COALESCE(a.archived, 0) = ?')
         args.append(1 if archived in (True, 'true', '1', 1) else 0)
+    if instant in (True, 'true', '1', 1):
+        where.append('COALESCE(a.instant, 0) = 1')
+    elif instant != 'any':
+        where.append('COALESCE(a.instant, 0) = 0')
     if kind:
         where.append("COALESCE(a.kind, 'article') = ?")
         args.append(kind)
@@ -189,9 +207,12 @@ def engaged(cur, article_id):
     if f['kept_by_owner']:
         return 'kept'
     from . import brief
-    r = cur.execute('SELECT meta FROM articles WHERE id = ?', (article_id,)).fetchone()
-    if r and brief.is_brief(r['meta']):
-        return None         # a daily brief is meant to be read and let go: only writing on it keeps it
+    r = cur.execute('SELECT meta, instant FROM articles WHERE id = ?', (article_id,)).fetchone()
+    if r and (brief.is_brief(r['meta']) or r['instant']):
+        # a daily brief is meant to be read and let go: only writing on it keeps it.
+        # So is an instant (a recipe, a card for a call): opening it and reading it
+        # to the end must not make it permanent; the owner says "forever" explicitly.
+        return None
     if f['finished']:
         return 'finished'
     if f['progress'] >= ENGAGED_PCT:
@@ -265,6 +286,7 @@ def get(principal, article_id):
         'toc': meta.get('toc') or [], 'catalogue': cat or None, 'engagement': facts,
         'added_by': r.get('added_by'), 'added_note': r.get('added_note'), 'meta': store.loads(r.get('meta'), {}) or {},
         'expires_at': _expiry_view(r), 'kept_at': r.get('kept_at'), 'expired_at': r.get('expired_at'),
+        'instant': bool(r.get('instant')), 'saved_forever': bool(r.get('instant_saved_at')),
         'collections': cols, 'annotations': n_ann,
     }
 
@@ -341,6 +363,7 @@ def _meta_arg(meta):
 def _duplicate(cur, source_url=None, text_hash=None):
     if source_url:
         r = cur.execute('''SELECT id FROM articles WHERE source_url = ? AND COALESCE(archived, 0) = 0
+                           AND COALESCE(instant, 0) = 0
                            AND (status IS NULL OR status IN ('ready', 'pending')) ORDER BY created_at LIMIT 1''',
                         (source_url,)).fetchone()
         if r:
@@ -348,6 +371,7 @@ def _duplicate(cur, source_url=None, text_hash=None):
     if text_hash:
         r = cur.execute('''SELECT e.article_id FROM doc_enrichment e JOIN articles a ON a.id = e.article_id
                            WHERE e.text_hash = ? AND e.duplicate_of IS NULL AND COALESCE(a.archived, 0) = 0
+                           AND COALESCE(a.instant, 0) = 0
                            ORDER BY a.created_at LIMIT 1''', (text_hash,)).fetchone()
         if r:
             return r['article_id']
@@ -355,8 +379,10 @@ def _duplicate(cur, source_url=None, text_hash=None):
 
 
 def add(principal, url=None, text=None, markdown=None, file_base64=None, filename=None, title=None, author=None,
-        kind=None, note=None, expires_at=None, ttl=None, meta=None, media_gate=False):
-    """Add a document. Exactly one of url, text, markdown or file_base64."""
+        kind=None, note=None, expires_at=None, ttl=None, meta=None, media_gate=False, instant=False):
+    """Add a document. Exactly one of url, text, markdown or file_base64.
+    instant: an ephemeral document for the e-reader's instants page; it lives
+    for ttl / expires_at, or one day when neither is given."""
     principal.need('documents:write')
     given = [k for k, v in (('url', url), ('text', text), ('markdown', markdown), ('file_base64', file_base64)) if v]
     if len(given) != 1:
@@ -367,7 +393,12 @@ def add(principal, url=None, text=None, markdown=None, file_base64=None, filenam
     meta = _meta_arg(meta)
     if kind is not None and kind not in KINDS:
         raise Invalid(f'kind must be one of {", ".join(KINDS)}')
+    if instant not in (None, True, False):
+        raise Invalid('instant must be true or false')
+    instant = bool(instant)
     expiry = _expiry_arg(expires_at, ttl)
+    if instant and not expiry:
+        expiry = store.iso(store.now_dt() + INSTANT_TTL)
 
     from . import ingest
     source_url, html, pdf_bytes, book = None, None, None, False
@@ -387,7 +418,7 @@ def add(principal, url=None, text=None, markdown=None, file_base64=None, filenam
                 raise Invalid('url must be an http(s) URL')
             source_url = url
             with store.read() as cur:
-                dup = _duplicate(cur, source_url=url)
+                dup = None if instant else _duplicate(cur, source_url=url)   # an instant is its own thing
             if dup:
                 return _duplicate_result(dup)
             final, ctype, data = ingest.safe_get(url, refuse_media=True) if media_gate else ingest.safe_get(url)
@@ -441,7 +472,7 @@ def add(principal, url=None, text=None, markdown=None, file_base64=None, filenam
             raise Invalid('no readable text in what was sent')
         th = enrich._text_hash(blocks)
         with store.read() as cur:
-            dup = _duplicate(cur, text_hash=th)
+            dup = None if instant else _duplicate(cur, text_hash=th)
         if dup:
             return _duplicate_result(dup)
 
@@ -449,13 +480,15 @@ def add(principal, url=None, text=None, markdown=None, file_base64=None, filenam
     now = store.now()
     with store.tx() as cur:
         cur.execute('''INSERT INTO articles (id, title, html, expires_at, source_url, status, kind, author, archived,
-                                             added_by, added_note, meta, reading_expires_at, updated_at)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)''',
+                                             added_by, added_note, meta, reading_expires_at, updated_at, instant)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)''',
                     (article_id, title or 'Untitled', html or '', store.iso(store.now_dt() + timedelta(days=PUBLIC_LINK_DAYS)),
                      source_url, 'pending' if pdf_bytes else 'ready', kind, author or '', principal.id, note,
-                     store.dumps(meta), expiry, now))
+                     store.dumps(meta), expiry, now, 1 if instant else 0))
         after = {'title': title, 'kind': kind, 'source_url': source_url, 'expires_at': expiry, 'note': note}
-        if blocks and th:
+        if instant:
+            after['instant'] = True
+        if blocks and th and not instant:
             # so a second copy sent before cataloguing runs is still recognised
             # (enrich.py fills in the rest of the row later; fp NULL = not done)
             cur.execute('''INSERT OR IGNORE INTO doc_enrichment (article_id, fp, text_hash, created_at)
@@ -469,7 +502,7 @@ def add(principal, url=None, text=None, markdown=None, file_base64=None, filenam
     words = sum(len(b['text'].split()) for b in blocks if b['t'] != 'img') if blocks else None
     return {'id': article_id, 'status': 'pending' if pdf_bytes else 'ready', 'title': title or 'Untitled',
             'kind': kind, 'words': words, 'blocks': len(blocks) if blocks else None, 'added_by': principal.id,
-            'expires_at': expiry, 'duplicate_of': None}
+            'expires_at': expiry, 'duplicate_of': None, **({'instant': True} if instant else {})}
 
 
 def _duplicate_result(existing):
@@ -565,6 +598,10 @@ def set_expiry(principal, article_id, expires_at=None, ttl=None, clear=False):
         r = _row(cur, article_id)
         if r.get('added_by') != principal.id:
             raise Forbidden('only the agent that sent a document can change its expiry')
+        if r.get('instant_saved_at'):
+            raise Forbidden('the owner saved this instant forever; it is theirs now')
+        if r.get('instant') and clear:
+            raise Invalid('an instant always has an expiry; move it with ttl or expires_at')
         if r.get('kept_at'):
             raise Forbidden('the owner has engaged with this document; it is permanent now')
         if r.get('expired_at'):
@@ -588,6 +625,44 @@ def keep(cur, article_id, reason, actor='user'):
     events.emit(cur, 'document.kept', actor, article_id=article_id, subject=f'document:{article_id}',
                 audience=r['added_by'], data={'reason': reason, 'was_expiring_at': r['reading_expires_at']})
     return True
+
+
+def instant_life(cur, article_id, life, actor='user', device=None):
+    """The owner's choice at the end of an instant (the device's "instant" op):
+    life = hour | day | week (it expires that long from now), forever (kept on
+    the instants page for good), or archive (gone now). Raises ValueError for
+    a document that is not an instant or a life that is not one of those, so a
+    bad op is parked on the device instead of retried. Returns what happened."""
+    r = cur.execute('''SELECT added_by, instant, archived, reading_expires_at, instant_saved_at FROM articles
+                       WHERE id = ?''', (article_id,)).fetchone()
+    if not r:
+        raise ValueError(f'no document {article_id!r}')
+    if not r['instant']:
+        raise ValueError('not an instant')
+    now, agent = store.now(), r['added_by']
+    subject = f'document:{article_id}'
+    if life == 'archive':
+        cur.execute('UPDATE articles SET archived = 1, updated_at = ? WHERE id = ?', (now, article_id))
+        events.emit(cur, 'instant.archived', actor, article_id=article_id, subject=subject, audience=agent,
+                    data={'device': device})
+        return {'life': 'archive'}
+    if life == 'forever':
+        # no expiry any more; kept_at stops the sweep exactly as it does for any kept document
+        cur.execute('''UPDATE articles SET reading_expires_at = NULL, instant_saved_at = ?, kept_at = COALESCE(kept_at, ?),
+                       archived = 0, updated_at = ? WHERE id = ?''', (now, now, now, article_id))
+        events.emit(cur, 'instant.saved', actor, article_id=article_id, subject=subject, audience=agent,
+                    data={'device': device, 'was_expiring_at': r['reading_expires_at']})
+        return {'life': 'forever'}
+    if life not in INSTANT_LIVES:
+        raise ValueError(f'instant life must be hour, day, week, forever or archive, not {life!r}')
+    at = store.iso(store.now_dt() + INSTANT_LIVES[life])
+    # a fresh expiry replaces "forever" too (the owner changed their mind); kept_at goes so
+    # the sweep applies again. Reading never keeps an instant, writing on it still does.
+    cur.execute('''UPDATE articles SET reading_expires_at = ?, instant_saved_at = NULL, kept_at = NULL,
+                   expired_at = NULL, archived = 0, updated_at = ? WHERE id = ?''', (at, now, article_id))
+    events.emit(cur, 'instant.extended', actor, article_id=article_id, subject=subject, audience=agent,
+                data={'device': device, 'life': life, 'expires_at': at, 'was_expiring_at': r['reading_expires_at']})
+    return {'life': life, 'expires_at': at}
 
 
 def check_engagement(cur, article_ids):

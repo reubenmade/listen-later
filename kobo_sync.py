@@ -590,13 +590,56 @@ def _doc(row, need_blocks=False):
 def _queue_rows(include_archived=False):
     conn = _db.get_connection()
     cur = conn.cursor()
-    where = "(status IS NULL OR status = 'ready')"
+    # instants (pkm.documents) are not in the reading list, the queue or any
+    # surface built from it: they have their own listing, _instant_rows()
+    where = "(status IS NULL OR status = 'ready') AND COALESCE(instant, 0) = 0"
     if not include_archived:
         where += ' AND (archived = 0 OR archived IS NULL)'
     cur.execute(f'SELECT {_LIST_COLS} FROM articles WHERE {where} ORDER BY created_at DESC')
     rows = [dict(r) for r in cur.fetchall()]
     conn.close()
     return rows
+
+
+def _instant_rows():
+    """The live instants, newest first: not archived, and either saved forever
+    or not past their expiry (the sweep in pkm.device.sync_extras archives the
+    ones that are, but a push can land between sweeps)."""
+    from pkm import store
+    conn = _db.get_connection()
+    cur = conn.cursor()
+    cur.execute(f'''SELECT {_LIST_COLS}, reading_expires_at, instant_saved_at FROM articles
+                    WHERE COALESCE(instant, 0) = 1 AND (status IS NULL OR status = 'ready')
+                    AND (archived = 0 OR archived IS NULL)
+                    AND (instant_saved_at IS NOT NULL OR reading_expires_at IS NULL OR reading_expires_at > ?)
+                    ORDER BY created_at DESC''', (store.now(),))
+    rows = [dict(r) for r in cur.fetchall()]
+    conn.close()
+    return rows
+
+
+def _instants(extras, progress):
+    """What /api/kobo/sync returns under "instants" (additive: a device that
+    predates them never reads the key). Each is a document summary like an
+    article's, plus saved (kept forever) and, if not, expires_at."""
+    out = []
+    for row in _instant_rows():
+        meta, _, _ = _doc(row)
+        if meta['words'] == 0:
+            continue
+        meta = dict(meta)
+        meta['created_at'] = row.get('created_at')
+        meta.pop('toc', None)
+        meta.pop('pages', None)
+        if row['id'] in progress:
+            meta['progress'] = progress[row['id']]
+        meta.update(extras['per_doc'].get(row['id'], {}))   # added_by, added_note, expires_at
+        meta['instant'] = True
+        meta['saved'] = bool(row.get('instant_saved_at'))
+        if meta['saved']:
+            meta.pop('expires_at', None)
+        out.append(meta)
+    return out
 
 
 def _row(article_id):
@@ -744,7 +787,9 @@ def sync():
                     'stats': _habit(),
                     # additive: the builder's Claude is waiting on this many context requests
                     # (builder_context.py); the device answers them after the sync
-                    'builder_context': _builder_context()})
+                    'builder_context': _builder_context(),
+                    # additive: instants (agent-pushed, ephemeral), never inside "articles"
+                    'instants': _instants(extras, progress)})
 
 
 def _builder_context():

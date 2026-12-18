@@ -206,6 +206,8 @@ def gather(day):
         have = {r[1] for r in cur.execute('PRAGMA table_info(articles)').fetchall()}
         cols = ', '.join(c for c in ('id', 'title', 'author', 'kind', 'meta') if c in have)
         arts = {r['id']: dict(r) for r in cur.execute(f'SELECT {cols} FROM articles').fetchall()}
+        if 'instant' in have:     # instants (a recipe, a card for a call) are not reading: the brief leaves them out
+            briefs = set(briefs) | {r['id'] for r in cur.execute('SELECT id FROM articles WHERE instant = 1').fetchall()}
         prog = {r['article_id']: dict(r) for r in cur.execute('SELECT article_id, pct, finished FROM kobo_progress')}
         docs = {}
 
@@ -326,7 +328,7 @@ def candidates(day, read_ids):
         briefs = brief_ids(cur)
         have = {r[1] for r in cur.execute('PRAGMA table_info(articles)').fetchall()}
         rows = cur.execute(f'''SELECT id, title, {'created_at' if 'created_at' in have else "'' AS created_at"}
-                               FROM articles WHERE COALESCE(archived, 0) = 0
+                               FROM articles WHERE COALESCE(archived, 0) = 0 AND COALESCE(instant, 0) = 0
                                AND (status IS NULL OR status = 'ready')''').fetchall()
         prog = {r['article_id']: dict(r) for r in cur.execute('SELECT article_id, pct, finished FROM kobo_progress')}
         try:

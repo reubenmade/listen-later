@@ -141,6 +141,13 @@ COLUMNS = [
     ('articles', 'kept_at TEXT'),             # engagement made it permanent
     ('articles', 'expired_at TEXT'),          # archived by its expiry (once only)
     ('articles', 'updated_at TEXT'),
+    # instants: an agent-pushed ephemeral document (a recipe, a pre-call card)
+    # that lives on the device's own instants page, never in the reading list.
+    # instant = 1 marks it; its life is reading_expires_at, as for any agent
+    # document; instant_saved_at = the owner chose "forever" (no expiry, still
+    # an instant, still off the reading list).
+    ('articles', 'instant INTEGER DEFAULT 0'),
+    ('articles', 'instant_saved_at TEXT'),
     ('kobo_annotations', 'author TEXT'),      # NULL = the owner
     ('kobo_annotations', 'parent_id TEXT'),
     ('cards', 'byline TEXT'),                 # the assistant that wrote it, when one connection speaks for several

@@ -67,6 +67,9 @@ type libMeta struct {
 	AddedBy   string `json:"added_by,omitempty"`
 	AddedNote string `json:"added_note,omitempty"`
 	ExpiresAt string `json:"expires_at,omitempty"` // leaves the list then, unless kept
+	// Instants (instants.go): sent with the server's "instants" listing only.
+	Instant bool `json:"instant,omitempty"`
+	Saved   bool `json:"saved,omitempty"` // the owner kept it forever: no expiry
 	// Paper: how this book opens and reads on paper (READ-16), as the newest
 	// client to change it left it. Absent for books never read on paper.
 	Paper *paperSync `json:"paper,omitempty"`
@@ -144,6 +147,67 @@ func readLibIndex(dataDir string) []libMeta {
 	return idx
 }
 
+// defFromLib reads one fetched document body from the card into the shape the
+// screens draw. false: listed but not fetched (or unreadable).
+func defFromLib(dataDir string, m libMeta) (ArticleDef, bool) {
+	data, err := os.ReadFile(filepath.Join(libDir(dataDir), m.ID+".json"))
+	if err != nil {
+		return ArticleDef{}, false
+	}
+	var art libArticle
+	if err := json.Unmarshal(data, &art); err != nil || len(art.Blocks) == 0 {
+		return ArticleDef{}, false
+	}
+	def := ArticleDef{ID: m.ID, Title: m.Title, Byline: m.Source, Mins: m.Mins, Dek: m.Dek,
+		Kind: m.Kind, Words: m.Words, TOC: art.TOC, Imgs: map[int]string{},
+		Source: m.Source, SourceURL: m.SourceURL, Topics: m.Topics, DocType: m.DocType, Summary: m.Summary, Threads: m.Threads, Question: m.Question,
+		AddedBy: m.AddedBy, AddedNote: m.AddedNote, ExpiresAt: m.ExpiresAt, Instant: m.Instant, Saved: m.Saved}
+	if art.Pages != nil {
+		def.Pages = *art.Pages
+	}
+	if def.Kind == "" {
+		def.Kind = "article"
+	}
+	if m.Author != "" {
+		def.Byline = m.Author
+	}
+	if def.Byline == "" {
+		def.Byline = "saved " + def.Kind
+	}
+	for i, b := range art.Blocks {
+		text := b.Text
+		if b.T == "img" {
+			text = ""
+			p := imgPath(dataDir, m.ID, b.Src)
+			if st, err := os.Stat(p); err == nil && st.Size() > 0 {
+				def.Imgs[i] = p
+			}
+		}
+		if b.Link != nil && b.Link.Article != "" {
+			if def.Links == nil {
+				def.Links = map[int]docLink{}
+			}
+			def.Links[i] = *b.Link
+		}
+		if len(b.Links) > 0 {
+			if def.Hrefs == nil {
+				def.Hrefs = map[int][]libLink{}
+			}
+			def.Hrefs[i] = b.Links
+		}
+		if len(b.Refs) > 0 {
+			if def.Refs == nil {
+				def.Refs = map[int][][4]int{}
+			}
+			def.Refs[i] = b.Refs
+		}
+		def.Paras = append(def.Paras, text)
+		def.Kinds = append(def.Kinds, b.T)
+		def.Levels = append(def.Levels, b.Level)
+	}
+	return def, true
+}
+
 // LoadLibrary swaps the synced library in for the built-in articles, merges
 // the server's reading positions into the store, and rebuilds the index for
 // the current filter. Returns the number of documents (0 = nothing synced;
@@ -156,6 +220,7 @@ func LoadLibrary(dataDir string, store *Store) int {
 	var out []ArticleDef
 	fin := map[string]string{}
 	defer func() { finishedAt = fin }()
+	LoadInstants(dataDir, store) // their own list: never in `articles`, whatever the queue holds
 	for _, m := range readLibIndex(dataDir) {
 		if p := m.Progress; p != nil && store != nil {
 			store.MergeServerProgress(m.ID, p.Block, p.Word, p.Pct, p.Finished, p.TS)
@@ -166,60 +231,9 @@ func LoadLibrary(dataDir string, store *Store) int {
 		if store != nil && store.Progress[m.ID] != nil && store.Progress[m.ID].Archived {
 			continue
 		}
-		data, err := os.ReadFile(filepath.Join(libDir(dataDir), m.ID+".json"))
-		if err != nil {
+		def, ok := defFromLib(dataDir, m)
+		if !ok {
 			continue // listed but not fetched yet
-		}
-		var art libArticle
-		if err := json.Unmarshal(data, &art); err != nil || len(art.Blocks) == 0 {
-			continue
-		}
-		def := ArticleDef{ID: m.ID, Title: m.Title, Byline: m.Source, Mins: m.Mins, Dek: m.Dek,
-			Kind: m.Kind, Words: m.Words, TOC: art.TOC, Imgs: map[int]string{},
-			Source: m.Source, SourceURL: m.SourceURL, Topics: m.Topics, DocType: m.DocType, Summary: m.Summary, Threads: m.Threads, Question: m.Question,
-			AddedBy: m.AddedBy, AddedNote: m.AddedNote, ExpiresAt: m.ExpiresAt}
-		if art.Pages != nil {
-			def.Pages = *art.Pages
-		}
-		if def.Kind == "" {
-			def.Kind = "article"
-		}
-		if m.Author != "" {
-			def.Byline = m.Author
-		}
-		if def.Byline == "" {
-			def.Byline = "saved " + def.Kind
-		}
-		for i, b := range art.Blocks {
-			text := b.Text
-			if b.T == "img" {
-				text = ""
-				p := imgPath(dataDir, m.ID, b.Src)
-				if st, err := os.Stat(p); err == nil && st.Size() > 0 {
-					def.Imgs[i] = p
-				}
-			}
-			if b.Link != nil && b.Link.Article != "" {
-				if def.Links == nil {
-					def.Links = map[int]docLink{}
-				}
-				def.Links[i] = *b.Link
-			}
-			if len(b.Links) > 0 {
-				if def.Hrefs == nil {
-					def.Hrefs = map[int][]libLink{}
-				}
-				def.Hrefs[i] = b.Links
-			}
-			if len(b.Refs) > 0 {
-				if def.Refs == nil {
-					def.Refs = map[int][][4]int{}
-				}
-				def.Refs[i] = b.Refs
-			}
-			def.Paras = append(def.Paras, text)
-			def.Kinds = append(def.Kinds, b.T)
-			def.Levels = append(def.Levels, b.Level)
 		}
 		out = append(out, def)
 	}

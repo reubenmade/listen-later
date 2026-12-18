@@ -133,6 +133,16 @@ type App struct {
 	selecting func() bool
 	// OnSleep suspends the device (set by the device backend; nil in the sim).
 	OnSleep func()
+	// Instants (instants.go). OnInstants opens the instants page and OnInstant
+	// one instant, from anywhere (the pager sets both). held: the page buttons
+	// down now and since when; chording: both were pressed together and the
+	// rest of that press belongs to the chord. onSynced is told once when the
+	// sync the chord started has finished.
+	OnInstants func()
+	OnInstant  func(id string)
+	held       map[int]time.Time
+	chording   bool
+	onSynced   func(res SyncResult, err error)
 }
 
 // RequestSleep asks the backend to suspend, if it can.
@@ -220,6 +230,7 @@ func (a *App) Render(mode RefreshMode) {
 	if s := a.top(); s != nil {
 		s.Render(a)
 	}
+	a.drawInstantTab() // the ribbon on the right edge (instants.go); under any modal
 	if a.modal != nil {
 		a.modal.Render(a)
 	}
@@ -250,6 +261,10 @@ func (a *App) DispatchKey(e KeyEvent) {
 	// Power button and sleep cover never get here on device: the kit runtime
 	// owns them (they suspend). Ignore the cover's other edge too.
 	if e.Code == 116 || e.Code == 35 || e.Code == 59 {
+		return
+	}
+	// Both page buttons together are a chord (instants.go), not two presses.
+	if a.chordKey(e) {
 		return
 	}
 	if a.modal == nil {
@@ -414,6 +429,9 @@ func (a *App) immersive() bool {
 }
 
 func (a *App) dispatch(t Touch) {
+	if a.instantTabTap(t) { // the ribbon on the right edge
+		return
+	}
 	if a.modal == nil && t.Kind == TouchUp {
 		if tt, ok := a.top().(topTapper); ok && tt.TopTap(a, t) {
 			return
@@ -455,6 +473,7 @@ func (a *App) RunNoInitialRender() {
 			// whatever the user is doing.
 			if a.modal == nil && a.top() != nil {
 				a.top().Render(a)
+				a.drawInstantTab()
 				a.D.Refresh(image.Rect(0, 0, a.W, StatusBarH), RefreshAuto)
 			}
 		}

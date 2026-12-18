@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(go:*)",
+      "Bash(gofmt:*)",
+      "Bash(git:*)",
+      "Bash(python3:*)",
+      "Bash(pip:*)",
+      "Bash(ls:*)",
+      "Bash(mkdir:*)",
+      "Bash(timeout:*)",
+      "Bash(./kobo/dev/sim.sh:*)",
+      "Bash(kobo/dev/sim.sh:*)"
+    ]
+  },
+  "env": {
+    "PATH": "/home/hatch/workspace/tools/go/bin:/usr/local/bin:/usr/bin:/bin"
+  }
+}

@@ -26,7 +26,8 @@ def set_suggestions(principal, items, note=None, label=None, cur=None):
         raise Invalid('items list required')
     note = str(note or '')[:1000]
     with store.using(cur) as cur:
-        known = {r['id'] for r in cur.execute('SELECT id FROM articles').fetchall()}
+        # instants are not reading: they cannot be suggested as what to read next
+        known = {r['id'] for r in cur.execute('SELECT id FROM articles WHERE COALESCE(instant, 0) = 0').fetchall()}
         kept = [i for i in items if isinstance(i, dict) and i.get('article_id') in known][:MAX_SUGGESTIONS]
         before = [{'article_id': r['article_id'], 'reason': r['reason'], 'note': r['note'], 'agent': r['agent']}
                   for r in cur.execute('SELECT * FROM agent_suggestions WHERE principal = ? ORDER BY rank',
@@ -53,7 +54,7 @@ def current_suggestions(include_archived=True):
         if not last:
             return []
         sql = '''SELECT s.*, a.title FROM agent_suggestions s JOIN articles a ON a.id = s.article_id
-                 WHERE s.principal IS ?'''
+                 WHERE s.principal IS ? AND COALESCE(a.instant, 0) = 0'''
         if not include_archived:
             sql += ' AND (a.archived = 0 OR a.archived IS NULL)'
         rows = cur.execute(sql + ' ORDER BY s.rank', (last['principal'],)).fetchall()
@@ -105,11 +106,13 @@ def propose_archive(principal, article_id, reason):
     principal.need('organise')
     reason = store.text_arg(reason, 'reason', 200, required=True)
     with store.tx() as cur:
-        a = cur.execute('SELECT archived FROM articles WHERE id = ?', (article_id,)).fetchone()
+        a = cur.execute('SELECT archived, instant FROM articles WHERE id = ?', (article_id,)).fetchone()
         if not a:
             raise NotFound(f'no document {article_id!r}')
         if a['archived']:
             raise Invalid('already archived')
+        if a['instant']:
+            raise Invalid('an instant is not in the reading list; it leaves by itself when it expires')
         why = protected_reason(cur, article_id)
         if why:
             raise Forbidden(f'not proposed: {why}')
@@ -163,7 +166,7 @@ def open_proposals():
     """For the device: the curator's first (its order), then other agents'."""
     with store.read() as cur:
         rows = cur.execute('''SELECT p.* FROM archive_proposals p JOIN articles a ON a.id = p.article_id
-                              WHERE p.state = 'open'
+                              WHERE p.state = 'open' AND COALESCE(a.instant, 0) = 0
                               ORDER BY CASE WHEN p.agent = 'curator' THEN 0 ELSE 1 END, p.position, p.id''').fetchall()
     return [dict(r) for r in rows]
 
