@@ -1182,6 +1182,8 @@ func main() {
 	a.SetTurn(0)
 
 	simInstants(a, pg, d)
+	simReactive(a, pg, d)
+	simPopcorn(a, pg, d)
 	simPaper(a, pg, d)
 
 	drawSleepScreen(a, d.Canvas(), false)

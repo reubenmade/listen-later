@@ -20,6 +20,8 @@ Kinds (dotted; filter by prefix with "card." etc.):
     instant.extended | instant.saved | instant.archived
                                           the owner's choice at the end of an instant,
                                           from the device (data: life, expires_at)
+    instant.state                         the owner changed a reactive instant's inputs (data: rev,
+                                          changed {name: {from, to, label}}, device); read it with reactive_state
     collection.changed | suggestions.set | archive.proposed | archive.resolved
     agent.created | agent.revoked | audit.undone
 """

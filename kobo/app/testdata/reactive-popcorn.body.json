@@ -1,0 +1,118 @@
+{
+ "id": "rx-popcorn-test",
+ "title": "Why popcorn pops — and why some kernels refuse",
+ "kind": "article",
+ "author": "",
+ "source": "",
+ "hash": "rxtest",
+ "words": 617,
+ "mins": 3,
+ "dek": "",
+ "images": 0,
+ "lv": 1,
+ "blocks": [
+  {
+   "t": "h",
+   "text": "A pressure cooker the size of a tooth",
+   "level": 2
+  },
+  {
+   "t": "p",
+   "text": "Every kernel you pop is a sealed pressure vessel. The orange hull — the pericarp — is only about 0.16 mm thick, yet it is the strongest part of the system. Inside sits starchy endosperm holding 24mg of water at 13.8% moisture. Scrub that blue number and watch the whole page answer."
+  },
+  {
+   "t": "p",
+   "text": "Illustration: Anatomy of a kernel. Hull outside, starch and water inside, germ at the base. The water is bound through the starch, not pooled — the droplets are symbolic."
+  },
+  {
+   "t": "h",
+   "text": "Heat it and the water has nowhere to go",
+   "level": 2
+  },
+  {
+   "t": "p",
+   "text": "Past 100°C the water wants to boil, but the hull will not let the steam leave, so pressure climbs steeply instead. At 180°C the steam inside reaches about 10.1bar. A hull with strength 10.0MPa gives way near 10.3bar, leaving a margin of -0.2bar. Positive margin: it pops. Negative: it sits there, an old maid."
+  },
+  {
+   "t": "p",
+   "text": "Kernel temperature: 180°C (slide from 140°C to 210°C)."
+  },
+  {
+   "t": "p",
+   "text": "Chart: Steam pressure vs hull strength. Steam inside 10bar; Hull limit 10bar."
+  },
+  {
+   "t": "p",
+   "text": "Illustration: Heat, pressurise, rupture. The foam that bursts out is gelatinised starch; it sets as it cools into the flake."
+  },
+  {
+   "t": "p",
+   "text": "In a 2015 oven test, 17 of 50 kernels popped at 170°C but 48 of 50 popped at 180°C. That cliff is the pressure curve: ten degrees near the top is worth several bar. Drag the temperature slider down and feel how fast the margin dies."
+  },
+  {
+   "t": "h",
+   "text": "Moisture is the whole game",
+   "level": 2
+  },
+  {
+   "t": "p",
+   "text": "Too dry and there is not enough superheated water to blow the starch open. Too wet and the hull softens and leaks pressure early, so flakes come out small and chewy. At 13.8% this model estimates 45cm³/g of expansion and 4% unpopped. The optimum reported across studies sits near 13.5–14%, and it shifts a little by hybrid."
+  },
+  {
+   "t": "p",
+   "text": "Kernel moisture: 13.8% (slide from 10.0% to 17.0%)."
+  },
+  {
+   "t": "p",
+   "text": "Chart: Expansion volume vs moisture (estimate). Curves: Expansion cm³/g."
+  },
+  {
+   "t": "h",
+   "text": "Two shapes, two jobs",
+   "level": 2
+  },
+  {
+   "t": "p",
+   "text": "Illustration: Left: butterfly — irregular, tender, maximum volume. Right: mushroom — a dense ball that survives coating and tumbling."
+  },
+  {
+   "t": "p",
+   "text": "Table: Butterfly vs mushroom. | Butterfly | Mushroom. Flake | Irregular wings | Round ball. Best for | Volume, tenderness | Coating, choc drizzle. Optimum moisture | 13–14.5% | 12.5–13.5%. This page's estimate | 45cm³/g | 45cm³/g."
+  },
+  {
+   "t": "h",
+   "text": "Scale it to a batch",
+   "level": 2
+  },
+  {
+   "t": "p",
+   "text": "A 100g batch at these settings pops into roughly 4.5L of popcorn, with about 22 unpopped kernels rattling at the bottom. That is the commercial translation of the physics: moisture spec is portion cost, because you buy by weight and sell by volume."
+  },
+  {
+   "t": "p",
+   "text": "Batch size: 100g (slide from 20g to 500g)."
+  },
+  {
+   "t": "p",
+   "text": "Why some kernels refuse: a cracked or leaky hull vents steam as fast as it forms, a dry kernel never builds pressure, and slow heating lets moisture escape through the tip. In one Purdue study of 14 varieties, unpopped share ranged from 4% to 47% — hull microstructure, not just moisture, decides."
+  },
+  {
+   "t": "h",
+   "text": "Your call",
+   "level": 2
+  },
+  {
+   "t": "p",
+   "text": "If you were setting the incoming-kernel moisture spec tomorrow, which way would you go? Options: Tight spec: 13.5–14.0%; Wide spec: 13.0–14.5%; Test first, then decide. Chosen: Tight spec: 13.5–14.0%."
+  },
+  {
+   "t": "p",
+   "text": "Leave the sliders where you think the truth is, pick a spec, and scribble in the margin — what does Dr Bugs actually receive at, and does anyone measure it? Your settings and notes come straight back to me."
+  },
+  {
+   "t": "p",
+   "text": "Sources: Virot & Ponomarenko 2015 (hull 0.16 mm, radius 3.1 mm, ~10 bar, ~180°C, oven test); Hoseney et al. 1983 (177°C, ~135 psi); Song et al., Cereal Chemistry 1991 (expansion 40–47 cm³/g, moisture optimum); Wu et al. 2022 (butterfly vs mushroom moisture optima). Pressure uses the steam saturation curve; expansion and unpopped curves are labelled estimates fitted to those ranges, not measurements."
+  }
+ ],
+ "toc": []
+}

@@ -635,6 +635,14 @@ def _instants(extras, progress):
             meta['progress'] = progress[row['id']]
         meta.update(extras['per_doc'].get(row['id'], {}))   # added_by, added_note, expires_at
         meta['instant'] = True
+        try:   # additive: a reactive instant says so, under its own key (pkm/reactive.py)
+            from pkm import reactive, store as _store
+            with _store.read() as _cur:
+                rx = reactive.meta_for(_cur, row['id'])
+            if rx:
+                meta['reactive'] = rx
+        except Exception:
+            logger.exception('kobo: reactive meta failed for %s', row['id'])
         meta['saved'] = bool(row.get('instant_saved_at'))
         if meta['saved']:
             meta.pop('expires_at', None)
@@ -906,6 +914,30 @@ def article_image(article_id, n):
     resp = Response(out.getvalue(), mimetype='image/jpeg')
     resp.headers['Cache-Control'] = 'private, max-age=604800'
     return resp
+
+
+@bp.route('/api/kobo/reactive/<article_id>', methods=['GET'])
+@require_device
+def reactive_doc(article_id):
+    """A reactive instant's spec, the owner's inputs so far and its images
+    (pkm/reactive.py). The plain-text body is still /api/kobo/articles/<id>."""
+    from pkm import reactive, store
+    with store.read() as cur:
+        payload = reactive.device_payload(cur, article_id)
+    if not payload:
+        return jsonify({'error': 'not found'}), 404
+    return jsonify(payload)
+
+
+@bp.route('/api/kobo/reactive/<article_id>/img/<image_id>', methods=['GET'])
+@require_device
+def reactive_image(article_id, image_id):
+    from pkm import reactive, store
+    with store.read() as cur:
+        got = reactive.image_data(cur, article_id, image_id)
+    if not got:
+        return jsonify({'error': 'not found'}), 404
+    return Response(got[1], mimetype=got[0], headers={'Cache-Control': 'private, max-age=86400'})
 
 
 @bp.route('/api/kobo/peek', methods=['GET'])

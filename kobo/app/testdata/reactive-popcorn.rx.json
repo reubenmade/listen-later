@@ -1,0 +1,336 @@
+{
+ "v": 1,
+ "hash": "bb97206706964f9a",
+ "spec": {
+  "v": 1,
+  "title": "Why popcorn pops — and why some kernels refuse",
+  "vars": [
+   {
+    "name": "moisture",
+    "label": "Kernel moisture",
+    "type": "number",
+    "min": 10.0,
+    "max": 17.0,
+    "step": 0.1,
+    "value": 13.8,
+    "suffix": "%",
+    "decimals": 1
+   },
+   {
+    "name": "temp",
+    "label": "Kernel temperature",
+    "type": "number",
+    "min": 140.0,
+    "max": 210.0,
+    "step": 1.0,
+    "value": 180.0,
+    "suffix": "°C"
+   },
+   {
+    "name": "strength",
+    "label": "Hull strength",
+    "type": "number",
+    "min": 6.0,
+    "max": 16.0,
+    "step": 0.5,
+    "value": 10.0,
+    "suffix": "MPa",
+    "decimals": 1
+   },
+   {
+    "name": "batch",
+    "label": "Batch size",
+    "type": "number",
+    "min": 20.0,
+    "max": 500.0,
+    "step": 10.0,
+    "value": 100.0,
+    "suffix": "g"
+   },
+   {
+    "name": "spec",
+    "label": "Your call",
+    "type": "choice",
+    "options": [
+     {
+      "id": "tight",
+      "label": "Tight spec: 13.5–14.0%",
+      "detail": "Chase maximum expansion; reject or recondition lots outside it",
+      "value": 13.75
+     },
+     {
+      "id": "wide",
+      "label": "Wide spec: 13.0–14.5%",
+      "detail": "Accept more lots; expansion varies a little more bag to bag",
+      "value": 13.75
+     },
+     {
+      "id": "test",
+      "label": "Test first, then decide",
+      "detail": "Pop-test incoming lots and set the spec from your own numbers",
+      "value": 13.75
+     }
+    ],
+    "value": "tight"
+   }
+  ],
+  "calcs": [
+   {
+    "name": "water",
+    "label": "Water in one kernel",
+    "expr": "172 * moisture / 100",
+    "suffix": "mg",
+    "decimals": 0
+   },
+   {
+    "name": "pressure",
+    "label": "Steam pressure inside",
+    "expr": "exp(13.11 - 4890 / (temp + 273))",
+    "suffix": "bar",
+    "decimals": 1
+   },
+   {
+    "name": "burst",
+    "label": "Pressure the hull can hold",
+    "expr": "20 * strength * 0.16 / 3.1",
+    "suffix": "bar",
+    "decimals": 1
+   },
+   {
+    "name": "margin",
+    "label": "Pressure margin",
+    "expr": "pressure - burst",
+    "suffix": "bar",
+    "decimals": 1
+   },
+   {
+    "name": "expansion",
+    "label": "Expansion volume (estimate)",
+    "expr": "max(8, 45 - 1.1 * (moisture - 13.8) ^ 2)",
+    "suffix": "cm³/g",
+    "decimals": 0
+   },
+   {
+    "name": "unpopped",
+    "label": "Unpopped share (estimate)",
+    "expr": "clamp(3 + 2.2 * (moisture - 13.8) ^ 2 + max(0, 180 - temp) * 0.9 + max(0, burst - pressure) * 4, 1, 60)",
+    "suffix": "%",
+    "decimals": 0
+   },
+   {
+    "name": "volume",
+    "label": "Popped volume from the batch",
+    "expr": "batch * expansion / 1000",
+    "suffix": "L",
+    "decimals": 1
+   },
+   {
+    "name": "oldmaids",
+    "label": "Unpopped kernels in the batch",
+    "expr": "batch / 0.172 * unpopped / 100",
+    "decimals": 0
+   }
+  ],
+  "blocks": [
+   {
+    "t": "heading",
+    "text": "A pressure cooker the size of a tooth",
+    "level": 2
+   },
+   {
+    "t": "prose",
+    "text": "Every kernel you pop is a sealed pressure vessel. The orange hull — the pericarp — is only about 0.16 mm thick, yet it is the strongest part of the system. Inside sits starchy endosperm holding {water} of water at {moisture} moisture. Scrub that blue number and watch the whole page answer."
+   },
+   {
+    "t": "image",
+    "image": "kernel",
+    "alt": "Cross-section of a popcorn kernel: orange hull, pale starch, blue water droplets, germ at the base",
+    "caption": "Anatomy of a kernel. Hull outside, starch and water inside, germ at the base. The water is bound through the starch, not pooled — the droplets are symbolic."
+   },
+   {
+    "t": "heading",
+    "text": "Heat it and the water has nowhere to go",
+    "level": 2
+   },
+   {
+    "t": "prose",
+    "text": "Past 100°C the water wants to boil, but the hull will not let the steam leave, so pressure climbs steeply instead. At {temp} the steam inside reaches about {pressure}. A hull with strength {strength} gives way near {burst}, leaving a margin of {margin}. Positive margin: it pops. Negative: it sits there, an old maid."
+   },
+   {
+    "t": "slider",
+    "var": "temp"
+   },
+   {
+    "t": "chart",
+    "kind": "bar",
+    "title": "Steam pressure vs hull strength",
+    "suffix": "bar",
+    "items": [
+     {
+      "label": "Steam inside",
+      "expr": "pressure",
+      "series": 2
+     },
+     {
+      "label": "Hull limit",
+      "expr": "burst",
+      "series": 0
+     }
+    ]
+   },
+   {
+    "t": "image",
+    "image": "sequence",
+    "alt": "Three stages: kernel heating, hull cracking under pressure, starch foam bursting out",
+    "caption": "Heat, pressurise, rupture. The foam that bursts out is gelatinised starch; it sets as it cools into the flake."
+   },
+   {
+    "t": "callout",
+    "text": "In a 2015 oven test, 17 of 50 kernels popped at 170°C but 48 of 50 popped at 180°C. That cliff is the pressure curve: ten degrees near the top is worth several bar. Drag the temperature slider down and feel how fast the margin dies.",
+    "tone": "note"
+   },
+   {
+    "t": "heading",
+    "text": "Moisture is the whole game",
+    "level": 2
+   },
+   {
+    "t": "prose",
+    "text": "Too dry and there is not enough superheated water to blow the starch open. Too wet and the hull softens and leaks pressure early, so flakes come out small and chewy. At {moisture} this model estimates {expansion} of expansion and {unpopped} unpopped. The optimum reported across studies sits near 13.5–14%, and it shifts a little by hybrid."
+   },
+   {
+    "t": "slider",
+    "var": "moisture"
+   },
+   {
+    "t": "chart",
+    "kind": "curve",
+    "title": "Expansion volume vs moisture (estimate)",
+    "lines": [
+     {
+      "label": "Expansion cm³/g",
+      "expr": "max(8, 45 - 1.1 * (x - 13.8) ^ 2)"
+     }
+    ],
+    "xmin": 10.0,
+    "xmax": 17.0,
+    "xlabel": "Moisture %",
+    "mark": "moisture"
+   },
+   {
+    "t": "heading",
+    "text": "Two shapes, two jobs",
+    "level": 2
+   },
+   {
+    "t": "image",
+    "image": "flakes",
+    "alt": "Butterfly flake with irregular wings beside a round mushroom flake",
+    "caption": "Left: butterfly — irregular, tender, maximum volume. Right: mushroom — a dense ball that survives coating and tumbling."
+   },
+   {
+    "t": "table",
+    "columns": [
+     {
+      "label": "",
+      "align": "left"
+     },
+     {
+      "label": "Butterfly",
+      "align": "right"
+     },
+     {
+      "label": "Mushroom",
+      "align": "right"
+     }
+    ],
+    "rows": [
+     [
+      "Flake",
+      "Irregular wings",
+      "Round ball"
+     ],
+     [
+      "Best for",
+      "Volume, tenderness",
+      "Coating, choc drizzle"
+     ],
+     [
+      "Optimum moisture",
+      "13–14.5%",
+      "12.5–13.5%"
+     ],
+     [
+      "This page's estimate",
+      "{expansion}",
+      "{expansion}"
+     ]
+    ],
+    "edit": false,
+    "title": "Butterfly vs mushroom"
+   },
+   {
+    "t": "heading",
+    "text": "Scale it to a batch",
+    "level": 2
+   },
+   {
+    "t": "prose",
+    "text": "A {batch} batch at these settings pops into roughly {volume} of popcorn, with about {oldmaids} unpopped kernels rattling at the bottom. That is the commercial translation of the physics: moisture spec is portion cost, because you buy by weight and sell by volume."
+   },
+   {
+    "t": "slider",
+    "var": "batch"
+   },
+   {
+    "t": "callout",
+    "text": "Why some kernels refuse: a cracked or leaky hull vents steam as fast as it forms, a dry kernel never builds pressure, and slow heating lets moisture escape through the tip. In one Purdue study of 14 varieties, unpopped share ranged from 4% to 47% — hull microstructure, not just moisture, decides.",
+    "tone": "warn"
+   },
+   {
+    "t": "heading",
+    "text": "Your call",
+    "level": 2
+   },
+   {
+    "t": "options",
+    "var": "spec",
+    "prompt": "If you were setting the incoming-kernel moisture spec tomorrow, which way would you go?"
+   },
+   {
+    "t": "callout",
+    "text": "Leave the sliders where you think the truth is, pick a spec, and scribble in the margin — what does Dr Bugs actually receive at, and does anyone measure it? Your settings and notes come straight back to me.",
+    "tone": "decision"
+   },
+   {
+    "t": "prose",
+    "text": "Sources: Virot & Ponomarenko 2015 (hull 0.16 mm, radius 3.1 mm, ~10 bar, ~180°C, oven test); Hoseney et al. 1983 (177°C, ~135 psi); Song et al., Cereal Chemistry 1991 (expansion 40–47 cm³/g, moisture optimum); Wu et al. 2022 (butterfly vs mushroom moisture optima). Pressure uses the steam saturation curve; expansion and unpopped curves are labelled estimates fitted to those ranges, not measurements."
+   }
+  ]
+ },
+ "state": {
+  "vars": {},
+  "ts": null,
+  "rev": 0
+ },
+ "images": [
+  {
+   "id": "kernel",
+   "sha": "5363f28f91378490",
+   "w": 1100,
+   "h": 523
+  },
+  {
+   "id": "sequence",
+   "sha": "ae1df696737e3a63",
+   "w": 1100,
+   "h": 523
+  },
+  {
+   "id": "flakes",
+   "sha": "d650cbe71015755d",
+   "w": 1100,
+   "h": 523
+  }
+ ]
+}

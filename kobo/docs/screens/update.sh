@@ -74,6 +74,10 @@ instants-page:instants-page
 instants-empty:instants-empty
 instant-prompt:instant-prompt
 instant-note-back:instant-note-back
+reactive-page1:reactive-page
+reactive-page3:reactive-charts
+reactive-scrubbed:reactive-scrubbed
+reactive-slider:reactive-slider
 "
 
 missing=0

@@ -1143,8 +1143,8 @@ func (p *Pager) Touch(a *App, t Touch) {
 		case TouchDown:
 			p.swipeAt, p.swiping = image.Pt(t.X, t.Y), true
 		case TouchUp:
-			if top.Kind == LvlArticle && top.Art.btnMode != btnNone {
-				p.swiping = false // a held finger dragging out a highlight
+			if top.Kind == LvlArticle && (top.Art.btnMode != btnNone || top.Art.rxv.holds()) {
+				p.swiping = false // a held finger dragging out a highlight, or a slider
 			}
 			if p.swiping {
 				p.swiping = false

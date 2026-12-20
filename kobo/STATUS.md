@@ -466,6 +466,11 @@ device and agent tokens.
 ## 3. Unfinished / untested
 
 ### Never exercised on the device
+- **Reactive instants** (INST-02, 2026-12-20): simulator and Go tests only.
+  The ARM build was not run in that session. On the device check: pen hover and
+  side-button events reach `Article.Touch` (`TouchHover`), DU on accent blue,
+  the 350 ms settle (GC16 partial) and the colour refresh on pages with
+  charts, slider feel at 110 ms, and that a sync fetches spec and images.
 - **Instants** (INST-01, 2026-12-19): hardware verdict 2026-12-19: instants
   work and the awake both-buttons chord works (awake button behaviour is
   frozen: do not change it). **Chord from sleep** failed: one button wakes and

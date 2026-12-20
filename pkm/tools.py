@@ -101,6 +101,25 @@ ASSISTANT = {'type': 'string', 'maxLength': 32,
                             'from the other assistants\' ("brief" becomes "whip:brief"). Pass the same name to '
                             'card_remove.'}
 
+REACTIVE_HELP = '''{"v": 1, "title": "...",
+ "vars":  [{"name": "price", "label": "Price", "value": 20, "min": 5, "max": 60, "step": 1, "prefix": "$", "suffix": "", "decimals": 0},
+           {"name": "plan", "label": "Plan", "type": "choice", "value": "a", "options": [{"id": "a", "label": "Annual", "value": 0.8, "detail": "optional"}, {"id": "m", "label": "Monthly", "value": 1}]}],
+ "calcs": [{"name": "revenue", "label": "Revenue", "expr": "price * 1000 * plan", "prefix": "$"}],
+ "blocks": [ ... ]}
+Names are lower-case snake_case. A number var is scrubbable; a choice var gives expressions its option `value` (default: its index). A calc may use vars and earlier calcs.
+Expressions: numbers, names, + - * / % ^, comparisons (< <= > >= == !=, giving 1 or 0), and / or / not, parentheses, and ONLY these functions: min max clamp round floor ceil abs sqrt pow log exp if(cond, a, b). Division by zero shows an em dash. Nothing else is evaluated.
+Block types (each is one paragraph of the plain-text fallback, in order):
+- {"t":"heading","text":"...","level":1-3}
+- {"t":"prose","text":"Raise it to {price} and revenue becomes {revenue}."}  {name} puts a live value in the sentence: a number var is an accent-coloured scrub target (the pen, side button held, slid sideways), a calc is shown in bold. {{ and }} are literal braces. A value is one word: prefix/suffix take no spaces.
+- {"t":"slider","var":"price"}  a draggable slider for a number var
+- {"t":"options","var":"plan","prompt":"optional"}  pick one; the option value feeds expressions
+- {"t":"chart","kind":"bar","title":"...","items":[{"label":"Now","expr":"revenue","series":0}],"target":"expr","target_label":"Goal","prefix":"$"}  bars follow the vars (series 0-3 picks a colour)
+- {"t":"chart","kind":"curve","title":"...","lines":[{"label":"Cost","expr":"x*x/10"}],"xmin":0,"xmax":10,"xlabel":"...","mark":"price"}  expressions of x; mark draws a vertical line
+- {"t":"image","image":"plan","alt":"...","caption":"..."}  an illustration uploaded in `images`
+- {"t":"callout","tone":"note|warn|decision","text":"... {revenue} ..."}
+- {"t":"table","title":"...","columns":["Item",{"label":"Cost","align":"right"}],"rows":[["Seats","{revenue}"],["Total","{price}"]]}  cells are text with {name} values (scrubbable in place)
+Limits: spec 64 KB, 60 blocks, 24 vars, 40 calcs, 8 options, 14x6 tables, 10 bars, 4 curves, text 1200 chars a block. Use the colour on purpose: the accent colour means "touch me", so do not decorate with it. Keep it to what one decision needs.'''
+
 CARD_BODY_HELP = '''Kind-specific content (plain text only):
 - brief: {"text": "..."} (<= 600 chars; aim for 350 or fewer -- about 6 lines on the e-reader; line breaks start paragraphs)
 - list: {"items": [{"id": "1", "text": "...", "checked": false}], "checkable": true} (1-12 items, <= 120 chars each). Ticks come back as card.checked events.
@@ -133,6 +152,11 @@ def _add(p, a):
                          author=a.get('author'), kind=a.get('kind'), note=a.get('note'),
                          expires_at=a.get('expires_at'), ttl=a.get('ttl'), meta=a.get('meta'),
                          instant=a.get('instant', False))
+
+
+def _reactive_add(p, a):
+    return documents.add_reactive(p, a['spec'], images=a.get('images'), note=a.get('note'),
+                                  expires_at=a.get('expires_at'), ttl=a.get('ttl'), meta=a.get('meta'))
 
 
 def _update(p, a):
@@ -218,6 +242,28 @@ TOOLS = [
                            '(default 1 day, ttl overrides), not for the reading list.'},
                **EXPIRY, 'meta': {'type': 'object', 'description': 'Your own metadata (<= 4 KB JSON).'}}),
          _add, title='Add a document'),
+    Tool('reactive_add', 'documents:write', 'Send the owner a REACTIVE INSTANT: a decision document that runs natively on '
+         'their colour e-reader (no web page). They scrub numbers inside the sentences with the pen, drag sliders, pick '
+         'between options, and every computed value, chart and table follows live; they can also write notes on it '
+         '(which come back to you as asks, like any instant). You then read what they decided with reactive_state '
+         '(or hear instant.state events). It is an instant: it lives on the instants page, 1 day unless you give a ttl, '
+         'and the owner chooses its life at the end. Give `spec`, a declarative JSON document, version 1:\n'
+         + REACTIVE_HELP,
+         _obj({'spec': {'type': 'object', 'description': 'The reactive spec (see above).'},
+               'images': {'type': 'array', 'description': 'Illustrations the spec image blocks name: '
+                          '[{"id": "plan", "data_base64": "<PNG or JPEG, base64>"}]. At most 6; each is scaled to '
+                          '1100 px wide and must be under 400 KB after scaling; 1.2 MB in all. Drawn in colour.',
+                          'items': {'type': 'object'}},
+               'note': {'type': 'string', 'maxLength': 500, 'description': 'Why you are sending this (shown to the owner).'},
+               **EXPIRY, 'meta': {'type': 'object', 'description': 'Your own metadata (<= 4 KB JSON).'}}, ['spec']),
+         _reactive_add, title='Send a reactive instant'),
+    Tool('reactive_state', 'read', 'What the owner has decided in a reactive instant you sent: every input (slider and '
+         'choice) with its current value, what you sent it as and whether they moved it, every computed value as the '
+         'owner sees it, a one-line `summary` you can quote, and when and from where it was set. Poll events_since for '
+         '"instant.state" to learn that it changed. If `owner_has_set_inputs` is false they have not touched it yet and '
+         'the values are the ones you sent.',
+         _obj({'id': DOC_ID}, ['id']), lambda p, a: documents.reactive_state(p, a['id']), read_only=True,
+         title='Read a reactive instant state'),
     Tool('document_update', 'documents:write', 'Change a document\'s title, author or your metadata (meta is merged; '
          'a key set to null is removed), or the note on a document you sent. For a document YOU sent, also move its '
          'expiry (ttl / expires_at) or make it permanent (clear_expiry: true). You cannot archive anything: use '
@@ -326,7 +372,7 @@ TOOLS = [
          'and pass next_cursor back each time. kinds filters by exact kind or prefix ending in "." (e.g. ["card.", '
          '"ask"]). mine: only events by you or addressed to you. Kinds include reading.open/finish/session/keep/drop, '
          'annotation.created, ask, card.checked/unchecked/answered/dismissed/done, document.added/updated/expired/'
-         'kept, instant.extended/saved/archived (the owner\'s choice about an instant you sent), collection.changed, archive.proposed/resolved, suggestions.set, audit.undone.',
+         'kept, instant.extended/saved/archived (the owner\'s choice about an instant you sent), instant.state (they changed the inputs of a reactive instant you sent: read it with reactive_state), collection.changed, archive.proposed/resolved, suggestions.set, audit.undone.',
          _obj({'cursor': I, 'kinds': {'type': 'array', 'items': S}, 'limit': {'type': 'integer', 'minimum': 1, 'maximum': 500},
                'mine': B}),
          lambda p, a: events.since(p, a.get('cursor', 0), a.get('kinds'), a.get('limit', 100), a.get('mine', False)),

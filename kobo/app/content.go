@@ -42,6 +42,8 @@ type ArticleDef struct {
 	// Instant: an ephemeral document an agent pushed to the instants page
 	// (instants.go). Never in `articles`. Saved: the owner chose "forever".
 	Instant, Saved bool
+	// Reactive: the spec this instant is drawn from (reactive.go); nil = plain text.
+	Reactive *rxDoc
 
 	ID       string
 	Title    string

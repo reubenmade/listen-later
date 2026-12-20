@@ -70,6 +70,8 @@ type libMeta struct {
 	// Instants (instants.go): sent with the server's "instants" listing only.
 	Instant bool `json:"instant,omitempty"`
 	Saved   bool `json:"saved,omitempty"` // the owner kept it forever: no expiry
+	// Reactive: the instant has a spec to draw (reactive.go); servers before it never send this.
+	Reactive *rxMeta `json:"reactive,omitempty"`
 	// Paper: how this book opens and reads on paper (READ-16), as the newest
 	// client to change it left it. Absent for books never read on paper.
 	Paper *paperSync `json:"paper,omitempty"`
@@ -162,6 +164,14 @@ func defFromLib(dataDir string, m libMeta) (ArticleDef, bool) {
 		Kind: m.Kind, Words: m.Words, TOC: art.TOC, Imgs: map[int]string{},
 		Source: m.Source, SourceURL: m.SourceURL, Topics: m.Topics, DocType: m.DocType, Summary: m.Summary, Threads: m.Threads, Question: m.Question,
 		AddedBy: m.AddedBy, AddedNote: m.AddedNote, ExpiresAt: m.ExpiresAt, Instant: m.Instant, Saved: m.Saved}
+	if m.Reactive != nil && m.Instant {
+		if old := rxByID(m.ID); old != nil && old.Hash == m.Reactive.Hash && len(old.Spec.Blocks) == len(art.Blocks) {
+			def.Reactive = old // the one the reader may have open, with inputs not yet sent
+			rxFindImages(dataDir, old)
+		} else {
+			def.Reactive = loadRx(dataDir, m.ID, len(art.Blocks))
+		}
+	}
 	if art.Pages != nil {
 		def.Pages = *art.Pages
 	}

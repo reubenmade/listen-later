@@ -32,6 +32,8 @@ type pageWord struct {
 	// Href: 1 + the index of the hyperlink this word is part of, in
 	// def.Hrefs[Para]; 0 = none.
 	Href int
+	// Rx: this word carries live values (reactive_view.go): text and {values}.
+	Rx []rxSeg
 }
 
 type figPlace struct {
@@ -50,6 +52,7 @@ type chapter struct {
 type page struct {
 	words []pageWord
 	figs  []figPlace
+	rx    []rxPlace // a reactive instant's widgets and callout boxes (reactive_view.go)
 }
 
 // Article is a leaf level in the pager: the physical buttons page it,
@@ -114,6 +117,7 @@ type Article struct {
 	nWords   int                    // total words (for percent read)
 	chapters []chapter              // where each chapter starts, in order
 	footX    int                    // left edge of the footer's text (tap target)
+	rxv      rxView                 // a reactive instant's gesture and what is on the panel (reactive_view.go)
 }
 
 const figHeight = 420
@@ -261,6 +265,10 @@ const (
 // for none — so highlights survive any re-layout and mean the same thing on
 // every client.
 func (s *Article) paginate(a *App) {
+	if s.def.Reactive != nil {
+		s.paginateRx(a)
+		return
+	}
 	s.pages = nil
 	cur := page{}
 	y := s.top
@@ -527,6 +535,10 @@ func (s *Article) Render(a *App) {
 	defer s.drawHead(a) // over the top of the page, only while called up
 
 	p := s.pages[s.cur]
+	if s.def.Reactive != nil {
+		s.rxBegin()
+		defer func() { s.rxv.painted = s.rxv.cur }() // what a full paint shows is what the next partial paint is measured against
+	}
 	if s.cur == 0 && len(s.titleLines) > 0 {
 		y := s.top
 		for _, ln := range s.titleLines {
@@ -549,6 +561,9 @@ func (s *Article) Render(a *App) {
 			continue
 		}
 		drawFigure(c, f.R, f.Style)
+	}
+	if s.def.Reactive != nil {
+		s.rxDrawPlaces(a, p)
 	}
 	// Highlights, and the selection being made, which is drawn as the
 	// highlight it is about to become (marker.go). A highlight that carries a
@@ -594,7 +609,9 @@ func (s *Article) Render(a *App) {
 			face = rdHeads[clamp(int(w.HL), 1, 3)]
 		}
 		space := Measure(face, " ")
-		if w.RefLen > 0 { // "fraud.12": the number raised and small, as a note reference is printed
+		if w.Rx != nil {
+			s.rxDrawWord(a, s.def.Reactive, &w)
+		} else if w.RefLen > 0 { // "fraud.12": the number raised and small, as a note reference is printed
 			r := []rune(w.S)
 			pre, num, post := string(r[:w.RefAt]), string(r[w.RefAt:w.RefAt+w.RefLen]), string(r[w.RefAt+w.RefLen:])
 			x := w.R.Min.X + space/2
@@ -1012,6 +1029,11 @@ func (s *Article) pageWeight(a *App, pg int) int {
 	if len(s.pages[pg].figs) > 0 {
 		return 2
 	}
+	if s.def.Reactive != nil {
+		if w := s.rxPageWeight(pg); w > 0 {
+			return w
+		}
+	}
 	lo, hi := s.wordSpan(pg)
 	for _, h := range a.Store.ForArticle(s.def.ID) {
 		if h.Start <= hi && h.End >= lo {
@@ -1421,6 +1443,9 @@ const fingerHold = 450 * time.Millisecond
 // that lifted on the same single word (no drag), not already highlighted, it
 // opens the dictionary card for the word instead (lookup.go).
 func (s *Article) Tick(a *App) {
+	if s.def.Reactive != nil {
+		s.rxTick(a)
+	}
 	defer s.selFlushNow(a, false) // the selection, as far as the touches read so far took it
 	if !inkSoft {
 		s.inkSettle = image.Rectangle{}
@@ -1466,6 +1491,9 @@ func (s *Article) TouchCancel(a *App) {
 
 func (s *Article) Touch(a *App, t Touch) {
 	pt := image.Pt(t.X, t.Y)
+	if s.def.Reactive != nil && s.rxTouch(a, t) {
+		return
+	}
 
 	// Pen side button held. Two modes, chosen by where the stroke starts:
 	//   on a word        -> highlight: drag across the text and it is

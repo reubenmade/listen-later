@@ -18,6 +18,11 @@ New push ops (idempotent by op id, like every op):
         .archived. Reading an instant is never an engagement (observe() returns
         nothing for it); only this op, or writing on it, changes its life.
 
+    {"op": "reactive-state", "data": {"article": "<id>", "vars": {"<name>": <number | option id>}, "ts": "<RFC 3339>"}}
+        the owner's current inputs to a reactive instant (pkm.reactive.apply_state),
+        sent whole each time they change; the newest ts wins. The sender hears
+        instant.state with what changed. Not an engagement.
+
 The existing {"op": "event", "data": {"type": "keep", "article": ...}} is the
 canonical keep: it answers an archive proposal and cancels a document's expiry.
 """
@@ -76,6 +81,12 @@ def apply_new(cur, device, op):
         if not d.get('article') or not d.get('life'):
             raise ValueError('instant needs article and life')
         documents.instant_life(cur, d['article'], str(d['life']), device=device)
+        return True
+    if name == 'reactive-state':
+        from . import reactive
+        if not d.get('article'):
+            raise ValueError('reactive-state needs article and vars')
+        reactive.apply_state(cur, d['article'], d.get('vars'), ts=d.get('ts'), device=device)
         return True
     if name == 'keep':
         if not d.get('article'):

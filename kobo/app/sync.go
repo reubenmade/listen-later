@@ -311,6 +311,13 @@ func SyncNow(dataDir string) (SyncResult, error) {
 		}
 		res.Fetched++
 	}
+	for _, m := range index.Instants { // reactive instants: the spec and its pictures, beside the plain body
+		if m.Reactive != nil {
+			if err := syncReactive(c, dataDir, m, &res); err != nil {
+				log.Printf("sync: reactive %s: %v", m.ID, err)
+			}
+		}
+	}
 	if allFetched {
 		writeFileAtomic(fmtPath, []byte(libFormat))
 		if pagesSent { // a server from before print pages: ask again next time
@@ -382,10 +389,7 @@ func SyncNow(dataDir string) (SyncResult, error) {
 	if files, err := os.ReadDir(libDir(dataDir)); err == nil {
 		for _, f := range files {
 			name := f.Name()
-			id := strings.TrimSuffix(name, ".json")
-			if i := strings.Index(name, "-img"); i > 0 && strings.HasSuffix(name, ".dat") {
-				id = name[:i]
-			}
+			id := libFileID(name)
 			if libKeep[name] { // not documents
 				continue
 			}
@@ -396,6 +400,62 @@ func SyncNow(dataDir string) (SyncResult, error) {
 	}
 	log.Printf("sync: ok — %s (%d figures, %d remote highlights)", res, res.Images, len(res.Remote))
 	return res, nil
+}
+
+// syncReactive fetches a reactive instant's spec (and the owner's inputs the
+// server has) and its pictures, when the copy on the card is not current. The
+// spec file is written last: it is what marks the document as complete.
+func syncReactive(c SyncConfig, dataDir string, m libMeta, res *SyncResult) error {
+	var have rxFile
+	if data, err := os.ReadFile(rxPath(dataDir, m.ID)); err == nil && json.Unmarshal(data, &have) == nil &&
+		have.Hash == m.Reactive.Hash && have.State.Rev == m.Reactive.Rev {
+		complete := true
+		for _, im := range have.Images {
+			if st, err := os.Stat(rxImgPath(dataDir, m.ID, im.ID, im.SHA)); err != nil || st.Size() == 0 {
+				complete = false
+			}
+		}
+		if complete {
+			return nil
+		}
+	}
+	var raw json.RawMessage
+	if err := c.do("GET", "/api/kobo/reactive/"+m.ID, nil, &raw); err != nil {
+		return err
+	}
+	var f rxFile
+	if err := json.Unmarshal(raw, &f); err != nil {
+		return err
+	}
+	for _, im := range f.Images {
+		p := rxImgPath(dataDir, m.ID, im.ID, im.SHA)
+		if st, err := os.Stat(p); err == nil && st.Size() > 0 {
+			continue
+		}
+		data, ok, err := c.getRaw("/api/kobo/reactive/" + m.ID + "/img/" + im.ID)
+		if err != nil || !ok {
+			return fmt.Errorf("image %s: %v", im.ID, err)
+		}
+		if err := writeFileAtomic(p, data); err != nil {
+			return err
+		}
+		res.Images++
+	}
+	return writeFileAtomic(rxPath(dataDir, m.ID), raw)
+}
+
+// libFileID is the document a file in the library folder belongs to:
+// <id>.json (its body), <id>-img<n>.dat (a figure), <id>.rx.json (a reactive
+// instant's spec) and <id>-rximg-<name>-<sha>.dat (its pictures).
+func libFileID(name string) string {
+	id := strings.TrimSuffix(strings.TrimSuffix(name, ".json"), ".rx")
+	if i := strings.Index(name, "-img"); i > 0 && strings.HasSuffix(name, ".dat") {
+		id = name[:i]
+	}
+	if i := strings.Index(name, "-rximg-"); i > 0 && strings.HasSuffix(name, ".dat") {
+		id = name[:i]
+	}
+	return id
 }
 
 // netFailure: the request never reached the server (no name, no route, no
@@ -442,6 +502,7 @@ func (a *App) StartSync(announce bool) {
 	}
 	a.syncing = true
 	dir := a.Store.dir
+	rxFlush(a.Store, 0) // inputs changed on an instant go up with this sync (reactive.go)
 	go func() {
 		// The radio is normally off (wifipolicy.go): bring it up for the sync.
 		// The policy drops it again a little after we finish.

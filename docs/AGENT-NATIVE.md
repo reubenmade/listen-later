@@ -222,6 +222,74 @@ An instant is a document flagged `instant` (columns `articles.instant`,
   `events_since`. Only the sender is written to; an instant whose sender is
   gone, or the owner's own, makes no ask.
 
+### Reactive instants (decision documents)
+
+`reactive_add` sends an instant that is a small interactive artifact on the
+Kobo: prose with values the owner scrubs with the pen, sliders, a choice,
+charts, a table, an illustration. An ordinary instant in every other way (same
+life, side tab, "Need this again?", note-back, kept out of the reading list,
+stats and briefs). The web reader shows its plain-text fallback only.
+
+* **Spec.** `{"v": 1, "title", "vars": [...], "calcs": [...], "blocks": [...]}`,
+  JSON, at most 64 KB, 60 blocks, 24 vars, 40 calcs. `reactive_add` carries the
+  full reference in its description (`pkm/tools.py: REACTIVE_HELP`). The
+  **showcase** is `docs/examples/reactive-popcorn.json`, "Why popcorn pops —
+  and why some kernels refuse": 24 blocks, 5 vars, 8 calcs, three
+  illustrations (`kernel`, `sequence`, `flakes`, in
+  `docs/examples/reactive-popcorn-images/`), a pressure model
+  (`exp(13.11 - 4890 / (temp + 273))`), sliders with live curves, a table and a
+  final decision. Copy its shape: prose that carries `{name}` values, a slider
+  and a chart right after the claim they test, a callout that says what to
+  take away, a choice last. The second example, smaller and without pictures
+  of its own, is `docs/examples/reactive-cac-whatif.json` (an ad-spend
+  what-if).
+  * *Pushing the showcase:* call `reactive_add` with `spec` = the JSON file's
+    content, `images` = `[{"id": "kernel", "data_base64": <kernel-cross-section.png>},
+    {"id": "sequence", "data_base64": <pop-sequence.png>},
+    {"id": "flakes", "data_base64": <butterfly-mushroom.png>}]` (each file
+    base64-encoded; the ids are the `image` names in the spec's image blocks)
+    and a `ttl`, e.g. `"ttl": "7d"` (the instant's life; it expires like any
+    other). The result carries the fallback-body notes; the three PNGs total
+    about 0.9 MB, inside the 1.2 MB cap. The same fixtures drive the device's
+    tests: `python3 tools/reactive_testdata.py` rebuilds
+    `kobo/app/testdata/reactive-{cac,popcorn}.*` from the server's own code,
+    and the simulator renders the popcorn pages in colour (`popcorn-page01..`).
+  * *Vars:* a number (`value`, `min`, `max`, `step`, `prefix`, `suffix`,
+    `decimals`; scrubbable) or a `choice` (`options` with `id`, `label`, `value`).
+  * *Calcs:* `name`, `expr`, optional format. May use vars and earlier calcs.
+  * *Blocks:* `heading`, `prose` (`{name}` is a live value), `slider`,
+    `options`, `chart` (`bar`, `curve`), `image`, `callout`, `table`.
+* **Expressions** are parsed to a tree and interpreted, in Python on the
+  server and Go on the device, with one set of conformance vectors
+  (`tests/reactive_expr_cases.json`). Numbers, names, `+ - * / % ^`,
+  comparisons, `and or not`, parentheses and the functions `min max clamp round
+  floor ceil abs sqrt pow log exp if`. Nothing is ever evaluated as code. Up
+  to 400 characters, 120 nodes, and 24 levels of *real* nesting: depth counts
+  parentheses, function arguments, unary minus / `not` and `^` exponents, not
+  the operator precedence levels, so `exp(13.11 - 4890 / (temp + 273))` or a
+  `clamp` of nested `max`/`min` terms are fine; a longer chain of `+` or `*` is
+  never "nested". A refused expression is reported with where it is (`calc
+  'x' expr: ...`, `blocks[7] (chart) bar 0 expr: ...`) and what to change.
+  Division by zero shows an em dash.
+* **Fallback body.** The stored body has exactly one paragraph or heading per
+  block, values at their defaults, so paragraph N is block N for old devices,
+  the web reader, highlights, ink anchors and note-back. A first heading equal
+  to the title is dropped by the body builder, so `reactive_add` drops it from
+  the spec too and says so in `notes`.
+* **Images** go in the same call as `images: [{"id", "data_base64"}]` (at most 6;
+  400 KB each after scaling, 1.2 MB total; scaled to 1100 px). They are stored
+  beside the spec, not in it, and the device fetches each once
+  (`GET /api/kobo/reactive/<id>/img/<image id>`) and caches it by hash.
+  One call keeps the document atomic (no spec waiting on an upload that
+  never comes); the spec stays small; a device only pays for pictures it has
+  not seen.
+* **State.** The device sends op `reactive-state`
+  `{"article", "vars": {name: value}, "ts"}` (the whole input set, newest `ts`
+  wins; values are clamped and snapped to the spec). You see `instant.state`
+  events (audience: the sender) and can pull the current state, with the
+  computed values, from `reactive_state` (scope `read`; owner or sender).
+* Schema (additive): tables `reactive_docs`, `reactive_images`.
+
 ### Annotations
 
 `kobo_annotations` gains `author` (NULL / `user` = the owner) and `parent_id`.
@@ -616,6 +684,15 @@ know the key never sees one. Expired and archived instants are not listed.
 Reading one is not engagement: it sends no `keep`, and its sessions are left
 out of the reading stats and the daily brief.
 
+### Reactive instants (new, additive)
+
+An `instants[]` entry of a reactive instant has `reactive: {v, hash, rev,
+state_ts}`. The device fetches `GET /api/kobo/reactive/<id>` (spec, state and
+image list) and `GET /api/kobo/reactive/<id>/img/<image id>`. A device that
+does not know `reactive` shows the plain-text body; one that does ignores a
+spec whose block count differs from the body's paragraph count, or whose `v`
+it does not support.
+
 ### Per-document fields in `articles[]` (present only when set)
 
 | field | meaning |
@@ -656,6 +733,9 @@ ignored by it.
 
 {"id": "<unique>", "op": "instant",
  "data": {"article": "<instant id>", "life": "hour|day|week|forever|archive", "ts": "<RFC 3339>"}}
+
+{"id": "<unique>", "op": "reactive-state",
+ "data": {"article": "<reactive instant id>", "vars": {"price": 24, "plan": "m"}, "ts": "<RFC 3339>"}}
 ```
 
 * `answer` marks the card done; `dismiss`/`done` remove it from the feed;

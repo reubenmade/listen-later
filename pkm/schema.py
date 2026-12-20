@@ -128,6 +128,25 @@ TABLES = [
         state TEXT NOT NULL DEFAULT 'open',     -- open | kept | archived | withdrawn
         created_at TEXT, resolved_at TEXT)''',
     'CREATE INDEX IF NOT EXISTS idx_proposals_state ON archive_proposals(state)',
+    # reactive instants (pkm/reactive.py): the declarative spec of an instant that
+    # runs natively on the e-reader, and the owner's current inputs to it. The
+    # document itself (articles row) carries a plain-text fallback body.
+    '''CREATE TABLE IF NOT EXISTS reactive_docs (
+        article_id TEXT PRIMARY KEY,
+        spec TEXT NOT NULL,
+        spec_hash TEXT NOT NULL,
+        state TEXT NOT NULL DEFAULT '{}',      -- {"vars": {name: value}} as the owner last set them
+        state_ts TEXT,                         -- the device's time of that write; newest wins
+        state_device TEXT,
+        state_rev INTEGER DEFAULT 0,           -- counts accepted changes
+        created_at TEXT, updated_at TEXT)''',
+    # illustrations, kept out of the spec so the spec stays small to sync; fetched by id
+    '''CREATE TABLE IF NOT EXISTS reactive_images (
+        article_id TEXT NOT NULL,
+        image_id TEXT NOT NULL,
+        sha TEXT NOT NULL, mime TEXT NOT NULL, w INTEGER, h INTEGER,
+        data BLOB NOT NULL,
+        PRIMARY KEY (article_id, image_id))''',
 ]
 
 COLUMNS = [

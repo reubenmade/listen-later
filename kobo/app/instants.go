@@ -182,6 +182,9 @@ func RenderInstants(a *App, p *Pager, page int, r image.Rectangle) []coverHit {
 		if d.AddedBy != "" {
 			sub = "from " + authorName(d.AddedBy) + "  ·  " + sub
 		}
+		if d.Reactive != nil {
+			sub = "interactive  ·  " + sub
+		}
 		DrawStringTop(c, Small, fitText(Small, sub, x1-x), x, y+12+Bold.Line+4, 90)
 		if d.Dek != "" {
 			DrawStringTop(c, Small, fitText(Small, d.Dek, x1-x), x, y+12+Bold.Line+Small.Line+8, 140)
@@ -278,6 +281,7 @@ func (p *Pager) openInstantDef(a *App, def ArticleDef) {
 // after its last page) before something else is opened over it.
 func (p *Pager) leaveReading(a *App) {
 	if p.top().Kind == LvlArticle {
+		rxFlush(a.Store, 0) // inputs changed in a reactive instant go up at once (reactive.go)
 		p.dropReflect(a)
 		p.instant = nil
 		p.endSession(a)
@@ -300,6 +304,7 @@ func newInstantPrompt(a *App, def ArticleDef) *InstantPrompt {
 }
 
 func (ip *InstantPrompt) choose(a *App, p *Pager, life string) {
+	rxFlush(a.Store, 0)
 	setInstantLife(a, ip.def.ID, life)
 	p.instant = nil
 	p.endSession(a)

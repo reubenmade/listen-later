@@ -1,0 +1,252 @@
+{
+ "v": 1,
+ "hash": "4ff30f33d3fe196f",
+ "spec": {
+  "v": 1,
+  "title": "Should we put more into ads?",
+  "vars": [
+   {
+    "name": "spend",
+    "label": "Monthly ad spend",
+    "type": "number",
+    "min": 2000.0,
+    "max": 20000.0,
+    "step": 500.0,
+    "value": 8000.0,
+    "prefix": "$"
+   },
+   {
+    "name": "cac",
+    "label": "Cost to win a customer",
+    "type": "number",
+    "min": 40.0,
+    "max": 400.0,
+    "step": 5.0,
+    "value": 180.0,
+    "prefix": "$"
+   },
+   {
+    "name": "price",
+    "label": "Monthly price",
+    "type": "number",
+    "min": 10.0,
+    "max": 80.0,
+    "step": 1.0,
+    "value": 29.0,
+    "prefix": "$"
+   },
+   {
+    "name": "churn",
+    "label": "Monthly churn",
+    "type": "number",
+    "min": 1.0,
+    "max": 15.0,
+    "step": 0.5,
+    "value": 6.0,
+    "suffix": "%",
+    "decimals": 1
+   },
+   {
+    "name": "channel",
+    "label": "Where the money goes",
+    "type": "choice",
+    "options": [
+     {
+      "id": "keep",
+      "label": "Keep today's mix",
+      "detail": "Search and social, as now",
+      "value": 1.0
+     },
+     {
+      "id": "search",
+      "label": "Shift to search",
+      "detail": "Cheaper clicks, a smaller pool",
+      "value": 0.85
+     },
+     {
+      "id": "podcast",
+      "label": "Add podcasts",
+      "detail": "Dearer to win, stickier customers",
+      "value": 1.25
+     }
+    ],
+    "value": "keep"
+   }
+  ],
+  "calcs": [
+   {
+    "name": "cac_eff",
+    "label": "Real cost to win one",
+    "expr": "cac * channel",
+    "prefix": "$"
+   },
+   {
+    "name": "new",
+    "label": "New customers a month",
+    "expr": "spend / cac_eff"
+   },
+   {
+    "name": "life",
+    "label": "Months a customer stays",
+    "expr": "100 / churn",
+    "suffix": "mo",
+    "decimals": 1
+   },
+   {
+    "name": "ltv",
+    "label": "Lifetime value",
+    "expr": "price * life",
+    "prefix": "$"
+   },
+   {
+    "name": "ratio",
+    "label": "Value back per dollar",
+    "expr": "ltv / cac_eff",
+    "suffix": "x",
+    "decimals": 1
+   },
+   {
+    "name": "payback",
+    "label": "Months to earn it back",
+    "expr": "cac_eff / price",
+    "suffix": "mo",
+    "decimals": 1
+   },
+   {
+    "name": "net",
+    "label": "Value a month's cohort adds",
+    "expr": "new * (ltv - cac_eff)",
+    "prefix": "$"
+   }
+  ],
+  "blocks": [
+   {
+    "t": "heading",
+    "text": "The question",
+    "level": 2
+   },
+   {
+    "t": "prose",
+    "text": "Today we spend {spend} a month and each customer costs {cac} to win, so about {new} new customers walk in a month. Slide either number, or drag it in the sentence, and watch the rest."
+   },
+   {
+    "t": "image",
+    "image": "funnel",
+    "alt": "A funnel: many see the ad, fewer click, fewest join",
+    "caption": "Where the customers go between seeing an ad and joining."
+   },
+   {
+    "t": "slider",
+    "var": "spend"
+   },
+   {
+    "t": "options",
+    "var": "channel",
+    "prompt": "Where would the extra money go?"
+   },
+   {
+    "t": "heading",
+    "text": "What a customer is worth",
+    "level": 2
+   },
+   {
+    "t": "prose",
+    "text": "At {price} a month and {churn} of customers leaving each month, one stays about {life} and is worth {ltv}. That is {ratio} back for every dollar spent winning them, and the cost is earned back in {payback}."
+   },
+   {
+    "t": "slider",
+    "var": "churn"
+   },
+   {
+    "t": "chart",
+    "kind": "bar",
+    "title": "One customer: cost against value",
+    "prefix": "$",
+    "items": [
+     {
+      "label": "Cost to win",
+      "expr": "cac_eff",
+      "series": 2
+     },
+     {
+      "label": "Lifetime value",
+      "expr": "ltv",
+      "series": 0
+     }
+    ],
+    "target": "3 * cac_eff",
+    "target_label": "3x cost"
+   },
+   {
+    "t": "chart",
+    "kind": "curve",
+    "title": "Value back per dollar, as churn moves",
+    "lines": [
+     {
+      "label": "Today's price",
+      "expr": "price * (100 / x) / cac_eff"
+     },
+     {
+      "label": "Price +$10",
+      "expr": "(price + 10) * (100 / x) / cac_eff"
+     }
+    ],
+    "xmin": 1.0,
+    "xmax": 15.0,
+    "xlabel": "Monthly churn %",
+    "mark": "churn"
+   },
+   {
+    "t": "table",
+    "columns": [
+     {
+      "label": "",
+      "align": "left"
+     },
+     {
+      "label": "Now",
+      "align": "right"
+     }
+    ],
+    "rows": [
+     [
+      "Spend",
+      "{spend}"
+     ],
+     [
+      "Customers won",
+      "{new}"
+     ],
+     [
+      "Months to earn it back",
+      "{payback}"
+     ],
+     [
+      "Value back per dollar",
+      "{ratio}"
+     ]
+    ],
+    "edit": false,
+    "title": "The month at these settings"
+   },
+   {
+    "t": "callout",
+    "text": "Each month's cohort adds about {net} of value. A rule of thumb says go while the value back is over 3x and the payback under 12 months. Write what you decide in the margin; it goes straight back to me.",
+    "tone": "decision"
+   }
+  ]
+ },
+ "state": {
+  "vars": {},
+  "ts": null,
+  "rev": 0
+ },
+ "images": [
+  {
+   "id": "funnel",
+   "sha": "ac7c820784bd7e55",
+   "w": 1000,
+   "h": 380
+  }
+ ]
+}

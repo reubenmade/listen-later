@@ -1,0 +1,66 @@
+{
+ "id": "rx-cac-test",
+ "title": "Should we put more into ads?",
+ "kind": "article",
+ "author": "",
+ "source": "",
+ "hash": "rxtest",
+ "words": 220,
+ "mins": 3,
+ "dek": "",
+ "images": 0,
+ "lv": 1,
+ "blocks": [
+  {
+   "t": "h",
+   "text": "The question",
+   "level": 2
+  },
+  {
+   "t": "p",
+   "text": "Today we spend $8,000 a month and each customer costs $180 to win, so about 44 new customers walk in a month. Slide either number, or drag it in the sentence, and watch the rest."
+  },
+  {
+   "t": "p",
+   "text": "Illustration: Where the customers go between seeing an ad and joining."
+  },
+  {
+   "t": "p",
+   "text": "Monthly ad spend: $8,000 (slide from $2,000 to $20,000)."
+  },
+  {
+   "t": "p",
+   "text": "Where would the extra money go? Options: Keep today's mix; Shift to search; Add podcasts. Chosen: Keep today's mix."
+  },
+  {
+   "t": "h",
+   "text": "What a customer is worth",
+   "level": 2
+  },
+  {
+   "t": "p",
+   "text": "At $29 a month and 6.0% of customers leaving each month, one stays about 16.7mo and is worth $483. That is 2.7x back for every dollar spent winning them, and the cost is earned back in 6.2mo."
+  },
+  {
+   "t": "p",
+   "text": "Monthly churn: 6.0% (slide from 1.0% to 15.0%)."
+  },
+  {
+   "t": "p",
+   "text": "Chart: One customer: cost against value. Cost to win $180; Lifetime value $483."
+  },
+  {
+   "t": "p",
+   "text": "Chart: Value back per dollar, as churn moves. Curves: Today's price; Price +$10."
+  },
+  {
+   "t": "p",
+   "text": "Table: The month at these settings. | Now. Spend | $8,000. Customers won | 44. Months to earn it back | 6.2mo. Value back per dollar | 2.7x."
+  },
+  {
+   "t": "p",
+   "text": "Each month's cohort adds about $13,481 of value. A rule of thumb says go while the value back is over 3x and the payback under 12 months. Write what you decide in the margin; it goes straight back to me."
+  }
+ ],
+ "toc": []
+}

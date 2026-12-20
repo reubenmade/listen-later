@@ -505,6 +505,59 @@ def add(principal, url=None, text=None, markdown=None, file_base64=None, filenam
             'expires_at': expiry, 'duplicate_of': None, **({'instant': True} if instant else {})}
 
 
+def add_reactive(principal, spec, images=None, note=None, expires_at=None, ttl=None, meta=None):
+    """Send the owner a reactive instant (pkm.reactive): an instant whose body
+    is a spec the e-reader draws natively. The document row carries the spec's
+    plain-text fallback, one paragraph per block, so everything that reads
+    documents (old device builds, ink, highlights, notes back) keeps working."""
+    from . import reactive
+    principal.need('documents:write')
+    note = store.text_arg(note, 'note', 500)
+    meta = _meta_arg(meta)
+    spec = reactive.validate_spec(spec)
+    dropped = spec.pop('_dropped', None)
+    imgs = reactive.prepare_images(images, spec)
+    expiry = _expiry_arg(expires_at, ttl) or store.iso(store.now_dt() + INSTANT_TTL)
+    html = reactive.fallback_html(spec)
+    import kobo_sync
+    blocks, _ = kobo_sync.html_to_blocks(html, spec['title'], None)
+    if len(blocks) != len(spec['blocks']):   # the one-paragraph-per-block promise
+        raise Invalid(f'internal: the fallback text made {len(blocks)} paragraphs for {len(spec["blocks"])} blocks')
+    article_id = str(uuid.uuid4())
+    now = store.now()
+    with store.tx() as cur:
+        cur.execute('''INSERT INTO articles (id, title, html, expires_at, source_url, status, kind, author, archived,
+                                             added_by, added_note, meta, reading_expires_at, updated_at, instant)
+                       VALUES (?, ?, ?, ?, NULL, 'ready', 'article', '', 0, ?, ?, ?, ?, ?, 1)''',
+                    (article_id, spec['title'], html, store.iso(store.now_dt() + timedelta(days=PUBLIC_LINK_DAYS)),
+                     principal.id, note, store.dumps(meta), expiry, now))
+        reactive.store_new(cur, article_id, spec, imgs)
+        after = {'title': spec['title'], 'instant': True, 'reactive': True, 'expires_at': expiry, 'note': note,
+                 'blocks': len(spec['blocks']), 'images': len(imgs)}
+        ev = events.emit(cur, 'document.added', principal.id, article_id=article_id, subject=f'document:{article_id}',
+                         audience=principal.id, data=after)
+        audit.record(cur, principal, 'document.add_reactive', 'document', article_id, None, after, ev)
+    return {'id': article_id, 'status': 'ready', 'title': spec['title'], 'instant': True, 'reactive': True,
+            'blocks': len(spec['blocks']), 'vars': len(spec['vars']), 'calcs': len(spec['calcs']), 'images': len(imgs),
+            'added_by': principal.id, 'expires_at': expiry,
+            'fallback': 'plain text, one paragraph per block (what an old e-reader build shows)',
+            **({'notes': [dropped]} if dropped else {})}
+
+
+def reactive_state(principal, article_id):
+    """The owner's current inputs to a reactive instant you sent (or any, for
+    the owner), computed values included."""
+    from . import reactive
+    principal.need('read')
+    with store.read() as cur:
+        r = cur.execute('SELECT added_by, instant FROM articles WHERE id = ?', (article_id,)).fetchone()
+        if not r or not reactive.load(cur, article_id):
+            raise NotFound(f'no reactive instant {article_id!r}')
+        if not principal.is_owner and r['added_by'] != principal.id:
+            raise Forbidden('you can read the state of reactive instants you sent')
+        return reactive.read_state(cur, article_id)
+
+
 def _duplicate_result(existing):
     with store.read() as cur:
         r = _row(cur, existing)
