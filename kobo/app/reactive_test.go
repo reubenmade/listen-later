@@ -505,6 +505,12 @@ func TestRxSyncFetchesSpecAndPictures(t *testing.T) {
 	var f rxFile
 	json.Unmarshal(raw, &f)
 	img, _ := os.ReadFile("testdata/reactive-cac-funnel.png")
+	if len(img) == 0 {
+		// The PNG fixtures are binary and may be absent from a text-only
+		// snapshot of the repo; sync only needs non-empty picture bytes
+		// (it never decodes them), so stand in some.
+		img = []byte("stand-in picture bytes")
+	}
 	hits := map[string]int{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		hits[req.URL.Path]++
