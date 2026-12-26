@@ -6,7 +6,7 @@ handlers; tests call them directly."""
 from dataclasses import dataclass
 from typing import Callable
 
-from . import annotations, cards, collections, documents, events, feedback, organise, reading
+from . import annotations, audio, cards, collections, documents, events, feedback, organise, reading
 from .store import Invalid
 
 
@@ -18,6 +18,9 @@ INSTRUCTIONS = """\
 You are connected to the owner's personal reading library. They read on an e-ink \
 e-reader (a Kobo, 1264x1680 pixels, black and white) and a phone. The library holds \
 articles, PDFs and books; the owner highlights and writes in the margins with a pen. \
+They also have a listening side: a podcast feed of audio the server downloads from links. \
+Links to YouTube, podcasts, audio or video go to audio_add, not document_add (which is for \
+things to read); poll audio_list or audio_get to see when the download is done. \
 You act as their executive assistant: you can send them things to read, organise the \
 library, annotate passages, and keep a few cards on the e-reader's home screen.
 
@@ -219,7 +222,7 @@ TOOLS = [
                'max_chars': {'type': 'integer', 'minimum': 1000, 'maximum': 100000}}, ['id']),
          lambda p, a: documents.text(p, a['id'], a.get('from_block', 0), a.get('max_chars', 20000)),
          read_only=True, title='Read a document'),
-    Tool('document_add', 'documents:write', 'Send the owner something to read. Give exactly one of: url (a web page, '
+    Tool('document_add', 'documents:write', 'Send the owner something to READ. For a YouTube, podcast, audio or video link use audio_add instead: this tool would try to read it as an article. Give exactly one of: url (a web page, '
          'PDF or EPUB link), markdown, text (plain paragraphs separated by blank lines), or file_base64 + filename '
          '(a book or document file: EPUB, PDF, Kindle MOBI/AZW3, FB2, Word .docx, OpenDocument .odt, RTF, HTML, '
          'Markdown or plain text; a copy-protected file is refused with the reason). For anything on the web, pass the url '
@@ -242,6 +245,23 @@ TOOLS = [
                            '(default 1 day, ttl overrides), not for the reading list.'},
                **EXPIRY, 'meta': {'type': 'object', 'description': 'Your own metadata (<= 4 KB JSON).'}}),
          _add, title='Add a document'),
+    Tool('audio_add', 'documents:write', 'Queue a link for the owner to LISTEN to. Use this, not document_add, for YouTube, '
+         'podcast, SoundCloud, audio or video links. The server downloads the audio (usually within a few minutes) and, '
+         'when it is done, it appears as an episode in the owner\'s personal podcast feed; nothing goes into the reading '
+         'library. Returns item_id and status "queued". Poll audio_get or audio_list: status goes queued, downloading, '
+         'completed, or failed (with error_message). A link already queued, downloading or completed is not queued again: '
+         'you get its item_id back with duplicate_of.',
+         _obj({'url': {'type': 'string', 'description': 'http(s) link to the page or file with the audio.'}}, ['url']),
+         lambda p, a: audio.add(p, a['url']), title='Queue audio'),
+    Tool('audio_list', 'read', 'List the owner\'s audio queue, newest first: item_id, url, title, status, duration (seconds), '
+         'created_at, downloaded_at, error_message. status is queued, downloading, completed or failed. Title and '
+         'duration appear once the download starts.',
+         _obj({'limit': {'type': 'integer', 'minimum': 1, 'maximum': 100, 'description': 'Default 20.'},
+               'status': {'type': 'string', 'enum': list(audio.STATUSES)}}),
+         lambda p, a: audio.list_(p, a.get('limit', 20), a.get('status')), read_only=True, title='List audio queue'),
+    Tool('audio_get', 'read', 'One audio item by item_id (from audio_add or audio_list): its status, title, duration and, '
+         'if it failed, error_message.',
+         _obj({'item_id': I}, ['item_id']), lambda p, a: audio.get(p, a['item_id']), read_only=True, title='Get audio item'),
     Tool('reactive_add', 'documents:write', 'Send the owner a REACTIVE INSTANT: a decision document that runs natively on '
          'their colour e-reader (no web page). They scrub numbers inside the sentences with the pen, drag sliders, pick '
          'between options, and every computed value, chart and table follows live; they can also write notes on it '

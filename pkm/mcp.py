@@ -167,7 +167,7 @@ def endpoint():
 
 def _tool_def(t):
     d = {'name': t.name, 'title': t.title or t.name, 'description': t.description, 'inputSchema': t.schema,
-         'annotations': {'readOnlyHint': t.read_only, 'destructiveHint': False, 'openWorldHint': t.name == 'document_add'}}
+         'annotations': {'readOnlyHint': t.read_only, 'destructiveHint': False, 'openWorldHint': t.name in ('document_add', 'audio_add')}}
     if t.read_only:
         d['annotations']['idempotentHint'] = True
     return d

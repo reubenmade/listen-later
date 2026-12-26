@@ -290,6 +290,24 @@ stats and briefs). The web reader shows its plain-text fallback only.
   computed values, from `reactive_state` (scope `read`; owner or sender).
 * Schema (additive): tables `reactive_docs`, `reactive_images`.
 
+### Audio queue (listening)
+
+Two places hold what the owner gets: the **reading library** (`document_add`,
+annotatable, on the e-reader) and the **audio queue** (`audio_add`): rows in
+the `items` table that the worker downloads with yt-dlp and the podcast RSS
+feed serves. A link to YouTube, a podcast or audio/video goes to `audio_add`
+(the same hosts the web's Add sheet treats as audio, `intake.py`).
+`pkm/audio.py` is the service. There is no note, expiry or annotation on an
+audio item.
+
+Status: `queued`, `downloading`, `completed` (file kept; the episode is in the
+feed) or `failed` (`error_message` says why). Files are removed after
+`CLEANUP_DAYS`. A URL already `queued`, `downloading` or `completed` is not
+queued again: the result carries `duplicate_of`; a `failed` one is queued
+afresh. `audio_list` / `audio_get` never expose file paths or sizes. Audio
+actions write no events or audit entries (those are document-scoped).
+`audio_add` needs `documents:write`, so existing grants work.
+
 ### Annotations
 
 `kobo_annotations` gains `author` (NULL / `user` = the owner) and `parent_id`.
@@ -520,6 +538,9 @@ Server `instructions` (the etiquette) are in `pkm/tools.py` (`INSTRUCTIONS`).
 | `document_get` | read | everything about one document (`instant`, `saved_forever`) |
 | `document_text` | read | numbered blocks, paged |
 | `document_add` | documents:write | url / markdown / text / file, note, ttl/expires_at, meta, `instant` |
+| `audio_add` | documents:write | `url` of a YouTube / podcast / audio / video link: queued for download into the owner's podcast feed (not the reading library) |
+| `audio_list` | read | the audio queue, newest first (`limit`, `status`) |
+| `audio_get` | read | one audio item by `item_id` |
 | `document_update` | documents:write | title, author, meta, note; expiry (sender only) |
 | `annotations_list` | read | highlights, notes, ink, agent notes |
 | `note_add` | notes:write | margin note anchored by quote / block / document |
