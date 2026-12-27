@@ -865,7 +865,7 @@ def _reprocess_web_page(article, previous, previous_method):
     """Fetch a saved web page again and keep only the article, with the
     current extractor (pkm.ingest.extract_page). Refused once the owner has
     marked the document: their highlights address its paragraphs."""
-    from pkm import ingest
+    from pkm import ingest, xposts
     import kobo_sync
     article_id = article['id']
     conn = db.get_connection()
@@ -880,17 +880,24 @@ def _reprocess_web_page(article, previous, previous_method):
         return jsonify({'success': False, 'error': f'It has {marks} highlight(s) or note(s) on it; re-extracting '
                                                    'would move the paragraphs they point at.'}), 409
     try:
-        final, ctype, data = ingest.safe_get(article['source_url'])
-        if ingest.guess_kind(final, ctype, data) != 'html':
-            return jsonify({'success': False, 'error': 'The source is not a web page.'}), 400
-        _, html = ingest.extract_page(data, final)
-        blocks, _ = kobo_sync.html_to_blocks(html, article['title'], final)
+        title = None
+        if xposts.post_id(article['source_url']):
+            final, post = article['source_url'], xposts.read(article['source_url'])
+            html = post['html']
+            if article['title'] in ('X', article['source_url']):   # saved as X's "JavaScript is not available"
+                title = post['title']
+        else:
+            final, ctype, data = ingest.safe_get(article['source_url'])
+            if ingest.guess_kind(final, ctype, data) != 'html':
+                return jsonify({'success': False, 'error': 'The source is not a web page.'}), 400
+            _, html = ingest.extract_page(data, final)
+        blocks, _ = kobo_sync.html_to_blocks(html, title or article['title'], final)
         if not any(b['t'] != 'img' for b in blocks):
             return jsonify({'success': False, 'error': 'No readable text on the page now.'}), 422
     except Exception as e:
         logger.error(f"Reprocess failed for {article_id}: {e}")
         return jsonify({'success': False, 'error': str(e)}), 500
-    db.update_article(article_id, html=html, conversion_method='web')
+    db.update_article(article_id, title=title, html=html, conversion_method='web')
     words = sum(len(b['text'].split()) for b in blocks if b['t'] != 'img')
     logger.info(f"Re-extracted web article {article_id} ({article['title']!r}): {len(blocks)} blocks, {words} words")
     return jsonify({'success': True, 'score': previous, 'previous_score': previous, 'method': 'web',

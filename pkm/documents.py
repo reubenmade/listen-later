@@ -400,7 +400,7 @@ def add(principal, url=None, text=None, markdown=None, file_base64=None, filenam
     if instant and not expiry:
         expiry = store.iso(store.now_dt() + INSTANT_TTL)
 
-    from . import ingest
+    from . import ingest, xposts
     source_url, html, pdf_bytes, book = None, None, None, False
     if text or markdown:
         body = text or markdown
@@ -416,13 +416,16 @@ def add(principal, url=None, text=None, markdown=None, file_base64=None, filenam
         if url:
             if not isinstance(url, str) or not url.startswith(('http://', 'https://')) or len(url) > 2000:
                 raise Invalid('url must be an http(s) URL')
-            source_url = url
+            url = source_url = xposts.canonical(url)
             with store.read() as cur:
                 dup = None if instant else _duplicate(cur, source_url=url)   # an instant is its own thing
             if dup:
                 return _duplicate_result(dup)
-            final, ctype, data = ingest.safe_get(url, refuse_media=True) if media_gate else ingest.safe_get(url)
-            what = ingest.guess_kind(final, ctype, data)
+            if xposts.post_id(url):
+                what = 'x'
+            else:
+                final, ctype, data = ingest.safe_get(url, refuse_media=True) if media_gate else ingest.safe_get(url)
+                what = ingest.guess_kind(final, ctype, data)
             import formats
             if what == 'html' and formats.kind_of(data, final.split('?')[0]) in ('mobi', 'fb2', 'docx', 'odt', 'rtf'):
                 what, filename = 'file', final.split('?')[0]     # a link straight to a book or document file
@@ -438,7 +441,12 @@ def add(principal, url=None, text=None, markdown=None, file_base64=None, filenam
             what = formats.kind_of(data, filename or '')
             if what not in ('pdf', 'epub'):
                 what = 'file'                                    # every other kind: formats.py reads it or says why not
-        if what == 'pdf':
+        if what == 'x':
+            post = xposts.read(url)
+            if media_gate and post['video']:
+                raise ingest.NotText(f'{url} is a video')
+            html, title, author = post['html'], title or post['title'], author or post['author']
+        elif what == 'pdf':
             pdf_bytes = data
             title = title or (os.path.splitext(os.path.basename(filename or ''))[0].replace('_', ' ').replace('-', ' ')
                               if filename else None)

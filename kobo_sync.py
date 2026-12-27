@@ -950,10 +950,19 @@ def peek_url():
     else is `kind: "other"`, read only far enough to say what it is: `format`
     ("epub", "pdf", "mobi", …), `size` in bytes when known, and `readable`
     (false with `why` for a kind the library cannot read). It can be saved."""
-    from pkm import ingest
+    from pkm import ingest, xposts
     url = (request.args.get('url') or '').strip()
     if not url.startswith(('http://', 'https://')) or len(url) > 2000:
         return jsonify({'error': 'not a web address'}), 400
+    if xposts.post_id(url):
+        try:
+            post = xposts.read(url)
+        except ingest.Invalid as e:
+            return jsonify({'error': str(e)}), 502
+        final = xposts.canonical(url)
+        blocks, _ = html_to_blocks(post['html'], post['title'], final)
+        return jsonify({'kind': 'page', 'title': post['title'], 'source': 'x.com', 'source_url': final,
+                        'blocks': [b for b in blocks if b['t'] != 'img'][:600], 'files': [], 'searches': []})
     try:
         got = ingest.probe(url)
     except Exception as e:

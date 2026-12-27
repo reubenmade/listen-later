@@ -241,6 +241,18 @@ commit or push yourself.
   article (paragraph numbers address annotations). It removes an element only
   when its whole text is a known prompt, or it is Substack's widget markup.
 
+### X (Twitter) links saved as "JavaScript is not available"
+- **Cause**: x.com serves a page with no text in it; the words are loaded by
+  script, for posts and for Articles alike.
+- **Fix**: `pkm/xposts.py` reads posts, threads and Articles from FxTwitter's
+  public API (`api.fxtwitter.com/2/thread/<id>`, no key), wherever a link is
+  added, peeked at or reprocessed. Tracking parameters are dropped from the
+  stored address. An unreadable post raises `Invalid` (the Add sheet then
+  tries Instapaper); the notice is never saved. A clip with hardly any text
+  goes to the audio queue.
+- **Limit**: `x.com/i/article/<n>` carries the Article's own number, which the
+  API does not know: share the post it is attached to.
+
 ### Audio file not found (404)
 - **Cause**: File may have been cleaned up after CLEANUP_DAYS (default 30)
 - **Check**: Look at the `items` table to see if the file was deleted
